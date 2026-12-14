@@ -1,0 +1,28 @@
+{
+  "formatVersion": 1,
+  "id": "base:tideway",
+  "title": "Tideway",
+  "width": 9,
+  "height": 6,
+  "route": [
+    9,
+    10,
+    11,
+    20,
+    29,
+    30,
+    31,
+    32,
+    23,
+    14,
+    15,
+    16,
+    25,
+    34,
+    35
+  ],
+  "waveSize": 8,
+  "spawnInterval": 40,
+  "travelTicks": 16,
+  "health": 3
+}

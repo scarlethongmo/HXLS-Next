@@ -1,0 +1,5 @@
+{
+  "name": "Hxls.Editor",
+  "references": ["Hxls.Player", "Hxls.Content"],
+  "includePlatforms": ["Editor"]
+}

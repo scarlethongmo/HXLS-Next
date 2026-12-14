@@ -1,0 +1,8 @@
+{
+  "name": "Hxls.Player",
+  "references": [
+    "Hxls.Content",
+    "Hxls.Simulation",
+    "Unity.InputSystem"
+  ]
+}

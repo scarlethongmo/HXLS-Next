@@ -1,0 +1,169 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Hxls.Content;
+using Hxls.Simulation;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace Hxls.Player
+{
+    // Coordinates are row-major in the content. Only this adapter converts them into world space.
+    internal sealed class BoardView : IDisposable
+    {
+        private readonly Battle battle;
+        private readonly Stage map;
+        private readonly Camera camera;
+        private readonly GameObject root = new GameObject("Tideway • board");
+        private readonly Material source;
+        private readonly Dictionary<string, Material> palette = new Dictionary<string, Material>();
+        private readonly Dictionary<int, Transform> units = new Dictionary<int, Transform>();
+        private readonly Dictionary<int, Transform> towers = new Dictionary<int, Transform>();
+        private readonly HashSet<int> active = new HashSet<int>();
+        private readonly Transform highlight;
+        private const string Teal = "56F5D3", Gold = "FFC776", Coral = "FF795D";
+
+        public BoardView(Battle battle, Material source, Camera camera)
+        {
+            this.battle = battle;
+            this.source = source;
+            this.camera = camera;
+            map = battle.Map;
+            camera.orthographic = true;
+            camera.transform.rotation = Quaternion.Euler(56, -18, 0);
+            camera.transform.position = -camera.transform.forward * 25;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = ColorOf("0D1929");
+            Shape("Shelf", PrimitiveType.Cube, new Vector3(0,-0.52f,0), new Vector3(map.Width + .2f,.45f,map.Height + .2f), "152C42");
+            for (int i = 0; i < map.Width * map.Height; i++)
+            {
+                bool path = map.Route.Contains(i);
+                var center = Center(i);
+                Shape($"Tile {i}", PrimitiveType.Cube, center - Vector3.up * .16f, new Vector3(.95f,.31f,.95f),
+                    path ? "18767F" : (i + i / map.Width) % 2 == 0 ? "315069" : "37576F");
+                if (!path) Shape("Anchor", PrimitiveType.Cylinder, center, new Vector3(.08f,.013f,.08f), "81A3B1");
+            }
+            for (int i = 1; i < map.Route.Count; i++)
+            {
+                var a = Center(map.Route[i - 1]);
+                var b = Center(map.Route[i]);
+                var line = Shape("Flow", PrimitiveType.Cube, (a+b)/2, new Vector3(.07f,.03f,1.03f), "60C9BE");
+                line.rotation = Quaternion.LookRotation(b-a);
+            }
+            Landmark(Center(map.Route[0]), "Inlet", Coral);
+            Landmark(Center(map.Route[map.Route.Count-1]), "Core", Teal);
+            highlight = Shape("Cursor", PrimitiveType.Cube, Vector3.zero, new Vector3(.92f,.025f,.92f), "7DC8CA");
+            Draw(-1, 0);
+        }
+
+        private void Landmark(Vector3 at, string name, string color)
+        {
+            Shape(name, PrimitiveType.Cylinder, at + Vector3.up*.12f, new Vector3(.79f,.13f,.79f), "122D47");
+            Shape(name, PrimitiveType.Cylinder, at + Vector3.up*.26f, new Vector3(.72f,.03f,.72f), color);
+            var crystal = Shape(name, PrimitiveType.Cube, at + Vector3.up*.68f, Vector3.one*.45f, color);
+            crystal.rotation = Quaternion.Euler(45, 25, 45);
+        }
+
+        private Vector3 Center(int i) => new Vector3(i % map.Width - (map.Width-1)*.5f, 0,
+            (map.Height-1)*.5f - i / map.Width);
+
+        private Vector3 Position(Runner unit, float alpha)
+        {
+            int index = unit.Progress / map.TravelTicks;
+            float t = (unit.Progress % map.TravelTicks + alpha) / map.TravelTicks;
+            return Vector3.Lerp(Center(map.Route[index]), Center(map.Route[index+1]), t) + Vector3.up*.36f;
+        }
+
+        public int Pick(Vector2 cursor)
+        {
+            var ray = camera.ScreenPointToRay(cursor);
+            if (!new Plane(Vector3.up, Vector3.zero).Raycast(ray, out float d)) return -1;
+            var p = ray.GetPoint(d);
+            int x = Mathf.FloorToInt(p.x + map.Width*.5f), y = Mathf.FloorToInt(map.Height*.5f - p.z);
+            return x >= 0 && y >= 0 && x < map.Width && y < map.Height ? y*map.Width + x : -1;
+        }
+
+        public void Fire(int cell, Runner target)
+        {
+            var a = Center(cell) + Vector3.up*.96f;
+            var b = Position(target, 0);
+            var beam = Shape("Pulse", PrimitiveType.Cube, (a+b)/2, new Vector3(.06f,.06f,(b-a).magnitude), Gold);
+            beam.rotation = Quaternion.LookRotation(b-a);
+            Object.Destroy(beam.gameObject, .09f);
+        }
+
+        public void Draw(int hover, float alpha)
+        {
+            camera.orthographicSize = Mathf.Max((.96f*map.Height + .31f*map.Width + 1)*.59f,
+                (.96f*map.Width + .31f*map.Height + 1)*.55f / camera.aspect);
+            highlight.gameObject.SetActive(hover >= 0 && !map.Route.Contains(hover));
+            if (hover >= 0) highlight.position = Center(hover);
+            DrawRunners(alpha);
+        }
+
+        public void SyncTowers()
+        {
+            foreach (var cell in towers.Keys.Where(i => !battle.Towers.Contains(i)).ToArray())
+            {
+                Object.Destroy(towers[cell].gameObject);
+                towers.Remove(cell);
+            }
+            foreach (int cell in battle.Towers)
+            {
+                if (towers.ContainsKey(cell)) continue;
+                var c = Center(cell);
+                var stand = Shape("Beacon", PrimitiveType.Cylinder, c+Vector3.up*.28f, new Vector3(.57f,.28f,.57f), "143147");
+                Shape("Lens", PrimitiveType.Cylinder, c+Vector3.up*.62f, new Vector3(.68f,.08f,.68f), Gold).SetParent(stand, true);
+                Shape("Light", PrimitiveType.Sphere, c+Vector3.up*.93f, Vector3.one*.4f, "FFF1BB").SetParent(stand, true);
+                towers.Add(cell, stand);
+            }
+        }
+
+        private void DrawRunners(float alpha)
+        {
+            active.Clear();
+            foreach (var enemy in battle.Runners)
+            {
+                if (!units.TryGetValue(enemy.Id, out var body))
+                {
+                    body = Shape("Drifter", PrimitiveType.Sphere, Vector3.zero, Vector3.one, Coral);
+                    units.Add(enemy.Id, body);
+                }
+                active.Add(enemy.Id);
+                body.position = Position(enemy, alpha);
+                body.localScale = Vector3.one*(.27f + enemy.Life*.06f);
+            }
+            foreach (var pair in units)
+                if (pair.Value.gameObject.activeSelf && !active.Contains(pair.Key)) pair.Value.gameObject.SetActive(false);
+        }
+
+        private static Color ColorOf(string hex)
+        {
+            ColorUtility.TryParseHtmlString("#"+hex, out var color);
+            return color;
+        }
+
+        private Transform Shape(string name, PrimitiveType type, Vector3 pos, Vector3 scale, string color)
+        {
+            var obj = GameObject.CreatePrimitive(type);
+            obj.name = name;
+            Object.Destroy(obj.GetComponent<Collider>());
+            obj.transform.SetParent(root.transform, false);
+            obj.transform.position = pos;
+            obj.transform.localScale = scale;
+            if (!palette.TryGetValue(color, out var mat))
+            {
+                mat = new Material(source) { color = ColorOf(color) };
+                palette.Add(color, mat);
+            }
+            obj.GetComponent<Renderer>().sharedMaterial = mat;
+            return obj.transform;
+        }
+
+        public void Dispose()
+        {
+            Object.Destroy(root);
+            foreach (var material in palette.Values) Object.Destroy(material);
+        }
+    }
+}

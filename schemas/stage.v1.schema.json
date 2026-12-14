@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HXLS Next · single route stage",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "formatVersion",
+    "id",
+    "title",
+    "width",
+    "height",
+    "route",
+    "waveSize",
+    "spawnInterval",
+    "travelTicks",
+    "health"
+  ],
+  "properties": {
+    "formatVersion": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "maxLength": 96,
+      "pattern": "^[a-z][a-z0-9_.-]*:[a-z][a-z0-9_.-]*$"
+    },
+    "title": {
+      "type": "string",
+      "pattern": "\\S",
+      "maxLength": 48
+    },
+    "width": {
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 32
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 32
+    },
+    "route": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 1022,
+      "uniqueItems": true,
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1023
+      },
+      "description": "Row-major cells. Each step shares an edge. Leave at least two empty cells."
+    },
+    "waveSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "spawnInterval": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 300
+    },
+    "travelTicks": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 120
+    },
+    "health": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    }
+  }
+}

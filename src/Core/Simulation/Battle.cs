@@ -1,0 +1,95 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Hxls.Content;
+
+namespace Hxls.Simulation
+{
+    public enum Phase { Planning, Running, Victory, Defeat }
+
+    public sealed class Runner
+    {
+        public int Id { get; }
+        public int Progress { get; internal set; }
+        public int Life { get; internal set; } = 4;
+        internal Runner(int id) => Id = id;
+    }
+
+    public sealed class Battle
+    {
+        public const int TickRate = 30;
+        public const int TowerLimit = 2;
+        public const int Cooldown = 17;
+        private readonly List<int> towers = new List<int>();
+        private readonly List<Runner> runners = new List<Runner>();
+        private readonly int[] ready = new int[TowerLimit];
+        public Stage Map { get; }
+        public Phase State { get; private set; }
+        public int Tick { get; private set; }
+        public int Health { get; private set; }
+        public int Spawned { get; private set; }
+        public int Defeated { get; private set; }
+        public IReadOnlyList<int> Towers { get; }
+        public IReadOnlyList<Runner> Runners { get; }
+        public event Action<int, Runner> Shot;
+
+        public Battle(Stage map)
+        {
+            Map = map ?? throw new ArgumentNullException(nameof(map));
+            Health = map.Health;
+            Towers = towers.AsReadOnly();
+            Runners = runners.AsReadOnly();
+        }
+
+        public bool ToggleTower(int cell)
+        {
+            if (State != Phase.Planning || cell < 0 || cell >= Map.Width * Map.Height
+                || Map.Route.Contains(cell)) return false;
+            if (towers.Remove(cell)) return true;
+            if (towers.Count >= TowerLimit) return false;
+            towers.Add(cell);
+            return true;
+        }
+
+        public void Start()
+        {
+            if (State == Phase.Planning) State = Phase.Running;
+        }
+
+        // Spawn, attack in placement order, resolve movement/leaks, then determine outcome.
+        public void Step()
+        {
+            if (State != Phase.Running) return;
+            if (Spawned < Map.WaveSize && Tick % Map.SpawnInterval == 0)
+                runners.Add(new Runner(++Spawned));
+
+            for (int i = 0; i < towers.Count; i++)
+            {
+                if (Tick < ready[i]) continue;
+                // Oldest living enemy in range wins ties. Each cell covers its eight neighbours.
+                foreach (var target in runners)
+                {
+                    int cell = Map.Route[target.Progress / Map.TravelTicks];
+                    if (target.Life == 0 || Math.Abs(towers[i] % Map.Width - cell % Map.Width) > 1
+                        || Math.Abs(towers[i] / Map.Width - cell / Map.Width) > 1) continue;
+                    ready[i] = Tick + Cooldown;
+                    if (--target.Life == 0) Defeated++;
+                    Shot?.Invoke(towers[i], target);
+                    break;
+                }
+            }
+
+            int finish = (Map.Route.Count - 1) * Map.TravelTicks;
+            for (int i = runners.Count - 1; i >= 0; i--)
+            {
+                var unit = runners[i];
+                if (unit.Life > 0 && ++unit.Progress < finish) continue;
+                if (unit.Life > 0) Health--;
+                runners.RemoveAt(i);
+            }
+            Tick++;
+            if (Health <= 0) State = Phase.Defeat;
+            else if (Spawned == Map.WaveSize && runners.Count == 0) State = Phase.Victory;
+        }
+    }
+}

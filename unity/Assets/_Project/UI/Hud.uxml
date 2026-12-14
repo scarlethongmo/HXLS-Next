@@ -1,0 +1,19 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="Hud.uss" />
+    <ui:VisualElement class="screen" picking-mode="Ignore">
+        <ui:VisualElement class="row">
+            <ui:VisualElement>
+                <ui:Label text="HXLS   /   NEXT      +      01" class="eyebrow" />
+                <ui:Label name="title" class="title" enable-rich-text="false" />
+            </ui:VisualElement>
+            <ui:Label name="readout" class="counter" />
+        </ui:VisualElement>
+        <ui:VisualElement class="row bottom">
+            <ui:Label name="prompt" class="prompt" />
+            <ui:VisualElement class="buttons">
+                <ui:Button name="reset" text="Reset   R" />
+                <ui:Button name="start" class="primary" text="Start wave" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

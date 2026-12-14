@@ -1,0 +1,8 @@
+{
+  "name": "Hxls.Simulation",
+  "references": [
+    "Hxls.Content"
+  ],
+  "noEngineReferences": true,
+  "overrideReferences": true
+}

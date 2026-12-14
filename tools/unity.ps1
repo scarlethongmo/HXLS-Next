@@ -1,0 +1,85 @@
+[CmdletBinding()]
+param(
+    [ValidateSet('Validate','Test','Build','Smoke','Preview')]
+    [string] $Task = 'Validate',
+    [string] $Editor = $env:UNITY_EDITOR
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+$project = Join-Path $root 'unity'
+$version = ((Get-Content "$project/ProjectSettings/ProjectVersion.txt" -TotalCount 1) -split ' ')[1]
+$logs = Join-Path $root 'local'
+New-Item -ItemType Directory -Force -Path $logs | Out-Null
+$log = Join-Path $logs "$Task.log"
+$results = Join-Path $logs 'EditMode.xml'
+if ($Task -in 'Smoke','Preview') {
+    $program = Join-Path $root 'builds/Windows/HxlsNext.exe'
+    if (!(Test-Path -LiteralPath $program)) { throw 'Build the Windows player first.' }
+    $arguments = @('-batchmode','-nographics','-hxlsSmoke')
+    if ($Task -eq 'Preview') {
+        $arguments = @('-force-d3d11','-screen-width','1080','-screen-height','675','-screen-fullscreen','0','-hxlsSmoke','-hxlsPreview')
+    }
+} else {
+    if (!$Editor) {
+        $paths = @("$env:ProgramFiles/Unity/Hub/Editor/$version/Editor/Unity.exe")
+        $settings = "$env:APPDATA/UnityHub/secondaryInstallPath.json"
+        if (Test-Path -LiteralPath $settings) {
+            $hub = Get-Content -LiteralPath $settings -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($hub) { $paths += "$hub/$version/Editor/Unity.exe" }
+        }
+        $Editor = $paths | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    }
+    if (!$Editor -or !(Test-Path -LiteralPath $Editor)) { throw "Specify -Editor with Unity $version Unity.exe" }
+    if (!(Get-Item -LiteralPath $Editor).VersionInfo.ProductVersion.StartsWith($version + '_')) {
+        throw "Expected Unity $version. Check ProjectVersion.txt."
+    }
+    if (!$env:ALLUSERSPROFILE) { $env:ALLUSERSPROFILE = $env:ProgramData }
+    if (!$env:PUBLIC) { $env:PUBLIC = Join-Path (Split-Path $env:USERPROFILE) 'Public' }
+    $program = $Editor
+    $arguments = @('-batchmode','-nographics','-projectPath',('"{0}"' -f $project))
+    if ($Task -eq 'Test') {
+        $arguments += @('-runTests','-testPlatform','EditMode','-assemblyNames','Hxls.EditMode.Tests','-testResults',('"{0}"' -f $results))
+    } else {
+        $method = if ($Task -eq 'Build') { 'Windows' } else { 'Validate' }
+        $arguments += @('-quit','-executeMethod',"Hxls.Editor.ProjectBuild.$method")
+    }
+}
+$arguments += @('-logFile',('"{0}"' -f $log))
+$started = [DateTime]::UtcNow
+$process = Start-Process -FilePath $program -ArgumentList $arguments -WorkingDirectory $root -WindowStyle Hidden -PassThru
+$timeout = if ($Task -in 'Smoke','Preview') { 60000 } else { 1800000 }
+if (!$process.WaitForExit($timeout)) { throw "$Task timed out. Inspect PID $($process.Id) and $log" }
+if ($process.ExitCode -ne 0) {
+    if (Test-Path $log) { Get-Content $log -Tail 30 }
+    throw "$Task failed with exit code $($process.ExitCode). See $log"
+}
+if ($Task -eq 'Test') {
+    if ((Get-Item $results).LastWriteTimeUtc -lt $started) { throw 'Test results are stale.' }
+    $summary = ([xml](Get-Content $results -Raw)).'test-run'
+    if ([int]$summary.passed -lt 1 -or $summary.result -ne 'Passed') { throw "Check $results" }
+    Write-Host "Passed $($summary.passed) EditMode tests."
+} else {
+    $marker = @{Validate='HXLS_VALID'; Build='HXLS_BUILT'; Smoke='HXLS_SMOKE Victory'; Preview='HXLS_PREVIEW'}[$Task]
+    if (!(Select-String -Path $log -Pattern $marker -SimpleMatch -Quiet)) { throw "Missing $marker in $log" }
+    if ($Task -eq 'Preview') {
+        $file = Get-Item "$logs/tideway.png"
+        if ($file.LastWriteTimeUtc -lt $started) { throw 'Preview is stale.' }
+        Add-Type -AssemblyName System.Drawing
+        $bitmap = [Drawing.Bitmap]::FromFile($file.FullName)
+        try {
+            $colors = [Collections.Generic.HashSet[int]]::new()
+            for ($y = 200; $y -lt 480; $y += 8) {
+                for ($x = 280; $x -lt 800; $x += 8) {
+                    [void]$colors.Add($bitmap.GetPixel($x, $y).ToArgb())
+                }
+            }
+            if ($colors.Count -lt 8) { throw 'Preview has no visible board. Check graphics support.' }
+        } finally {
+            $bitmap.Dispose()
+        }
+    }
+    if ($Task -in 'Smoke','Preview' -and (Select-String -Path $log -Pattern 'Exception:|Assertion failed|Error:' -Quiet)) {
+        throw "Runtime errors in $log"
+    }
+    Write-Host "$Task OK. $log"
+}
