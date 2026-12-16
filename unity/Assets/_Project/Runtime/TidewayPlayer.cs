@@ -1,10 +1,13 @@
 using System;
+using System.Collections;
+using System.IO;
 using System.Linq;
 using Hxls.Content;
 using Hxls.Simulation;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
+using static Hxls.Player.PlayerText;
 
 namespace Hxls.Player
 {
@@ -14,74 +17,129 @@ namespace Hxls.Player
         [SerializeField] private TextAsset stage;
         [SerializeField] private Material surface;
         [SerializeField] private Camera view;
-        private Battle battle;
+        private Battle battle, suspended;
         private BoardView board;
         private Label readout, prompt;
-        private Button play;
-        private double debt;
-        private bool paused;
-        private bool smoke;
+        private Button play, workshop, pace;
+        private int multiplier = 1;
+        private VisualElement hud;
+        private double debt, suspendedDebt;
+        private bool paused, suspendedPause;
+        private bool smoke, studioSmoke, quitting;
+        private int enteredFrame;
         private RenderTexture preview;
+        private Font interfaceFont;
 
-        private System.Collections.IEnumerator CapturePreview()
-        {
-            // A hidden player can skip the regular camera pass, but still renders UI.
-            view.Render();
-            yield return new WaitForEndOfFrame();
-            var image = new Texture2D(preview.width, preview.height, TextureFormat.RGB24, false);
-            var previous = RenderTexture.active;
-            RenderTexture.active = preview;
-            image.ReadPixels(new Rect(0, 0, preview.width, preview.height), 0, 0);
-            RenderTexture.active = previous;
-            System.IO.Directory.CreateDirectory("local");
-            System.IO.File.WriteAllBytes("local/tideway.png", image.EncodeToPNG());
-            Destroy(image);
-            Debug.Log("HXLS_PREVIEW");
-        }
+        internal StageStudio Studio { get; private set; }
+        internal Battle ActiveBattle => battle;
+        private bool InTrial => suspended != null;
 
         private void Start()
         {
             Application.targetFrameRate = 60;
-            smoke = Environment.GetCommandLineArgs().Contains("-hxlsSmoke");
-            if (smoke) Application.runInBackground = true;
+            var args = Environment.GetCommandLineArgs();
+            smoke = args.Contains("-hxlsSmoke");
+            studioSmoke = args.Contains("-hxlsStudioSmoke");
+            if (smoke || studioSmoke) Application.runInBackground = true;
             var document = GetComponent<UIDocument>();
-            if (smoke && Environment.GetCommandLineArgs().Contains("-hxlsPreview"))
+            if ((smoke || studioSmoke) && args.Contains("-hxlsPreview"))
             {
                 // Hidden windows may not have a readable back buffer.
-                preview = new RenderTexture(1080, 675, 24);
+                preview = new RenderTexture(Screen.width, Screen.height, 24);
                 view.enabled = false;
                 view.targetTexture = preview;
                 document.panelSettings.targetTexture = preview;
             }
+
             var root = document.rootVisualElement;
-            readout = root.Q<Label>("readout");
-            prompt = root.Q<Label>("prompt");
-            play = root.Q<Button>("start");
+            interfaceFont = PlayerText.Configure(root, args.Contains("-hxlsEnglish"));
+            hud = root.Q("battle");
+            readout = hud.Q<Label>("readout");
+            prompt = hud.Q<Label>("prompt");
+            play = hud.Q<Button>("start");
             play.clicked += StartOrPause;
-            root.Q<Button>("reset").clicked += ResetStage;
-            ResetStage();
-            root.Q<Label>("title").text = battle.Map.Title;
-            if (smoke)
+            var reset = hud.Q<Button>("reset");
+            reset.text = T("重置   R", "Reset   R");
+            reset.clicked += ResetStage;
+            workshop = hud.Q<Button>("workshop");
+            workshop.clicked += OpenStudio;
+            pace = hud.Q<Button>("pace");
+            pace.clicked += () =>
+            {
+                multiplier = multiplier == 4 ? 1 : multiplier * 2;
+                Refresh();
+            };
+
+            var sample = StageDraft.Parse(stage.text);
+            string storage = studioSmoke ? Path.Combine(Application.temporaryCachePath,
+                "hx-studio-" + Guid.NewGuid().ToString("N")) : Application.persistentDataPath;
+            var library = new DraftLibrary(storage, Path.GetDirectoryName(Application.dataPath));
+            Studio = new StageStudio(root.Q("studio"), sample, library, ResumeGame, StartTrial);
+            Attach(new Battle(new Stage(sample)));
+            if (studioSmoke)
+                StartCoroutine(new StudioSmoke(this, root, library, preview != null).Run());
+            else if (smoke)
             {
                 battle.ToggleTower(21);
                 battle.ToggleTower(24);
                 board.SyncTowers();
                 StartOrPause();
             }
+            else if (!Application.isEditor) Application.wantsToQuit += WantsToQuit;
         }
 
-        private void ResetStage()
+        private bool WantsToQuit() => quitting || Studio.CanQuit(OpenStudio, () =>
+        {
+            quitting = true;
+            Application.Quit();
+        });
+
+        private void OpenStudio()
+        {
+            if (InTrial)
+            {
+                var original = suspended;
+                suspended = null;
+                multiplier = 1;
+                Attach(original, suspendedDebt, suspendedPause);
+            }
+            hud.style.display = DisplayStyle.None;
+            board.SetVisible(false);
+            Studio.Show();
+        }
+
+        private void StartTrial(Stage map)
+        {
+            suspended = battle;
+            suspendedPause = paused;
+            suspendedDebt = debt;
+            Attach(new Battle(map));
+            ResumeGame();
+        }
+
+        private void ResumeGame()
+        {
+            hud.style.display = DisplayStyle.Flex;
+            board.SetVisible(true);
+            enteredFrame = Time.frameCount;
+            Refresh();
+        }
+
+        private void ResetStage() => Attach(new Battle(battle.Map));
+
+        private void Attach(Battle game, double remainder = 0, bool isPaused = false)
         {
             if (board != null)
             {
                 battle.Shot -= board.Fire;
                 board.Dispose();
             }
-            battle = new Battle(Stage.Parse(stage.text));
+            battle = game;
             board = new BoardView(battle, surface, view);
+            board.SyncTowers();
             battle.Shot += board.Fire;
-            paused = false;
-            debt = 0;
+            paused = isPaused;
+            debt = remainder;
             Refresh();
         }
 
@@ -95,47 +153,84 @@ namespace Hxls.Player
 
         private void Refresh()
         {
-            readout.text = $"CORE   {battle.Health}       /       STOPPED   {battle.Defeated:D2}  OF  {battle.Map.WaveSize:D2}";
+            hud.Q<Label>("title").text = battle.Map.Title;
+            hud.Q<Label>("mode").text = InTrial ? T("关卡工坊    /    试玩", "STAGE STUDIO   /   PLAYTEST") : "HXLS   /   NEXT      +      01";
+            workshop.text = InTrial ? T("返回编辑   Esc", "Back to editor   Esc") : T("关卡工坊", "Stage Studio");
+            pace.style.display = InTrial ? DisplayStyle.Flex : DisplayStyle.None;
+            pace.text = T($"{multiplier}×  速度", $"{multiplier}×  Speed");
+            readout.text = T($"核心   {battle.Health}       /       击退   {battle.Defeated:D2}  /  {battle.Map.WaveSize:D2}",
+                $"CORE   {battle.Health}       /       STOPPED   {battle.Defeated:D2}  OF  {battle.Map.WaveSize:D2}");
             play.text = battle.State switch
             {
-                Phase.Planning => "Start wave",
-                Phase.Running => paused ? "Resume" : "Pause",
-                _ => "Play again"
+                Phase.Planning => T("开始波次", "Start wave"),
+                Phase.Running => paused ? T("继续", "Resume") : T("暂停", "Pause"),
+                _ => T("再来一次", "Play again")
             };
             prompt.text = battle.State switch
             {
-                Phase.Planning => $"Beacons  {battle.Towers.Count} / {Battle.TowerLimit}     •     Click open tiles to place or remove.",
-                Phase.Running => paused ? "Paused" : $"Wave in motion     •     {battle.Spawned} deployed",
-                Phase.Victory => "Route secured    /    Victory",
-                _ => "Core offline    /    Try covering more bends."
+                Phase.Planning => T($"信标  {battle.Towers.Count} / {Battle.TowerLimit}     ·     点击空地部署，再次点击撤回。",
+                    $"Beacons  {battle.Towers.Count} / {Battle.TowerLimit}     •     Click open tiles to place or remove."),
+                Phase.Running => paused ? T("已暂停", "Paused") :
+                    T($"波次进行中     ·     已出发 {battle.Spawned} 个目标", $"Wave in motion     •     {battle.Spawned} deployed"),
+                Phase.Victory => T("防守成功     /     胜利", "Route secured    /    Victory"),
+                _ => T("核心失守     /     试试覆盖更多弯道。", "Core offline    /    Try covering more bends.")
             };
         }
 
         private void Update()
         {
-            if (battle == null) return;
-            if (!smoke && Keyboard.current?.rKey.wasPressedThisFrame == true) ResetStage();
+            if (battle == null || studioSmoke) return;
+            var keys = Keyboard.current;
+            if (Studio.Visible)
+            {
+                Studio.Shortcuts(keys);
+                return;
+            }
+            if (!smoke && InTrial && keys?.escapeKey.wasPressedThisFrame == true)
+            {
+                OpenStudio();
+                return;
+            }
+            if (!smoke && keys?.rKey.wasPressedThisFrame == true) ResetStage();
             int hover = -1;
-            if (battle.State == Phase.Planning && Mouse.current != null)
+            if (battle.State == Phase.Planning && Mouse.current != null && enteredFrame != Time.frameCount)
             {
                 var mouse = Mouse.current;
                 Vector2 cursor = mouse.position.ReadValue();
-                var root = GetComponent<UIDocument>().rootVisualElement;
-                var point = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(cursor.x, Screen.height - cursor.y));
-                if (root.panel.Pick(point) is not Button)
-                {
-                    hover = board.Pick(cursor);
-                    if (mouse.leftButton.wasPressedThisFrame && battle.ToggleTower(hover))
-                    {
-                        board.SyncTowers();
-                        Refresh();
-                    }
-                }
+                hover = PointAtBoard(cursor, mouse.leftButton.wasPressedThisFrame);
             }
+            Advance(smoke ? 12 : Time.unscaledDeltaTime * Battle.TickRate, hover);
+            if (preview != null && battle.Tick == 180)
+                StartCoroutine(CapturePreview("tideway"));
+            if (smoke && battle.State != Phase.Running)
+            {
+                Debug.Log($"HXLS_SMOKE {battle.State} tick={battle.Tick} defeated={battle.Defeated} health={battle.Health}");
+                Application.Quit(battle.State == Phase.Victory && battle.Tick == 393 && battle.Defeated == 8 && battle.Health == 3 ? 0 : 1);
+            }
+        }
+
+        internal Vector2 ScreenPoint(int cell) => board.ScreenPoint(cell);
+
+        internal int PointAtBoard(Vector2 cursor, bool deploy)
+        {
+            var point = RuntimePanelUtils.ScreenToPanel(hud.panel, new Vector2(cursor.x, Screen.height - cursor.y));
+            var hit = hud.panel.Pick(point);
+            if (hit is Button || hit?.GetFirstAncestorOfType<Button>() != null) return -1;
+            int cell = board.Pick(cursor);
+            if (deploy && battle.ToggleTower(cell))
+            {
+                board.SyncTowers();
+                Refresh();
+            }
+            return cell;
+        }
+
+        internal void Advance(double ticks, int hover = -1)
+        {
             if (battle.State == Phase.Running && !paused)
             {
                 int oldHealth = battle.Health, oldKills = battle.Defeated, oldSpawned = battle.Spawned;
-                debt += smoke ? 12 : Time.unscaledDeltaTime * Battle.TickRate;
+                debt += ticks * multiplier;
                 while (debt >= 1 && battle.State == Phase.Running)
                 {
                     battle.Step();
@@ -144,19 +239,30 @@ namespace Hxls.Player
                 if (battle.State != Phase.Running || oldHealth != battle.Health ||
                     oldKills != battle.Defeated || oldSpawned != battle.Spawned) Refresh();
             }
-            board.Draw(hover, (float)debt);
-            if (preview != null && battle.Tick == 180)
-                StartCoroutine(CapturePreview());
-            if (smoke && battle.State != Phase.Running)
-            {
-                Debug.Log($"HXLS_SMOKE {battle.State} tick={battle.Tick} defeated={battle.Defeated} health={battle.Health}");
-                Application.Quit(battle.State == Phase.Victory && battle.Tick == 393 && battle.Defeated == 8 && battle.Health == 3 ? 0 : 1);
-            }
+            board.Draw(hover, (float)Math.Min(1, debt));
+        }
+
+        internal IEnumerator CapturePreview(string name)
+        {
+            // A hidden player can skip the regular camera pass, but still renders UI.
+            view.Render();
+            yield return new WaitForEndOfFrame();
+            var image = new Texture2D(preview.width, preview.height, TextureFormat.RGB24, false);
+            var previous = RenderTexture.active;
+            RenderTexture.active = preview;
+            image.ReadPixels(new Rect(0, 0, preview.width, preview.height), 0, 0);
+            RenderTexture.active = previous;
+            Directory.CreateDirectory("local");
+            File.WriteAllBytes("local/" + name + ".png", image.EncodeToPNG());
+            Destroy(image);
+            Debug.Log("HXLS_PREVIEW " + name);
         }
 
         private void OnDestroy()
         {
+            Application.wantsToQuit -= WantsToQuit;
             board?.Dispose();
+            if (interfaceFont != null) Destroy(interfaceFont);
             if (preview != null)
             {
                 if (view != null) view.targetTexture = null;

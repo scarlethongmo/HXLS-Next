@@ -21,7 +21,8 @@ namespace Hxls.Editor
         {
             var map = Stage.Parse(Require<TextAsset>(StageAsset).text);
             var root = Require<VisualTreeAsset>("Assets/_Project/UI/Hud.uxml").CloneTree();
-            foreach (var id in new[] { "title", "readout", "prompt", "start", "reset" })
+            foreach (var id in new[] { "battle", "title", "readout", "prompt", "start", "reset", "pace",
+                "workshop", "studio", "workspace", "map", "map-title", "settings", "overlay", "test", "save", "open" })
                 if (root.Q(id) == null) throw new BuildFailedException("HUD element missing: " + id);
             if (!File.ReadAllText(Scene).Contains(AssetDatabase.AssetPathToGUID(StageAsset)))
                 throw new BuildFailedException("Scene does not reference " + StageAsset);

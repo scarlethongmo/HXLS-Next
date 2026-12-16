@@ -74,6 +74,8 @@ namespace Hxls.Player
             return Vector3.Lerp(Center(map.Route[index]), Center(map.Route[index+1]), t) + Vector3.up*.36f;
         }
 
+        public Vector2 ScreenPoint(int cell) => camera.WorldToScreenPoint(Center(cell));
+
         public int Pick(Vector2 cursor)
         {
             var ray = camera.ScreenPointToRay(cursor);
@@ -160,9 +162,16 @@ namespace Hxls.Player
             return obj.transform;
         }
 
+        public void SetVisible(bool visible) => root.SetActive(visible);
+
         public void Dispose()
         {
-            Object.Destroy(root);
+            // Scene unload can destroy this independent root before the player.
+            if (root != null)
+            {
+                root.SetActive(false);
+                Object.Destroy(root);
+            }
             foreach (var material in palette.Values) Object.Destroy(material);
         }
     }

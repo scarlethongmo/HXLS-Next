@@ -2,14 +2,23 @@
 
 一个面向玩家创作的 3D 策略塔防原型。使用 Unity 6.3 LTS 的独立工程，离线运行。首个原创示例 **Tideway** 包含一条路径、一波移动目标、两座可部署信标和一个需要守住的核心。
 
-## 五分钟试玩
+## 五分钟做一张地图
+
+1. 已有 Windows 试玩包时，完整解压 `HXLS-Next-Windows.zip`，双击 `HxlsNext.exe`。本地构建也可直接启动 `builds/Windows/HxlsNext.exe`。无需安装 Unity、.NET SDK 或原版客户端。
+2. 点击右上角的 **关卡工坊**。第一次进入时会打开 Tideway 的副本。点 **新建** 可换成空白地图。
+3. 点击入口，沿相邻格拖出路线。松开后可以点 **+** 延伸。右键可从选中格截断，Ctrl + Z 撤销一次操作。
+4. 在右侧设置波次，点 **试玩**。在空地部署两座信标，开始波次。点 **返回编辑** 或按 Esc 继续修改，Ctrl + S 保存草稿。
+
+[创作指南](docs/creator-guide.md) 包含完整的画图示范和附赠地图 [灯塔湾](examples/lantern-bay.json) 的导入练习。程序优先使用系统中的中文字体，缺少合适字体时回退到英文。可用 `-hxlsEnglish` 强制使用英文界面。
+
+## 从源码开发
 
 1. 安装 Unity **6000.3.30f1**（含 Windows Build Support / Mono）和 .NET 8 SDK。首次恢复依赖需要访问 Unity 包仓库及 NuGet。
 2. 在 Unity Hub 添加本仓库的 **`unity/` 子目录**。保留它与 `src/`、`content/` 的相对位置。
 3. 打开 `Assets/_Project/Scenes/Tideway.unity`，点击 Play。棋盘在运行时生成。
-4. 点击空地放置信标，再点同格撤回。点击 **Start wave** 开始，**Pause** 暂停，**R** 重置。信标覆盖周围八格。橙色目标抵达青色核心会扣除生命。
+4. 点击空地放置信标，再点同格撤回。点击 **开始波次** 开始，**暂停** 暂停，**R** 重置。信标覆盖周围八格。橙色目标抵达青色核心会扣除生命。
 
-试试把两座信标放在从上数第三排、从左数第四格和第七格。对应索引 21 和 24，能无损过关。Windows 构建后运行 `builds/Windows/HxlsNext.exe`，保留同目录的依赖文件。普通试玩不需要 Python、服务端、原版客户端或 Unity 编辑器。
+试试把两座信标放在从上数第三排、从左数第四格和第七格。对应工坊的 D3 和 G3，索引 21 和 24，能无损过关。
 
 ## 本地验证
 
@@ -24,11 +33,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity.ps1 Validate
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity.ps1 Test
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity.ps1 Build
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity.ps1 Smoke
-# 可选，在有图形设备的 Windows 会话中输出 local/tideway.png
+# 不需要图形设备的工坊交互回归
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity.ps1 Studio -Headless
+
+# 在有图形设备的 Windows 会话中生成战斗和工坊截图，支持追加 -English
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity.ps1 Preview
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity.ps1 Studio
+
+# 从已验证的 Windows 构建生成离线试玩包
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/package.ps1
 ```
 
-也可在 Unity 菜单 **HXLS** 中检查工程、构建 Windows x64。完整回归会验证标准回放在独立 .NET、Unity 编辑器和 Windows Player 的结果。不要把 `local/` 或 `builds/` 加入版本控制。
+也可在 Unity 菜单 **HXLS** 中检查工程、构建 Windows x64。完整回归会验证标准回放在独立 .NET、Unity 编辑器和 Windows Player 的结果。工坊回归使用临时草稿目录，覆盖导入、3D 选格部署、新建、画线、撤销、保存、重载、试玩、返回原关卡和 32 × 32 地图。截图在 `local/`，打包输出在 `builds/HXLS-Next-Windows.zip`。不要把 `local/` 或 `builds/` 加入版本控制。
 
 ## 目录与指南
 
@@ -46,4 +62,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity.ps1 Preview
 - [开发里程碑与验收](docs/roadmap.md)
 - [协作、依赖升级与提交检查](AGENTS.md)
 
-本工程只包含自主示例和 Unity 模板设置。当前还没有玩家地编、动态内容包加载、存档或脚本系统。
+本工程只包含自主示例和 Unity 模板设置。目前支持单路线、单波次的 JSON 地图。动态内容包、玩家进度存档与脚本系统留待后续。

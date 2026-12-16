@@ -26,7 +26,12 @@ namespace Hxls.Tests
                 var hud = host.GetComponent<UIDocument>();
                 Assert.IsNotNull(hud.panelSettings.themeStyleSheet);
                 var tree = hud.visualTreeAsset.CloneTree();
-                foreach (var id in new[] { "start", "reset" }) Assert.IsNotNull(tree.Q<Button>(id));
+                foreach (var id in new[] { "start", "reset", "workshop", "pace", "draw", "erase", "clear",
+                    "undo", "redo", "save", "save-copy", "new", "open", "test", "exit" }) Assert.IsNotNull(tree.Q<Button>(id));
+                Assert.IsNotNull(tree.Q<TextField>("map-title"));
+                Assert.IsNotNull(tree.Q<ScrollView>("inspector"));
+                Assert.IsNotNull(tree.Q("map"));
+                Assert.IsNotNull(tree.Q("overlay"));
                 foreach (var id in new[] { "prompt", "title", "readout" }) Assert.IsNotNull(tree.Q<Label>(id));
             }
             finally

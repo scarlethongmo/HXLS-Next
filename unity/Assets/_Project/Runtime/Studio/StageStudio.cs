@@ -1,0 +1,337 @@
+using System;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
+using Hxls.Content;
+using Hxls.Simulation;
+using static Hxls.Player.PlayerText;
+
+namespace Hxls.Player
+{
+    internal sealed class StageStudio
+    {
+        private readonly VisualElement root;
+        private readonly StageDraft sample;
+        private readonly DraftLibrary library;
+        private readonly Action exit;
+        private readonly Action<Stage> trial;
+        private readonly StudioDialogs dialogs;
+        private readonly TextField title;
+        private readonly NumberControl count, gap, speed, health;
+        private readonly Label hint;
+        private readonly RouteCanvas canvas;
+        private DraftFile file;
+        private StageDraft initial;
+        private bool erasing;
+
+        public bool Visible { get; private set; }
+        internal DraftEditor Editor { get; private set; }
+        internal Vector2 PanelPoint(int cell) => canvas.PanelPoint(cell);
+
+        public StageStudio(VisualElement root, StageDraft sample, DraftLibrary library, Action exit, Action<Stage> trial)
+        {
+            this.root = root;
+            root.RegisterCallback<GeometryChangedEvent>(e =>
+                root.EnableInClassList("compact", e.newRect.height < 875));
+            this.sample = sample;
+            this.library = library;
+            this.exit = exit;
+            this.trial = trial;
+            dialogs = new StudioDialogs(root, library);
+            hint = root.Q<Label>("hint");
+            canvas = new RouteCanvas(root.Q("map"), OnPaint);
+            title = root.Q<TextField>("map-title");
+            title.maxLength = StageDraft.MaxTitle;
+            title.isDelayed = true;
+            title.RegisterValueChangedCallback(_ => Settings());
+            var values = root.Q("settings");
+            count = new NumberControl(values, "count", T("目标数量", "Units"), 1, StageDraft.MaxWave, Settings);
+            gap = new NumberControl(values, "gap", T("出发间隔 (帧)", "Gap (ticks)"), 1, StageDraft.MaxInterval, Settings);
+            speed = new NumberControl(values, "speed", T("每格耗时 (帧)", "Tile time (ticks)"), 1, StageDraft.MaxTravel, Settings);
+            health = new NumberControl(values, "health", T("核心生命", "Core health"), 1, StageDraft.MaxHealth, Settings);
+
+            Label("heading", T("关卡工坊", "Stage Studio"));
+            Label("properties", T("关卡名称", "Stage name"));
+            Label("wave-heading", T("波次设置", "Wave settings"));
+            Label("clock", T($"{Battle.TickRate} 帧 = 1 秒", $"{Battle.TickRate} ticks = 1 s"));
+            Label("timing-label", T("波次时间轴", "WAVE TIMELINE"));
+            Label("travel-label", T("无阻挡首次抵达", "First arrival"));
+            Label("spawn-label", T("最后一个出发", "Last spawn"));
+            Label("inlet", T("入口", "Entrance"));
+            Label("core", T("核心", "Core"));
+            Label("shortcut", T("Ctrl + S  保存     /     F5  试玩", "Ctrl + S  Save     /     F5  Playtest"));
+            root.Q("logo").generateVisualContent += c => StudioArt.Logo(c.painter2D);
+            root.Q("inlet-symbol").generateVisualContent += c => StudioArt.Marker(c.painter2D, new Vector2(11,11), 9, true);
+            root.Q("core-symbol").generateVisualContent += c => StudioArt.Marker(c.painter2D, new Vector2(11,11), 10, false);
+            root.Q("timing-graph").generateVisualContent += Timeline;
+
+            Bind("exit", T("返回", "Back"), Leave);
+            Bind("new", T("新建", "New"), () => dialogs.NewMap(NewMap));
+            Bind("open", T("草稿箱", "Drafts"), () => dialogs.Library(sample, OpenFile));
+            Bind("save", T("保存", "Save"), () => Save());
+            Bind("save-copy", T("另存为新草稿", "Save as new draft"), () => Save(true));
+            Bind("test", T("试玩", "Playtest"), Play);
+            Bind("draw", T("绘制", "Draw"), () => Tool(false));
+            Bind("erase", T("截断", "Trim"), () => Tool(true));
+            Bind("undo", T("撤销", "Undo"), () => Edit(Editor.Undo));
+            Bind("redo", T("重做", "Redo"), () => Edit(Editor.Redo));
+            Bind("clear", T("清空", "Clear"), () => Edit(Editor.ClearRoute));
+            Load(sample.CopyAs(DraftLibrary.NewId()), null);
+        }
+
+        private void Label(string name, string text) => root.Q<Label>(name).text = text;
+
+        private void Bind(string name, string caption, Action run)
+        {
+            var b = root.Q<Button>(name);
+            bool small = b.ClassListContains("icon-btn");
+            StudioArt.ButtonIcon(b, name, small ? "" : caption);
+            if (small)
+            {
+                b.RegisterCallback<PointerEnterEvent>(_ => Hint(caption));
+                b.RegisterCallback<PointerLeaveEvent>(_ => Guide());
+            }
+            b.clicked += () => { canvas.Finish(); run(); };
+        }
+
+        public void Show()
+        {
+            Visible = true;
+            root.style.display = DisplayStyle.Flex;
+            Refresh();
+            Guide();
+            root.Q("map").Focus();
+        }
+
+        private void Hide()
+        {
+            Visible = false;
+            root.style.display = DisplayStyle.None;
+        }
+
+        private void Leave() => Guard(() =>
+        {
+            if (Editor.Dirty) Load(initial, file);
+            Hide();
+            exit();
+        });
+
+        // Closing the game from either the editor or a trial protects the same session.
+        public bool CanQuit(Action returnToStudio, Action finishQuit)
+        {
+            if (Visible && !dialogs.Visible) CommitFields();
+            if (!Editor.Dirty) return true;
+            if (!Visible) returnToStudio();
+            Guard(finishQuit);
+            return false;
+        }
+
+        private void Guard(Action replace)
+        {
+            if (!Editor.Dirty) { replace(); return; }
+            dialogs.ConfirmChanges(replace, () => { if (Save()) replace(); });
+        }
+
+        private void Load(StageDraft draft, DraftFile saved)
+        {
+            initial = draft;
+            file = saved;
+            Editor = new DraftEditor(draft);
+            canvas.Bind(Editor);
+            Tool(false);
+        }
+
+        private void NewMap(int width, int height) => Guard(() =>
+            Load(new StageDraft(DraftLibrary.NewId(), T("我的地图", "My map"), width, height), null));
+
+        private void OpenFile(string name) => Guard(() =>
+        {
+            if (name == null) { Load(sample.CopyAs(DraftLibrary.NewId()), null); return; }
+            try
+            {
+                var opened = library.Read(name);
+                if (opened.Owned) Load(opened.Draft, opened);
+                else Load(opened.Draft.CopyAs(DraftLibrary.NewId()), null);
+            }
+            catch (Exception e) when (StudioDialogs.FileError(e))
+            {
+                Hint(T("读取失败，当前地图已保留。", "Could not open the file. Your map is still here."), true);
+            }
+        });
+
+        private bool Save(bool copy = false)
+        {
+            try
+            {
+                var draft = Editor.Current;
+                var saved = copy
+                    ? library.Save(draft.CopyAs(DraftLibrary.NewId()), null)
+                    : library.Save(draft, file);
+                if (copy) Load(saved.Draft, saved);
+                else
+                {
+                    initial = draft;
+                    file = saved;
+                    Editor.MarkSaved();
+                    Refresh();
+                }
+                Hint(copy ? T("已另存并打开副本。", "Saved and opened a copy.")
+                    : T("已保存到草稿箱。", "Saved to drafts."), success: true);
+                return true;
+            }
+            catch (Exception e) when (StudioDialogs.FileError(e))
+            {
+                dialogs.SaveProblem(e is DraftConflictException, copy ? null : () => Save(true));
+                return false;
+            }
+        }
+
+        private void Play()
+        {
+            if (!Editor.Current.IsPlayable) { Guide(); return; }
+            var stage = new Stage(Editor.Current);
+            Hide();
+            trial(stage);
+        }
+
+        private void Settings()
+        {
+            string text = title.value.Trim();
+            if (text.Length == 0) text = Editor.Current.Title;
+            Edit(() => Editor.Settings(text, count.Value, gap.Value, speed.Value, health.Value));
+        }
+
+        private void Edit(Action action)
+        {
+            action();
+            Tool(erasing);
+        }
+
+        private void Tool(bool erase)
+        {
+            erasing = erase;
+            canvas.SetEraser(erase);
+            root.Q("draw").EnableInClassList("selected", !erase);
+            root.Q("erase").EnableInClassList("selected", erase);
+            Refresh();
+            Guide();
+        }
+
+        private void OnPaint(RouteIssue issue)
+        {
+            Refresh();
+            if (issue == RouteIssue.None) { Guide(); return; }
+            Hint(issue switch
+            {
+                RouteIssue.NoSpace => T("还要留两个空位部署信标。", "Leave at least two tiles for beacons."),
+                RouteIssue.Repeated => T("不能重复经过同一格。右键可从这里截断。", "Tile already used. Right-click it to trim the route."),
+                _ => T("请选择与路线末端共边的格子。", "Choose a tile touching the last tile along an edge.")
+            }, true);
+        }
+
+        private void Hint(string text, bool error = false, bool success = false)
+        {
+            hint.text = text;
+            hint.EnableInClassList("error", error);
+            hint.EnableInClassList("success", success);
+        }
+
+        private void Guide()
+        {
+            int length = Editor.Current.Route.Count;
+            if (erasing)
+                Hint(T("点击路线上的格子，移除它和后面的路径。", "Select a route tile to remove it and everything after it."));
+            else if (length == 0)
+                Hint(T("点击入口位置，按住拖动绘制路线。至少连接两格就能试玩。", "Click to place the entrance. Drag across at least two tiles to playtest."));
+            else if (length == 1)
+                Hint(T("再选一个相邻的格子作为核心。", "Choose a neighbouring tile for the core."));
+            else if (length == Editor.Current.Width * Editor.Current.Height - 2)
+                Hint(T("已留出两个部署位，路线达到上限。右键可截断。", "Two build sites reserved. Right-click to trim the route."));
+            else
+                Hint(T("点击 + 延伸路线，或从末端拖动绘制。右键截断路线。", "Click + or drag from the core to extend the route. Right-click to trim."));
+        }
+
+        private static string Seconds(int ticks) => $"{ticks / (float)Battle.TickRate:0.##} s";
+
+        private void Refresh()
+        {
+            var d = Editor.Current;
+            canvas.Refresh();
+            title.SetValueWithoutNotify(d.Title);
+            count.Set(d.WaveSize);
+            gap.Set(d.SpawnInterval, Seconds(d.SpawnInterval) + T(" / 次", " / unit"));
+            speed.Set(d.TravelTicks, Seconds(d.TravelTicks) + T(" / 格", " / tile"));
+            health.Set(d.Health);
+            bool pending = Editor.Dirty || file == null;
+            Label("saved", pending ? T("未保存", "Unsaved") : T("已保存", "Saved"));
+            root.Q("saved").EnableInClassList("pending", pending);
+            Label("dimensions", $"{d.Width} × {d.Height}");
+            Label("length", T($"路线  {d.Route.Count} 格", $"Route  {d.Route.Count} tiles"));
+            Label("travel-value", d.IsPlayable ? Seconds((d.Route.Count - 1) * d.TravelTicks) : "—");
+            Label("spawn-value", Seconds((d.WaveSize - 1) * d.SpawnInterval));
+            root.Q("timing-graph").MarkDirtyRepaint();
+            root.Q("test").SetEnabled(d.IsPlayable);
+            root.Q("undo").SetEnabled(Editor.CanUndo);
+            root.Q("redo").SetEnabled(Editor.CanRedo);
+            root.Q("clear").SetEnabled(d.Route.Count != 0);
+        }
+
+        private void Timeline(MeshGenerationContext c)
+        {
+            var d = Editor.Current;
+            var r = c.visualElement.contentRect;
+            float travel = Mathf.Max(0, d.Route.Count - 1) * d.TravelTicks;
+            float last = (d.WaveSize - 1) * d.SpawnInterval;
+            float scale = (r.width - 12) / Mathf.Max(1, travel + last);
+            var pen = c.painter2D;
+            var start = new Vector2(6, r.center.y);
+            StudioArt.Line(pen, new Color32(51,78,98,255), 2, start, new Vector2(r.width-6, start.y));
+            if (travel > 0)
+            {
+                var finish = start + Vector2.right * (travel * scale);
+                StudioArt.Line(pen, StudioArt.Mint, 2, start, finish);
+                StudioArt.Marker(pen, finish, 6, false);
+            }
+            for (int i = 0; i < d.WaveSize; i++)
+            {
+                var at = start + Vector2.right * (i * d.SpawnInterval * scale);
+                StudioArt.Line(pen, StudioArt.Coral, 2, at-Vector2.up*6, at+Vector2.up*6);
+            }
+        }
+
+        private void CommitFields()
+        {
+            root.Q("map").Focus();
+            canvas.Finish();
+        }
+
+        public void Shortcuts(Keyboard keys)
+        {
+            if (keys == null) return;
+            if (dialogs.Visible)
+            {
+                if (keys.escapeKey.wasPressedThisFrame) dialogs.Close();
+                return;
+            }
+            var focus = root.panel.focusController.focusedElement as VisualElement;
+            bool typing = focus?.GetFirstAncestorOfType<TextField>() != null ||
+                focus?.GetFirstAncestorOfType<IntegerField>() != null || focus is TextField || focus is IntegerField;
+            if (keys.escapeKey.wasPressedThisFrame)
+            {
+                if (typing) CommitFields();
+                else { canvas.Finish(); Leave(); }
+            }
+            else if (keys.f5Key.wasPressedThisFrame) { CommitFields(); Play(); }
+            else if (keys.ctrlKey.isPressed)
+            {
+                if (keys.sKey.wasPressedThisFrame) { CommitFields(); Save(keys.shiftKey.isPressed); }
+                else if (!typing && keys.zKey.wasPressedThisFrame)
+                {
+                    canvas.Finish();
+                    if (keys.shiftKey.isPressed) Edit(Editor.Redo); else Edit(Editor.Undo);
+                }
+                else if (!typing && keys.yKey.wasPressedThisFrame) { canvas.Finish(); Edit(Editor.Redo); }
+            }
+        }
+    }
+}

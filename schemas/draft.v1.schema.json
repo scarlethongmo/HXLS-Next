@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HXLS Next · editable route draft",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "formatVersion",
+    "id",
+    "title",
+    "width",
+    "height",
+    "route",
+    "waveSize",
+    "spawnInterval",
+    "travelTicks",
+    "health"
+  ],
+  "properties": {
+    "formatVersion": {
+      "$ref": "stage.v1.schema.json#/properties/formatVersion"
+    },
+    "id": {
+      "$ref": "stage.v1.schema.json#/properties/id"
+    },
+    "title": {
+      "$ref": "stage.v1.schema.json#/properties/title"
+    },
+    "width": {
+      "$ref": "stage.v1.schema.json#/properties/width"
+    },
+    "height": {
+      "$ref": "stage.v1.schema.json#/properties/height"
+    },
+    "route": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 1022,
+      "uniqueItems": true,
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1023
+      },
+      "description": "Incomplete paths are allowed. All other path rules still apply."
+    },
+    "waveSize": {
+      "$ref": "stage.v1.schema.json#/properties/waveSize"
+    },
+    "spawnInterval": {
+      "$ref": "stage.v1.schema.json#/properties/spawnInterval"
+    },
+    "travelTicks": {
+      "$ref": "stage.v1.schema.json#/properties/travelTicks"
+    },
+    "health": {
+      "$ref": "stage.v1.schema.json#/properties/health"
+    }
+  },
+  "description": "A v1 stage in progress. An empty route or inlet alone can be saved but cannot be played."
+}

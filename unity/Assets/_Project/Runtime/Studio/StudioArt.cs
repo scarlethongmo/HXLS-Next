@@ -1,0 +1,118 @@
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Hxls.Player
+{
+    // Resolution-independent marks shared by the tools, route and miniature previews.
+    internal static class StudioArt
+    {
+        public static readonly Color Mint = new Color32(103, 237, 201, 255);
+        public static readonly Color Coral = new Color32(255, 145, 111, 255);
+        public static readonly Color Ink = new Color32(12, 42, 52, 255);
+        public static readonly Color Warning = new Color32(255, 108, 98, 255);
+
+        public static void Line(Painter2D p, Color color, float width, params Vector2[] points)
+        {
+            p.strokeColor = color;
+            p.lineWidth = width;
+            p.lineJoin = LineJoin.Round;
+            p.lineCap = LineCap.Round;
+            p.BeginPath();
+            p.MoveTo(points[0]);
+            for (int i = 1; i < points.Length; i++) p.LineTo(points[i]);
+            p.Stroke();
+        }
+
+        public static void Dot(Painter2D p, Color color, Vector2 at, float r)
+        {
+            p.fillColor = color;
+            p.BeginPath();
+            p.Arc(at, r, Angle.Degrees(0), Angle.Degrees(360));
+            p.Fill();
+        }
+
+        public static void Polygon(Painter2D p, Color color, params Vector2[] points)
+        {
+            p.fillColor = color;
+            p.BeginPath();
+            p.MoveTo(points[0]);
+            for (int i = 1; i < points.Length; i++) p.LineTo(points[i]);
+            p.ClosePath();
+            p.Fill();
+        }
+
+        public static void Marker(Painter2D p, Vector2 at, float size, bool start)
+        {
+            if (start)
+            {
+                Dot(p, Coral, at, size);
+                Dot(p, Ink, at, size * .54f);
+                Dot(p, Coral, at, size * .24f);
+            }
+            else
+            {
+                var x = Vector2.right * size;
+                var y = Vector2.up * size;
+                Polygon(p, Mint, at - x, at - y, at + x, at + y);
+                Polygon(p, Ink, at - x * .51f, at - y * .51f, at + x * .51f, at + y * .51f);
+            }
+        }
+
+        public static void ButtonIcon(Button button, string icon, string caption)
+        {
+            button.text = "";
+            var mark = new VisualElement { pickingMode = PickingMode.Ignore };
+            mark.AddToClassList("glyph");
+            mark.generateVisualContent += ctx => Icon(ctx.painter2D, button.resolvedStyle.color, icon);
+            button.Add(mark);
+            if (caption.Length == 0) return;
+            mark.AddToClassList("with-text");
+            button.Add(new Label(caption) { pickingMode = PickingMode.Ignore });
+        }
+
+        public static void Logo(Painter2D p)
+        {
+            Line(p, Mint, 2.5f, new Vector2(3, 18), new Vector2(18, 26), new Vector2(33, 18));
+            Line(p, Mint, 2.5f, new Vector2(3, 25), new Vector2(18, 33), new Vector2(33, 25));
+            Polygon(p, Mint, new Vector2(2, 11), new Vector2(18, 2), new Vector2(34, 11), new Vector2(18, 20));
+            Marker(p, new Vector2(18, 11), 6, false);
+        }
+
+        private static void Icon(Painter2D p, Color c, string icon)
+        {
+            Vector2 V(float x, float y) => new Vector2(x, y);
+            void Draw(params Vector2[] pts) => Line(p, c, 1.9f, pts);
+            switch (icon)
+            {
+                case "exit":
+                    Draw(V(10,4), V(3,11), V(10,18)); Draw(V(3,11), V(20,11)); break;
+                case "new":
+                    Draw(V(11,3), V(11,19)); Draw(V(3,11), V(19,11)); break;
+                case "open":
+                    Draw(V(2,18), V(2,4), V(9,4), V(11,7), V(19,7), V(19,10));
+                    Draw(V(2,18), V(5,10), V(21,10), V(18,18), V(2,18)); break;
+                case "save":
+                    Draw(V(3,3), V(15,3), V(19,7), V(19,19), V(3,19), V(3,3));
+                    Draw(V(7,3), V(7,8), V(14,8), V(14,3)); Draw(V(7,18), V(7,12), V(15,12), V(15,18)); break;
+                case "save-copy":
+                    Draw(V(7,7), V(19,7), V(19,19), V(7,19), V(7,7));
+                    Draw(V(3,15), V(3,3), V(15,3)); Draw(V(10,13), V(16,13)); Draw(V(13,10), V(13,16)); break;
+                case "test":
+                    Polygon(p, c, V(5,2), V(20,11), V(5,20)); break;
+                case "draw":
+                    Draw(V(3,19), V(4,14), V(16,2), V(20,6), V(8,18), V(3,19)); Draw(V(13,5), V(17,9)); break;
+                case "erase":
+                    Draw(V(2,13), V(12,3), V(20,11), V(12,19), V(8,19), V(2,13));
+                    Draw(V(7,8), V(15,16)); Draw(V(10,19), V(20,19)); break;
+                case "undo": case "redo":
+                    float X(float x) => icon == "undo" ? x : 22 - x;
+                    Draw(V(X(9),3), V(X(3),9), V(X(9),15));
+                    Draw(V(X(3),9), V(X(15),9), V(X(19),13), V(X(19),18)); break;
+                case "clear":
+                    Draw(V(3,6), V(19,6)); Draw(V(8,3), V(14,3));
+                    Draw(V(5,6), V(6,19), V(16,19), V(17,6));
+                    Draw(V(9,10), V(9,15)); Draw(V(13,10), V(13,15)); break;
+            }
+        }
+    }
+}

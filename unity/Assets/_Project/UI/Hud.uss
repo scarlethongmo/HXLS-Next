@@ -47,3 +47,19 @@ Button:hover { background-color: #315b72; }
 Button.primary { background-color: #74ead3; color: #10293c; width: 170px; }
 Button.primary:hover { background-color: #bdfff2; }
 Button:active { opacity: 0.8; }
+
+.stage-heading { flex-grow: 1; flex-basis: 0; overflow: hidden; }
+.title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.workshop-button {
+    width: auto;
+    min-width: 152px;
+    margin-left: 20px;
+    padding: 0 20px;
+    background-color: #1b4248;
+    color: #84f5dc;
+    border-color: #356965;
+    border-width: 1px;
+}
+.workshop-button:hover { background-color: #295a60; }
+
+Button.pace { width: 104px; color: #7ce7d6; }

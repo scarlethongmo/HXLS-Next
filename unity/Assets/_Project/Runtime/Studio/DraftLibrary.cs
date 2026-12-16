@@ -1,0 +1,125 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Hxls.Content;
+
+namespace Hxls.Player
+{
+    // A handle to a specific revision, not just a path supplied by the UI.
+    internal sealed class DraftFile
+    {
+        public readonly string Name, Source;
+        public readonly StageDraft Draft;
+        public bool Owned => DraftLibrary.FileName(Draft.Id) == Name;
+
+        public DraftFile(string name, string source, StageDraft draft)
+        {
+            Name = name;
+            Source = source;
+            Draft = draft;
+        }
+    }
+
+    internal sealed class DraftConflictException : IOException { }
+
+    internal sealed class DraftLibrary
+    {
+        private const int MaxBytes = 64 * 1024;
+        private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
+        private readonly string installRoot;
+        public string Folder { get; }
+
+        public DraftLibrary(string userData, string installation)
+        {
+            Folder = Path.GetFullPath(Path.Combine(userData, "Drafts"));
+            installRoot = Path.GetFullPath(installation).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        }
+
+        public static string NewId() => "local:map-" + Guid.NewGuid().ToString("N");
+
+        internal static string FileName(string id)
+        {
+            const string prefix = "local:map-";
+            return id.StartsWith(prefix, StringComparison.Ordinal) &&
+                   Guid.TryParseExact(id.Substring(prefix.Length), "N", out var key)
+                ? "map-" + key.ToString("N") + ".json" : null;
+        }
+
+        public void EnsureFolder()
+        {
+            if ((Folder + Path.DirectorySeparatorChar).StartsWith(installRoot, StringComparison.OrdinalIgnoreCase))
+                throw new UnauthorizedAccessException("Drafts cannot be stored in the installation.");
+            var directory = new DirectoryInfo(Folder);
+            for (var item = directory; item != null; item = item.Parent)
+                if (item.Exists && (item.Attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new UnauthorizedAccessException("Linked draft paths are not supported.");
+            directory.Create();
+        }
+
+        public IEnumerable<FileInfo> Files()
+        {
+            EnsureFolder();
+            return new DirectoryInfo(Folder).EnumerateFiles("*.json")
+                .Where(f => f.Extension.Equals(".json", StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(f => f.LastWriteTimeUtc);
+        }
+
+        public DraftFile Read(string name)
+        {
+            if (string.IsNullOrEmpty(name) || name != Path.GetFileName(name) ||
+                name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                !name.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Invalid draft filename.");
+            EnsureFolder();
+            var path = Path.Combine(Folder, name);
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("Linked drafts are not supported.");
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (stream.Length > MaxBytes) throw new InvalidDataException("Draft exceeds 64 KiB.");
+            using var reader = new StreamReader(stream, Utf8, false);
+            string source = reader.ReadToEnd().TrimStart('\uFEFF');
+            if (!StageDraft.TryParse(source, out var draft))
+                throw new InvalidDataException("Invalid draft.");
+            return new DraftFile(name, source, draft);
+        }
+
+        public DraftFile Save(StageDraft draft, DraftFile previous)
+        {
+            string name = FileName(draft.Id);
+            if (name == null || (previous != null && (!previous.Owned || previous.Name != name)))
+                throw new InvalidDataException("Use a new local id for imported content.");
+            EnsureFolder();
+            var target = Path.Combine(Folder, name);
+            var temp = Path.Combine(Folder, Guid.NewGuid().ToString("N") + ".tmp");
+            string json = draft.ToJson() + "\n";
+            byte[] bytes = Utf8.GetBytes(json);
+            if (bytes.Length > MaxBytes) throw new InvalidDataException("Draft exceeds 64 KiB.");
+            try
+            {
+                using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    output.Write(bytes, 0, bytes.Length);
+                    output.Flush(true);
+                }
+                if (previous == null)
+                {
+                    if (File.Exists(target)) throw new DraftConflictException();
+                    File.Move(temp, target);
+                }
+                else
+                {
+                    if (!File.Exists(target) || Read(name).Source != previous.Source)
+                        throw new DraftConflictException();
+                    File.Replace(temp, target, null);
+                }
+            }
+            finally
+            {
+                if (File.Exists(temp)) File.Delete(temp);
+            }
+            return new DraftFile(name, json, draft);
+        }
+    }
+}

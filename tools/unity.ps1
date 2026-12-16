@@ -1,8 +1,10 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Validate','Test','Build','Smoke','Preview')]
+    [ValidateSet('Validate','Test','Build','Smoke','Preview','Studio')]
     [string] $Task = 'Validate',
-    [string] $Editor = $env:UNITY_EDITOR
+    [string] $Editor = $env:UNITY_EDITOR,
+    [switch] $English,
+    [switch] $Headless
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -12,13 +14,17 @@ $logs = Join-Path $root 'local'
 New-Item -ItemType Directory -Force -Path $logs | Out-Null
 $log = Join-Path $logs "$Task.log"
 $results = Join-Path $logs 'EditMode.xml'
-if ($Task -in 'Smoke','Preview') {
+if ($Task -in 'Smoke','Preview','Studio') {
     $program = Join-Path $root 'builds/Windows/HxlsNext.exe'
     if (!(Test-Path -LiteralPath $program)) { throw 'Build the Windows player first.' }
     $arguments = @('-batchmode','-nographics','-hxlsSmoke')
     if ($Task -eq 'Preview') {
         $arguments = @('-force-d3d11','-screen-width','1080','-screen-height','675','-screen-fullscreen','0','-hxlsSmoke','-hxlsPreview')
+    } elseif ($Task -eq 'Studio') {
+        $arguments = @('-force-d3d11','-screen-width','1440','-screen-height','900','-screen-fullscreen','0','-hxlsStudioSmoke','-hxlsPreview')
     }
+    if ($Task -eq 'Studio' -and $Headless) { $arguments = @('-batchmode','-nographics','-hxlsStudioSmoke') }
+    if ($English) { $arguments += '-hxlsEnglish' }
 } else {
     if (!$Editor) {
         $paths = @("$env:ProgramFiles/Unity/Hub/Editor/$version/Editor/Unity.exe")
@@ -47,7 +53,7 @@ if ($Task -in 'Smoke','Preview') {
 $arguments += @('-logFile',('"{0}"' -f $log))
 $started = [DateTime]::UtcNow
 $process = Start-Process -FilePath $program -ArgumentList $arguments -WorkingDirectory $root -WindowStyle Hidden -PassThru
-$timeout = if ($Task -in 'Smoke','Preview') { 60000 } else { 1800000 }
+$timeout = if ($Task -in 'Smoke','Preview','Studio') { 60000 } else { 1800000 }
 if (!$process.WaitForExit($timeout)) { throw "$Task timed out. Inspect PID $($process.Id) and $log" }
 if ($process.ExitCode -ne 0) {
     if (Test-Path $log) { Get-Content $log -Tail 30 }
@@ -59,11 +65,17 @@ if ($Task -eq 'Test') {
     if ([int]$summary.passed -lt 1 -or $summary.result -ne 'Passed') { throw "Check $results" }
     Write-Host "Passed $($summary.passed) EditMode tests."
 } else {
-    $marker = @{Validate='HXLS_VALID'; Build='HXLS_BUILT'; Smoke='HXLS_SMOKE Victory'; Preview='HXLS_PREVIEW'}[$Task]
+    $marker = @{Validate='HXLS_VALID'; Build='HXLS_BUILT'; Smoke='HXLS_SMOKE Victory'; Preview='HXLS_PREVIEW'; Studio='HXLS_STUDIO Passed'}[$Task]
     if (!(Select-String -Path $log -Pattern $marker -SimpleMatch -Quiet)) { throw "Missing $marker in $log" }
-    if ($Task -eq 'Preview') {
-        $file = Get-Item "$logs/tideway.png"
-        if ($file.LastWriteTimeUtc -lt $started) { throw 'Preview is stale.' }
+    if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_IMPORT Passed' -SimpleMatch -Quiet)) {
+        throw "Import test did not pass. Check examples/lantern-bay.json and $log"
+    }
+    $pictures = @()
+    if ($Task -eq 'Preview') { $pictures = @('tideway') }
+    if ($Task -eq 'Studio' -and !$Headless) { $pictures = @('studio', 'studio-import', 'studio-new', 'studio-error', 'studio-library', 'studio-trial', 'studio-large', 'lantern-bay') }
+    foreach ($picture in $pictures) {
+        $file = Get-Item "$logs/$picture.png"
+        if ($file.LastWriteTimeUtc -lt $started) { throw "Stale image: $picture" }
         Add-Type -AssemblyName System.Drawing
         $bitmap = [Drawing.Bitmap]::FromFile($file.FullName)
         try {
@@ -78,7 +90,7 @@ if ($Task -eq 'Test') {
             $bitmap.Dispose()
         }
     }
-    if ($Task -in 'Smoke','Preview' -and (Select-String -Path $log -Pattern 'Exception:|Assertion failed|Error:' -Quiet)) {
+    if (($Task -in 'Smoke','Preview','Studio') -and (Select-String -Path $log -Pattern 'Exception:|Assertion failed|Error:' -Quiet)) {
         throw "Runtime errors in $log"
     }
     Write-Host "$Task OK. $log"
