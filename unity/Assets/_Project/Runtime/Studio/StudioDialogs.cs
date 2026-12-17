@@ -104,7 +104,7 @@ namespace Hxls.Player
             e is UnauthorizedAccessException || e is System.Security.SecurityException || e is ArgumentException ||
             e is NotSupportedException;
 
-        public void Library(StageDraft sample, Action<string> select, int page = 0)
+        public void Library(StageDraft[] samples, Action<StageDraft> example, Action<string> select, int page = 0)
         {
             Show(T("草稿箱", "Drafts"), true);
             Message(T("点击地图继续编辑。示例和导入文件会以副本打开。", "Choose a map. Examples and imports open as copies."));
@@ -112,7 +112,10 @@ namespace Hxls.Player
             list.AddToClassList("library");
             Body(list);
             if (page == 0)
-                list.Add(Card("template", sample, T("内置示例", "Example"), () => { Close(); select(null); }));
+                foreach (var sample in samples)
+                    list.Add(Card(list.childCount == 0 ? "template" : "template-" + list.childCount,
+                        sample, T("内置示例", "Example"), () => { Close(); example(sample); }));
+            int row = 0;
             bool next = false;
             try
             {
@@ -126,7 +129,7 @@ namespace Hxls.Player
                         string label = file.Owned
                             ? f.LastWriteTime.ToString("MM/dd  HH:mm") + "\n" + f.Name.Substring(0, 13)
                             : T("导入", "Import");
-                        list.Add(Card("item-" + list.childCount, file.Draft, label, () => { Close(); select(file.Name); }));
+                        list.Add(Card("item-" + ++row, file.Draft, label, () => { Close(); select(file.Name); }));
                     }
                     catch (Exception e) when (FileError(e))
                     {
@@ -155,8 +158,8 @@ namespace Hxls.Player
             var spacer = new VisualElement();
             spacer.AddToClassList("spacer");
             actions.Add(spacer);
-            if (page > 0) ActionButton("prev", T("上一页", "Previous"), () => Library(sample, select, page - 1));
-            if (next) ActionButton("next", T("下一页", "Next"), () => Library(sample, select, page + 1));
+            if (page > 0) ActionButton("prev", T("上一页", "Previous"), () => Library(samples, example, select, page - 1));
+            if (next) ActionButton("next", T("下一页", "Next"), () => Library(samples, example, select, page + 1));
             ActionButton("cancel", T("返回", "Back"));
         }
 
@@ -176,7 +179,10 @@ namespace Hxls.Player
             title.AddToClassList("clip");
             details.Add(title);
             string state = draft.IsPlayable ? T($"{draft.Route.Count} 格", $"{draft.Route.Count} tiles") : T("未完成", "Incomplete");
-            var info = new Label($"{draft.Width} × {draft.Height}     /     {state}     /     " + T($"{draft.WaveSize} 个目标", $"{draft.WaveSize} units"))
+            if (draft.Network != null)
+                state = T($"{draft.Network.Routes.Count} 路 · {draft.Network.Waves.Count} 波",
+                    $"{draft.Network.Routes.Count} routes · {draft.Network.Waves.Count} waves");
+            var info = new Label($"{draft.Width} × {draft.Height}     /     {state}     /     " + T($"{draft.UnitCount} 个目标", $"{draft.UnitCount} units"))
                 { pickingMode = PickingMode.Ignore };
             info.AddToClassList("caption");
             details.Add(info);

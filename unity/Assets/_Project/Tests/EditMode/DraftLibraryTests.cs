@@ -28,6 +28,25 @@ namespace Hxls.Tests
         }
 
         [Test]
+        public void RoadDraftLoadsItsIndependentWaypointsAndGroups()
+        {
+            var json = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.TextAsset>(Hxls.Editor.ProjectBuild.TwinwakeAsset).text;
+            var template = StageDraft.Parse(json);
+            var editor = new DraftEditor(template.CopyAs(DraftLibrary.NewId()));
+            editor.BeginMove(editor.Current.Network.Sites[0].Point);
+            Assert.AreEqual(RouteIssue.None, editor.MoveTo(706, 474, false));
+            editor.EndStroke();
+            var file = library.Save(editor.Current, null);
+            editor.GroupSettings("Edited", 1, 1, 2, 28, 19, 10, 3);
+            library.Save(editor.Current, file);
+            var reopened = library.Read(file.Name).Draft;
+            Assert.AreEqual(editor.Current.ToJson(), reopened.ToJson());
+            Assert.AreEqual(706, reopened.Network.Points[reopened.Network.Sites[0].Point].Position.X);
+            Assert.AreEqual(675, template.Network.Points[template.Network.Sites[0].Point].Position.X);
+            Assert.AreEqual(9, reopened.UnitCount);
+        }
+
+        [Test]
         public void SaveReopenAndReplaceAnIncompleteMap()
         {
             var first = library.Save(draft, null);

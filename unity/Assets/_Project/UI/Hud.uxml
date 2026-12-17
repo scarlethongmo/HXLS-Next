@@ -28,6 +28,7 @@
                 <ui:VisualElement name="logo" />
                 <ui:Label name="heading" class="heading" />
                 <ui:VisualElement class="spacer" />
+                <ui:Button name="twinwake" />
                 <ui:Button name="new" />
                 <ui:Button name="open" />
                 <ui:VisualElement class="separator" />
@@ -40,11 +41,14 @@
                     <ui:VisualElement class="tools">
                         <ui:Button name="draw" />
                         <ui:Button name="erase" />
+                        <ui:Button name="snap" class="network-only" />
+                        <ui:Button name="ranges" class="network-only" />
                         <ui:VisualElement class="separator" />
                         <ui:Button name="undo" />
                         <ui:Button name="redo" />
                         <ui:VisualElement class="spacer" />
                         <ui:Button name="clear" />
+                        <ui:Label name="tool-mode" class="network-only caption" />
                     </ui:VisualElement>
                     <ui:VisualElement name="map" />
                     <ui:VisualElement class="map-footer">
@@ -52,6 +56,10 @@
                         <ui:Label name="inlet" />
                         <ui:VisualElement name="core-symbol" class="symbol" />
                         <ui:Label name="core" />
+                        <ui:VisualElement name="gate-symbol" class="network-only symbol" />
+                        <ui:Label name="gate-label" class="network-only" />
+                        <ui:VisualElement name="platform-symbol" class="network-only symbol" />
+                        <ui:Label name="platform-label" class="network-only" />
                         <ui:VisualElement class="spacer" />
                         <ui:Label name="dimensions" />
                         <ui:VisualElement class="separator" />
@@ -70,6 +78,11 @@
                         <ui:Label name="wave-heading" class="section-title" />
                         <ui:VisualElement class="spacer" />
                         <ui:Label name="clock" class="caption" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="group-picker" class="network-only section-head">
+                        <ui:Button name="prev-group" text="‹" />
+                        <ui:Label name="group-label" class="spacer" />
+                        <ui:Button name="next-group" text="›" />
                     </ui:VisualElement>
                     <ui:VisualElement name="settings" />
                     <ui:VisualElement name="timeline">

@@ -214,3 +214,29 @@
 .studio Scroller Button { display: none; }
 .studio Scroller .unity-base-slider__tracker { background-image: none; background-color: #132637; border-width: 0; }
 .studio Scroller .unity-base-slider__dragger { background-image: none; background-color: #4d768b; border-radius: 5px; border-width: 0; }
+
+.studio #twinwake { color: #9adccd; background-color: #173d48; }
+.studio #twinwake:hover { background-color: #215361; }
+.studio .network-only { display: none; }
+.studio.network .network-only { display: flex; }
+.studio.network #draw, .studio.network #erase, .studio.network #clear { display: none; }
+.studio.network .route-badge { color: #102a3d; -unity-font-style: bold; }
+.studio.network #gate-symbol, .studio.network #platform-symbol { margin-left: 24px; }
+.studio.network #inlet { margin-right: 24px; }
+.studio.network #group-picker { margin-top: 14px; height: 40px; }
+.studio.network #group-picker Button { height: 38px; width: 38px; margin: 0; padding: 0; font-size: 26px; }
+.studio.network #group-label {
+    flex-basis: 0;
+    flex-shrink: 1;
+    min-width: 0;
+    -unity-text-align: middle-center;
+    -unity-font-style: bold;
+}
+.studio.network .stepper { height: 49px; margin-top: 10px; max-height: 59px; }
+.studio.network .divider { margin: 14px 0; }
+.studio.network #timeline { margin-top: 14px; }
+.studio.network #timing-graph { height: 40px; margin: 6px 0 0; }
+.studio.network.compact .stepper { height: 46px; margin-top: 6px; }
+.studio.network.compact #map-title { margin-top: 8px; }
+.studio.network.compact #group-picker { margin-top: 8px; }
+.studio.network.compact #inspector { padding-top: 15px; padding-bottom: 15px; }

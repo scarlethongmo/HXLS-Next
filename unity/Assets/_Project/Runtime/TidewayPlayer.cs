@@ -15,6 +15,7 @@ namespace Hxls.Player
     public sealed class TidewayPlayer : MonoBehaviour
     {
         [SerializeField] private TextAsset stage;
+        [SerializeField] private TextAsset twinwake;
         [SerializeField] private Material surface;
         [SerializeField] private Camera view;
         private Battle battle, suspended;
@@ -74,7 +75,8 @@ namespace Hxls.Player
             string storage = studioSmoke ? Path.Combine(Application.temporaryCachePath,
                 "hx-studio-" + Guid.NewGuid().ToString("N")) : Application.persistentDataPath;
             var library = new DraftLibrary(storage, Path.GetDirectoryName(Application.dataPath));
-            Studio = new StageStudio(root.Q("studio"), sample, library, ResumeGame, StartTrial);
+            Studio = new StageStudio(root.Q("studio"), sample, StageDraft.Parse(twinwake.text), library,
+                ResumeGame, StartTrial);
             Attach(new Battle(new Stage(sample)));
             if (studioSmoke)
                 StartCoroutine(new StudioSmoke(this, root, library, preview != null).Run());
@@ -158,14 +160,35 @@ namespace Hxls.Player
             workshop.text = InTrial ? T("返回编辑   Esc", "Back to editor   Esc") : T("关卡工坊", "Stage Studio");
             pace.style.display = InTrial ? DisplayStyle.Flex : DisplayStyle.None;
             pace.text = T($"{multiplier}×  速度", $"{multiplier}×  Speed");
-            readout.text = T($"核心   {battle.Health}       /       击退   {battle.Defeated:D2}  /  {battle.Map.WaveSize:D2}",
-                $"CORE   {battle.Health}       /       STOPPED   {battle.Defeated:D2}  OF  {battle.Map.WaveSize:D2}");
+            readout.text = T($"核心   {battle.Health}       /       击退   {battle.Defeated:D2}  /  {battle.Map.UnitCount:D2}",
+                $"CORE   {battle.Health}       /       STOPPED   {battle.Defeated:D2}  OF  {battle.Map.UnitCount:D2}");
             play.text = battle.State switch
             {
                 Phase.Planning => T("开始波次", "Start wave"),
                 Phase.Running => paused ? T("继续", "Resume") : T("暂停", "Pause"),
                 _ => T("再来一次", "Play again")
             };
+            var net = battle.Map.Network;
+            if (net != null)
+            {
+                int gates = net.Sites.Count(s => s.Kind == SiteKind.Block);
+                int held = battle.Towers.Count(slot => net.Sites[slot].Kind == SiteKind.Block);
+                int built = battle.Towers.Count - held, platforms = net.Sites.Count - gates;
+                string wave = $"{battle.WaveIndex+1} / {net.Waves.Count}";
+                hud.Q<Label>("mode").text = T($"关卡工坊    /    试玩      ·      波次  {wave}", $"PLAYTEST    /    WAVE  {wave}");
+                prompt.text = battle.State switch
+                {
+                    Phase.Planning => T($"点击金色标记部署或撤回     ·     阻挡  {held}/{gates}    高台  {built}/{platforms}",
+                        $"Click gold sites to deploy or remove   ·   Gates  {held}/{gates}    Beacons  {built}/{platforms}"),
+                    Phase.Running => paused ? T("已暂停", "Paused") :
+                        battle.Tick < battle.WaveStartTick ? T("正在集结下一波…", "The next wave is gathering…") :
+                        T($"已出发  {battle.Spawned}      ·      拦截  {battle.Blocks} 次",
+                            $"Launched  {battle.Spawned}      ·      Interceptions  {battle.Blocks}"),
+                    Phase.Victory => T($"防守成功      ·      拦截 {battle.Blocks} 次", $"Victory      ·      Interceptions  {battle.Blocks}"),
+                    _ => T("核心失守     /     让高台覆盖阻挡位。", "Core offline    /    Cover the gate with beacons.")
+                };
+                return;
+            }
             prompt.text = battle.State switch
             {
                 Phase.Planning => T($"信标  {battle.Towers.Count} / {Battle.TowerLimit}     ·     点击空地部署，再次点击撤回。",
@@ -217,7 +240,7 @@ namespace Hxls.Player
             var hit = hud.panel.Pick(point);
             if (hit is Button || hit?.GetFirstAncestorOfType<Button>() != null) return -1;
             int cell = board.Pick(cursor);
-            if (deploy && battle.ToggleTower(cell))
+            if (deploy && (battle.Map.Network == null ? battle.ToggleTower(cell) : battle.ToggleSite(cell)))
             {
                 board.SyncTowers();
                 Refresh();
@@ -230,6 +253,7 @@ namespace Hxls.Player
             if (battle.State == Phase.Running && !paused)
             {
                 int oldHealth = battle.Health, oldKills = battle.Defeated, oldSpawned = battle.Spawned;
+                int oldBlocks = battle.Blocks, oldWave = battle.WaveIndex;
                 debt += ticks * multiplier;
                 while (debt >= 1 && battle.State == Phase.Running)
                 {
@@ -237,7 +261,8 @@ namespace Hxls.Player
                     debt--;
                 }
                 if (battle.State != Phase.Running || oldHealth != battle.Health ||
-                    oldKills != battle.Defeated || oldSpawned != battle.Spawned) Refresh();
+                    oldKills != battle.Defeated || oldSpawned != battle.Spawned ||
+                    oldBlocks != battle.Blocks || oldWave != battle.WaveIndex) Refresh();
             }
             board.Draw(hover, (float)Math.Min(1, debt));
         }

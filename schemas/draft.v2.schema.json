@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HXLS Next · editable road network",
+  "description": "The waypoint editor preserves a connected playable network at each revision.",
+  "$ref": "stage.v2.schema.json"
+}

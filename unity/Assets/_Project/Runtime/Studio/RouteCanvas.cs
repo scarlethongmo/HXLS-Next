@@ -7,7 +7,7 @@ using static Hxls.Player.StudioArt;
 
 namespace Hxls.Player
 {
-    internal sealed class RouteCanvas
+    internal sealed partial class RouteCanvas
     {
         private readonly VisualElement canvas;
         private readonly Action<RouteIssue> changed;
@@ -34,6 +34,9 @@ namespace Hxls.Player
             public Vector2 Center(int cell) =>
                 Origin + new Vector2(cell % Width + .5f, cell / Width + .5f) * Pitch;
 
+            public Vector2 At(MapPosition point) =>
+                Origin + new Vector2(point.X, point.Y) * (Pitch / MapPosition.Scale);
+
             public int Pick(Vector2 point)
             {
                 var offset = (point - Origin) / Pitch;
@@ -52,7 +55,10 @@ namespace Hxls.Player
             canvas.focusable = true;
             canvas.generateVisualContent += context =>
             {
-                if (editor != null) Paint(context.painter2D, Layout, editor.Current, hover, rejected, eraser);
+                if (editor == null) return;
+                if (editor.Current.Network != null)
+                    PaintNetwork(context.painter2D, Layout, editor.Current.Network, Snap, Ranges, hover, false);
+                else Paint(context.painter2D, Layout, editor.Current, hover, rejected, eraser);
             };
             canvas.RegisterCallback<GeometryChangedEvent>(_ => Axes());
             canvas.RegisterCallback<PointerDownEvent>(Down);
@@ -60,6 +66,12 @@ namespace Hxls.Player
             canvas.RegisterCallback<PointerUpEvent>(e =>
             {
                 if (pointer != e.pointerId) return;
+                if (editor.Current.Network != null)
+                {
+                    DragPoint(e.localPosition);
+                    Finish();
+                    return;
+                }
                 int cell = Layout.Pick(e.localPosition);
                 if (cell >= 0 && cell != lastSample) Sample(editor.DragTo(cell));
                 Finish();
@@ -73,13 +85,16 @@ namespace Hxls.Player
         {
             Finish();
             editor = next;
+            Snap = false;
+            Ranges = true;
             hover = rejected = -1;
             Refresh();
         }
 
         public void Refresh()
         {
-            if (drawn == null || drawn.Width != editor.Current.Width || drawn.Height != editor.Current.Height)
+            if (drawn == null || drawn.Width != editor.Current.Width || drawn.Height != editor.Current.Height ||
+                (drawn != editor.Current && (drawn.Network != null || editor.Current.Network != null)))
                 Axes();
             drawn = editor.Current;
             canvas.MarkDirtyRepaint();
@@ -108,6 +123,11 @@ namespace Hxls.Player
         private void Down(PointerDownEvent e)
         {
             if (pointer >= 0 || e.button > 1 || editor == null) return;
+            if (editor.Current.Network != null)
+            {
+                PointDown(e);
+                return;
+            }
             int cell = Layout.Pick(e.localPosition);
             if (cell < 0) return;
             canvas.Focus();
@@ -121,6 +141,16 @@ namespace Hxls.Player
         private void Move(PointerMoveEvent e)
         {
             if (editor == null) return;
+            if (editor.Current.Network != null)
+            {
+                if (pointer == e.pointerId) DragPoint(e.localPosition);
+                else
+                {
+                    hover = PickPoint(e.localPosition);
+                    canvas.MarkDirtyRepaint();
+                }
+                return;
+            }
             int cell = Layout.Pick(e.localPosition);
             if (hover != cell)
             {
@@ -144,10 +174,11 @@ namespace Hxls.Player
             if (editor == null || !float.IsFinite(canvas.contentRect.width) || canvas.contentRect.height <= 0) return;
             var grid = Layout;
             canvas.Clear();
-            void Caption(string text, Vector2 point)
+            void Caption(string text, Vector2 point, bool badge = false)
             {
                 var label = new Label(text) { pickingMode = PickingMode.Ignore };
                 label.AddToClassList("coord");
+                if (badge) label.AddToClassList("route-badge");
                 label.style.left = point.x - 16;
                 label.style.top = point.y - 11;
                 label.style.width = 32;
@@ -165,6 +196,14 @@ namespace Hxls.Player
                 if (grid.Pitch < 19 && y % 2 != 0) continue;
                 Caption((y + 1).ToString(), new Vector2(grid.Origin.x - 20, grid.Center(y * grid.Width).y));
             }
+            var network = editor.Current.Network;
+            if (network == null || grid.Pitch < 26) return;
+            var seen = new HashSet<int>();
+            for (int i = 0; i < network.Routes.Count; i++)
+            {
+                int entry = network.Routes[i].Nodes[0];
+                if (seen.Add(entry)) Caption(((char)('A' + i)).ToString(), grid.At(network.Points[entry].Position), true);
+            }
         }
 
         public static void Thumbnail(VisualElement target, StageDraft draft)
@@ -173,6 +212,11 @@ namespace Hxls.Player
             {
                 var grid = new Grid(target.contentRect, draft, 4);
                 var p = c.painter2D;
+                if (draft.Network != null)
+                {
+                    PaintNetwork(p, grid, draft.Network, false, false, -1, true);
+                    return;
+                }
                 for (int i = 0; i < draft.Width * draft.Height; i++)
                     Dot(p, new Color32(73, 102, 122, 255), grid.Center(i), Mathf.Min(1.5f, grid.Pitch * .22f));
                 for (int i = 1; i < draft.Route.Count; i++)

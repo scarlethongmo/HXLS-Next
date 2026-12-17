@@ -1,0 +1,173 @@
+using System.Collections.Generic;
+using Hxls.Content;
+using UnityEngine;
+
+namespace Hxls.Player
+{
+    internal sealed partial class BoardView
+    {
+        private const string Sky = "72CAFF", Slate = "254459", Rim = "618399";
+        private Transform[] vacant;
+        private Transform reach;
+
+        private Vector3 World(MapPosition p) => new Vector3(
+            p.X / (float)MapPosition.Scale - map.Width * .5f, 0, map.Height * .5f - p.Y / (float)MapPosition.Scale);
+
+        private Vector3 Node(int index) => World(map.Network.Points[index].Position);
+
+        private Vector3 Placement(int slot)
+        {
+            if (map.Network == null) return Center(slot);
+            var site = map.Network.Sites[slot];
+            return Node(site.Point) + Vector3.up * (site.Kind == SiteKind.Block ? .09f : .25f);
+        }
+
+        private string RouteColor(RoadRoute route)
+        {
+            for (int i = 0; i < map.Network.Routes.Count; i++)
+                if (map.Network.Routes[i] == route) return i % 2 == 0 ? Coral : Sky;
+            return Teal;
+        }
+
+        private Transform Disk(string name, Vector3 center, float width, float height, string color) =>
+            Shape(name, PrimitiveType.Cylinder, center, new Vector3(width, height/2, width), color);
+
+        private Transform Bar(string name, Vector3 a, Vector3 b, float width, float height, string color)
+        {
+            var bar = Shape(name, PrimitiveType.Cube, (a+b)/2, new Vector3(width, height, (b-a).magnitude), color);
+            bar.rotation = Quaternion.LookRotation(b-a);
+            return bar;
+        }
+
+        private void BuildHarbor(RoadNetwork net)
+        {
+            root.name = "Harbor • road network";
+            var up = Vector3.up;
+            Shape("Breakwater", PrimitiveType.Cube, -up*.65f,
+                new Vector3(map.Width+.2f,.55f,map.Height+.2f), "132E45");
+            Shape("Water", PrimitiveType.Cube, -up*.39f, new Vector3(map.Width,.1f,map.Height), "1C495D");
+            // Small, deterministic wavelets sit below the piers and have no simulation role.
+            for (int i = 0; i < map.Width * map.Height / 2; i++)
+            {
+                var at = new Vector3(((i*47+17)%101/100f-.5f)*(map.Width-.9f), -.33f,
+                    ((i*73+8)%103/102f-.5f)*(map.Height-.6f));
+                Shape("Ripple", PrimitiveType.Cube, at, new Vector3(.2f+i%5*.1f,.012f,.036f),
+                    i%3 == 0 ? "34728A" : "2A5C72");
+            }
+            var owners = new Dictionary<int, RoadRoute>();
+            foreach (var route in net.Routes)
+                foreach (int road in route.Roads)
+                    owners[road] = owners.TryGetValue(road, out var first) && first != route ? null : route;
+            for (int i = 0; i < net.Roads.Count; i++)
+            {
+                var road = net.Roads[i];
+                var a = Node(road.From);
+                var b = Node(road.To);
+                var color = owners[i] == null ? Teal : RouteColor(owners[i]);
+                Bar("Pier", a-up*.19f, b-up*.19f, 1.02f, .35f, Slate);
+                Bar("Kerb", a-up*.04f, b-up*.04f, 1.06f, .09f, Rim);
+                Bar("Road", a, b, .92f, .06f, "28485B");
+                Bar("Lane", a+up*.038f, b+up*.038f, .068f, .014f, color);
+                if ((b-a).magnitude < 1.25f) continue;
+                var along = (b-a).normalized;
+                var side = Vector3.Cross(along, up);
+                var mid = (a+b)/2 + up*.054f;
+                foreach (int sign in new[] { -1, 1 })
+                {
+                    Bar("Chevron", mid-along*.09f+side*(sign*.14f), mid+along*.09f, .068f, .024f, color);
+                    Bar("Signal", mid-along*.24f+side*(sign*.49f), mid+along*.24f+side*(sign*.49f), .06f, .1f, color);
+                }
+            }
+            var paved = new HashSet<int>();
+            foreach (var path in net.Routes)
+                foreach (int point in path.Nodes)
+                    if (paved.Add(point))
+                    {
+                        var p = Node(point);
+                        Disk("Pile", p-up*.19f, 1.03f, .35f, Slate);
+                        Disk("Kerb", p-up*.04f, 1.05f, .08f, Rim);
+                        Disk("Junction", p-up*.01f, .92f, .072f, "28485B");
+                        if (point == net.Core) Landmark(p, "Harbor core", Teal);
+                        else if (net.IsEntrance(point)) Landmark(p, "Inlet", RouteColor(path));
+                        else Disk("Stud", p+up*.05f, .15f, .022f, "CAFCED");
+                    }
+
+            vacant = new Transform[net.Sites.Count];
+            for (int i = 0; i < net.Sites.Count; i++)
+            {
+                var site = net.Sites[i];
+                var p = Placement(i);
+                bool gate = site.Kind == SiteKind.Block;
+                if (!gate)
+                {
+                    Disk("Platform", p-up*.35f, 1.16f, .7f, "182F43");
+                    Disk("Tier", p-up*.15f, 1.22f, .12f, Rim);
+                }
+                Disk("Socket", p, gate ? .94f : 1.03f, .072f, Gold);
+                Disk("Base", p+up*.036f, gate ? .78f : .90f, .04f, "263F4E");
+                var mark = Shape("Available", PrimitiveType.Cube, p+up*.09f, new Vector3(.46f,.052f,.105f), Gold);
+                Shape("Plus", PrimitiveType.Cube, p+up*.09f, new Vector3(.105f,.052f,.46f), Gold).SetParent(mark, true);
+                vacant[i] = mark;
+            }
+            reach = new GameObject("Beacon reach").transform;
+            reach.SetParent(root.transform, false);
+            const int ticks = 48;
+            for (int i = 0; i < ticks; i++)
+            {
+                float angle = i * (360f/ticks);
+                var rotation = Quaternion.Euler(0, angle, 0);
+                var dash = Shape("Range", PrimitiveType.Cube, rotation*Vector3.forward, new Vector3(.09f,.02f,.02f), Gold);
+                dash.rotation = rotation;
+                dash.SetParent(reach, true);
+            }
+            reach.gameObject.SetActive(false);
+        }
+
+        private Transform BuildBarrier(Vector3 at)
+        {
+            var gate = new GameObject("Gate").transform;
+            gate.SetParent(root.transform, false);
+            gate.position = at;
+            foreach (int sign in new[] { -1, 1 })
+            {
+                var side = at + Vector3.forward * (.36f * sign);
+                Shape("Bollard", PrimitiveType.Cube, side+Vector3.up*.31f,
+                    new Vector3(.17f,.58f,.17f), "102D41").SetParent(gate, true);
+                Shape("Signal", PrimitiveType.Cube, side+Vector3.up*.64f,
+                    new Vector3(.18f,.095f,.18f), Gold).SetParent(gate, true);
+            }
+            Shape("Stop", PrimitiveType.Cube, at + Vector3.up*.23f,
+                new Vector3(.106f,.18f,.73f), Gold).SetParent(gate, true);
+            return gate;
+        }
+
+        private int PickSite(Vector2 cursor)
+        {
+            int picked = -1;
+            float best = .62f * camera.pixelHeight / (2 * camera.orthographicSize);
+            for (int i = 0; i < vacant.Length; i++)
+            {
+                Vector2 a = ScreenPoint(i);
+                Vector2 top = camera.WorldToScreenPoint(Placement(i)+Vector3.up*(towers.ContainsKey(i) ? .93f : .12f));
+                Vector2 axis = top-a;
+                float t = Mathf.Clamp01(Vector2.Dot(cursor-a,axis)/Mathf.Max(.001f,axis.sqrMagnitude));
+                float distance = Vector2.Distance(cursor, a+axis*t);
+                if (distance >= best) continue;
+                picked = i;
+                best = distance;
+            }
+            return picked;
+        }
+
+        private void ShowSite(int slot)
+        {
+            highlight.gameObject.SetActive(slot >= 0);
+            reach.gameObject.SetActive(slot >= 0 && map.Network.Sites[slot].Kind == SiteKind.Platform);
+            if (slot < 0) return;
+            highlight.position = Placement(slot);
+            reach.position = Node(map.Network.Sites[slot].Point) + Vector3.up*.11f;
+            float radius = map.Network.Sites[slot].Range / (float)MapPosition.Scale;
+            reach.localScale = new Vector3(radius, 1, radius);
+        }
+    }
+}

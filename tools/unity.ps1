@@ -70,9 +70,15 @@ if ($Task -eq 'Test') {
     if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_IMPORT Passed' -SimpleMatch -Quiet)) {
         throw "Import test did not pass. Check examples/lantern-bay.json and $log"
     }
+    if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_TWINWAKE Passed' -SimpleMatch -Quiet)) {
+        throw "Twinwake regression did not pass. See $log"
+    }
     $pictures = @()
     if ($Task -eq 'Preview') { $pictures = @('tideway') }
-    if ($Task -eq 'Studio' -and !$Headless) { $pictures = @('studio', 'studio-import', 'studio-new', 'studio-error', 'studio-library', 'studio-trial', 'studio-large', 'lantern-bay') }
+    if ($Task -eq 'Studio' -and !$Headless) {
+        $pictures = @('studio', 'studio-import', 'studio-new', 'studio-error', 'studio-library', 'studio-trial',
+            'studio-large', 'lantern-bay', 'studio-twinwake', 'twinwake-deploy', 'twinwake')
+    }
     foreach ($picture in $pictures) {
         $file = Get-Item "$logs/$picture.png"
         if ($file.LastWriteTimeUtc -lt $started) { throw "Stale image: $picture" }

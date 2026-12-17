@@ -21,13 +21,15 @@ namespace Hxls.Tests
                 var host = scene.GetRootGameObjects().Select(g => g.GetComponent<TidewayPlayer>()).Single(c => c != null);
                 var serialized = new SerializedObject(host);
                 Assert.AreEqual(ProjectBuild.StageAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("stage").objectReferenceValue));
+                Assert.AreEqual(ProjectBuild.TwinwakeAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("twinwake").objectReferenceValue));
                 Assert.IsInstanceOf<Camera>(serialized.FindProperty("view").objectReferenceValue);
                 Assert.IsInstanceOf<Material>(serialized.FindProperty("surface").objectReferenceValue);
                 var hud = host.GetComponent<UIDocument>();
                 Assert.IsNotNull(hud.panelSettings.themeStyleSheet);
                 var tree = hud.visualTreeAsset.CloneTree();
                 foreach (var id in new[] { "start", "reset", "workshop", "pace", "draw", "erase", "clear",
-                    "undo", "redo", "save", "save-copy", "new", "open", "test", "exit" }) Assert.IsNotNull(tree.Q<Button>(id));
+                    "undo", "redo", "save", "save-copy", "new", "open", "test", "exit", "snap", "ranges",
+                    "prev-group", "next-group", "twinwake" }) Assert.IsNotNull(tree.Q<Button>(id));
                 Assert.IsNotNull(tree.Q<TextField>("map-title"));
                 Assert.IsNotNull(tree.Q<ScrollView>("inspector"));
                 Assert.IsNotNull(tree.Q("map"));
@@ -38,6 +40,27 @@ namespace Hxls.Tests
             {
                 EditorSceneManager.ClosePreviewScene(scene);
             }
+        }
+
+        [TestCase(true, Phase.Victory, 592, 11, 3, 7)]
+        [TestCase(false, Phase.Defeat, 662, 8, 0, 0)]
+        public void TwinwakeUsesOneSharedGateAcrossBothApproaches(bool gate, Phase phase, int ticks, int stops, int health, int held)
+        {
+            var json = AssetDatabase.LoadAssetAtPath<TextAsset>(ProjectBuild.TwinwakeAsset).text;
+            var stage = Content.Stage.Parse(json);
+            Assert.AreEqual(2, stage.Network.Routes.Count);
+            CollectionAssert.AreEqual(stage.Network.Routes[0].Roads.Skip(3), stage.Network.Routes[1].Roads.Skip(3));
+            var battle = new Battle(stage);
+            if (gate) Assert.IsTrue(battle.ToggleSite(0));
+            Assert.IsTrue(battle.ToggleSite(1));
+            Assert.IsTrue(battle.ToggleSite(2));
+            battle.Start();
+            for (int i = 0; i < ticks; i++) battle.Step();
+            Assert.AreEqual(phase, battle.State);
+            Assert.AreEqual(ticks, battle.Tick);
+            Assert.AreEqual(stops, battle.Defeated);
+            Assert.AreEqual(health, battle.Health);
+            Assert.AreEqual(held, battle.Blocks);
         }
 
         [Test]

@@ -7,7 +7,7 @@ using Newtonsoft.Json.Linq;
 
 namespace Hxls.Content
 {
-    public enum RouteIssue { None, Outside, Repeated, Gap, NoSpace }
+    public enum RouteIssue { None, Outside, Repeated, Gap, NoSpace, Overlap, Protected }
 
     // A draft may have an empty path or just an inlet. All other v1 rules still apply.
     // Each edit creates a new value, so a running game can safely share an older one.
@@ -24,23 +24,16 @@ namespace Hxls.Content
         public int SpawnInterval { get; }
         public int TravelTicks { get; }
         public int Health { get; }
-        public bool IsPlayable => Route.Count >= 2;
+        public RoadNetwork Network { get; }
+        public bool IsPlayable => Network != null || Route.Count >= 2;
+        public int UnitCount => Network?.UnitCount ?? WaveSize;
 
         public StageDraft(string id, string title, int width, int height, IEnumerable<int> route = null,
             int waveSize = 8, int spawnInterval = 40, int travelTicks = 16, int health = 3)
+            : this(id, title, width, height, travelTicks, health, null)
         {
-            if (id == null || id.Length > 96 || !Regex.IsMatch(id, @"\A[a-z][a-z0-9_.-]*:[a-z][a-z0-9_.-]*\z"))
-                throw new InvalidDataException("id must be a namespace:slug (max 96 characters)");
-            if (string.IsNullOrWhiteSpace(title) || title.Length > MaxTitle)
-                throw new InvalidDataException($"title must contain 1 to {MaxTitle} characters");
-            Id = id;
-            Title = title;
-            Width = InRange(width, "width", MaxSize, MinSize);
-            Height = InRange(height, "height", MaxSize, MinSize);
             WaveSize = InRange(waveSize, "waveSize", MaxWave);
             SpawnInterval = InRange(spawnInterval, "spawnInterval", MaxInterval);
-            TravelTicks = InRange(travelTicks, "travelTicks", MaxTravel);
-            Health = InRange(health, "health", MaxHealth);
             var path = new List<int>();
             var seen = new HashSet<int>();
             foreach (int cell in route ?? Array.Empty<int>())
@@ -54,7 +47,24 @@ namespace Hxls.Content
             Route = path.AsReadOnly();
         }
 
-        private static int InRange(int value, string key, int max, int min = 1)
+        private StageDraft(string id, string title, int width, int height, int travelTicks, int health,
+            RoadNetwork network)
+        {
+            if (id == null || id.Length > 96 || !Regex.IsMatch(id, @"\A[a-z][a-z0-9_.-]*:[a-z][a-z0-9_.-]*\z"))
+                throw new InvalidDataException("id must be a namespace:slug (max 96 characters)");
+            if (string.IsNullOrWhiteSpace(title) || title.Length > MaxTitle)
+                throw new InvalidDataException($"title must contain 1 to {MaxTitle} characters");
+            Id = id;
+            Title = title;
+            Width = InRange(width, "width", MaxSize, MinSize);
+            Height = InRange(height, "height", MaxSize, MinSize);
+            TravelTicks = InRange(travelTicks, "travelTicks", MaxTravel);
+            Health = InRange(health, "health", MaxHealth);
+            Network = network;
+            Route = Array.Empty<int>();
+        }
+
+        internal static int InRange(int value, string key, int max, int min = 1)
         {
             if (value < min || value > max)
                 throw new InvalidDataException($"{key} must be an integer in [{min}, {max}]");
@@ -76,15 +86,21 @@ namespace Hxls.Content
         }
 
         public StageDraft WithRoute(IEnumerable<int> route) =>
+            Network != null ? throw new InvalidOperationException("Use waypoint editing for v2") :
             new StageDraft(Id, Title, Width, Height, route, WaveSize, SpawnInterval, TravelTicks, Health);
 
         public StageDraft WithSettings(string title, int waveSize, int spawnInterval, int travelTicks, int health) =>
+            Network != null ? throw new InvalidOperationException("Select a group for v2") :
             new StageDraft(Id, title, Width, Height, Route, waveSize, spawnInterval, travelTicks, health);
 
+        internal StageDraft WithNetwork(RoadNetwork network, string title, int travelTicks, int health) =>
+            new StageDraft(Id, title, Width, Height, travelTicks, health, network);
+
         public StageDraft CopyAs(string id) =>
+            Network != null ? new StageDraft(id, Title, Width, Height, TravelTicks, Health, Network) :
             new StageDraft(id, Title, Width, Height, Route, WaveSize, SpawnInterval, TravelTicks, Health);
 
-        public string ToJson() => new JObject
+        public string ToJson() => Network != null ? RoadJson.Write(this).ToString(Formatting.Indented) : new JObject
         {
             ["formatVersion"] = 1, ["id"] = Id, ["title"] = Title, ["width"] = Width,
             ["height"] = Height, ["route"] = new JArray(Route), ["waveSize"] = WaveSize,
@@ -116,7 +132,6 @@ namespace Hxls.Content
                 DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error
             });
             if (reader.Read()) throw new InvalidDataException("Unexpected data following stage");
-            if (obj.Count != 10) throw new InvalidDataException("Expected the 10 fields of formatVersion 1");
             int Number(string key)
             {
                 if (obj[key]?.Type != JTokenType.Integer || !int.TryParse(obj[key].ToString(), out var value))
@@ -124,7 +139,16 @@ namespace Hxls.Content
                 return value;
             }
             string Text(string key) => obj[key]?.Type == JTokenType.String ? (string)obj[key] : "";
-            if (Number("formatVersion") != 1) throw new InvalidDataException("Expected formatVersion 1");
+            int version = Number("formatVersion");
+            if (version == 2)
+            {
+                int width = InRange(Number("width"), "width", MaxSize, MinSize);
+                int height = InRange(Number("height"), "height", MaxSize, MinSize);
+                return new StageDraft(Text("id"), Text("title"), width, height, Number("travelTicks"),
+                    Number("health"), RoadJson.Read(obj, width, height));
+            }
+            if (version != 1) throw new InvalidDataException("Unsupported formatVersion");
+            if (obj.Count != 10) throw new InvalidDataException("Expected the 10 fields of formatVersion 1");
             if (!(obj["route"] is JArray cells) || cells.Count > MaxSize * MaxSize - 2)
                 throw new InvalidDataException("Expected a bounded route array");
             var route = new List<int>();

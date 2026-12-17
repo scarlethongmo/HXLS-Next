@@ -13,8 +13,13 @@ try {
         dotnet run -c Release --project tools/Sim --no-build -- $stage.FullName --validate
         if ($LASTEXITCODE) { throw "Stage validation failed: $stage" }
     }
-    dotnet run -c Release --project tools/Sim --no-build -- content/base/stages/tideway.json 21 24
-    if ($LASTEXITCODE) { throw 'Demo replay failed.' }
+    $demo = dotnet run -c Release --project tools/Sim --no-build -- content/base/stages/tideway.json 21 24
+    $demo
+    if ($LASTEXITCODE -or $demo[-1] -ne 'Victory  tick=393  defeated=8  health=3') { throw 'Demo replay failed.' }
+    $junction = dotnet run -c Release --project tools/Sim --no-build -- content/base/stages/twinwake.json gate west east
+    $junction
+    if ($LASTEXITCODE -or $junction[-2] -ne 'wave=2  spawned=11  blocked=7' -or
+        $junction[-1] -ne 'Victory  tick=592  defeated=11  health=3') { throw 'Twinwake replay changed.' }
     $example = dotnet run -c Release --project tools/Sim --no-build -- examples/lantern-bay.json 18 29
     $example
     if ($LASTEXITCODE -or $example[-1] -ne 'Victory  tick=551  defeated=10  health=2') {

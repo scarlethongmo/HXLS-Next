@@ -6,7 +6,8 @@ namespace Hxls.Player
 {
     internal sealed class NumberControl
     {
-        private readonly int min, max;
+        private readonly int min;
+        private int max;
         private readonly IntegerField field;
         private readonly Label description;
         private readonly Button less, more;
@@ -18,11 +19,11 @@ namespace Hxls.Player
             this.min = min;
             this.max = max;
             this.changed = changed;
-            var row = new VisualElement();
+            var row = new VisualElement { name = id + "-row" };
             row.AddToClassList("stepper");
             var title = new VisualElement();
             title.AddToClassList("spacer");
-            title.Add(new Label(caption));
+            title.Add(new Label(caption) { name = id + "-caption" });
             description = new Label($"{min} – {max}");
             description.AddToClassList("caption");
             title.Add(description);
@@ -43,13 +44,14 @@ namespace Hxls.Player
             changed?.Invoke();
         }
 
-        public void Set(int value, string note = null)
+        public void Set(int value, string note = null, int? maximum = null)
         {
+            if (maximum.HasValue) max = maximum.Value;
             value = Mathf.Clamp(value, min, max);
             field.SetValueWithoutNotify(value);
             less.SetEnabled(value > min);
             more.SetEnabled(value < max);
-            if (note != null) description.text = note;
+            description.text = note ?? $"{min} – {max}";
         }
     }
 }

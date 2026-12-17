@@ -1,0 +1,59 @@
+{
+  "formatVersion": 2,
+  "id": "base:twinwake",
+  "title": "Twinwake",
+  "width": 14,
+  "height": 9,
+  "health": 3,
+  "travelTicks": 15,
+  "core": "harbor",
+  "points": [
+    { "id": "north", "x": 100, "y": 150 },
+    { "id": "wharf", "x": 340, "y": 150 },
+    { "id": "shoal", "x": 485, "y": 300 },
+    { "id": "south", "x": 100, "y": 735 },
+    { "id": "jetty", "x": 305, "y": 610 },
+    { "id": "inlet", "x": 475, "y": 655 },
+    { "id": "junction", "x": 675, "y": 450 },
+    { "id": "spillway", "x": 925, "y": 450 },
+    { "id": "bend", "x": 1080, "y": 285 },
+    { "id": "harbor", "x": 1290, "y": 285 },
+    { "id": "ridge", "x": 645, "y": 270 },
+    { "id": "bank", "x": 805, "y": 590 }
+  ],
+  "roads": [
+    { "id": "n1", "from": "north", "to": "wharf" },
+    { "id": "n2", "from": "wharf", "to": "shoal" },
+    { "id": "n3", "from": "shoal", "to": "junction" },
+    { "id": "s1", "from": "south", "to": "jetty" },
+    { "id": "s2", "from": "jetty", "to": "inlet" },
+    { "id": "s3", "from": "inlet", "to": "junction" },
+    { "id": "channel", "from": "junction", "to": "spillway" },
+    { "id": "rise", "from": "spillway", "to": "bend" },
+    { "id": "quay", "from": "bend", "to": "harbor" }
+  ],
+  "routes": [
+    { "id": "north", "roads": ["n1", "n2", "n3", "channel", "rise", "quay"] },
+    { "id": "south", "roads": ["s1", "s2", "s3", "channel", "rise", "quay"] }
+  ],
+  "sites": [
+    { "id": "gate", "kind": "block", "point": "junction", "holdTicks": 60 },
+    { "id": "west", "kind": "platform", "point": "ridge", "range": 205 },
+    { "id": "east", "kind": "platform", "point": "bank", "range": 215 }
+  ],
+  "waves": [
+    {
+      "delay": 0,
+      "groups": [
+        { "route": "north", "count": 3, "interval": 50, "delay": 0 }
+      ]
+    },
+    {
+      "delay": 45,
+      "groups": [
+        { "route": "north", "count": 4, "interval": 62, "delay": 0 },
+        { "route": "south", "count": 4, "interval": 62, "delay": 20 }
+      ]
+    }
+  ]
+}

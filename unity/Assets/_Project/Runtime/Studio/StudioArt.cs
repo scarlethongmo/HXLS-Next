@@ -10,6 +10,25 @@ namespace Hxls.Player
         public static readonly Color Coral = new Color32(255, 145, 111, 255);
         public static readonly Color Ink = new Color32(12, 42, 52, 255);
         public static readonly Color Warning = new Color32(255, 108, 98, 255);
+        public static readonly Color Blue = new Color32(115, 198, 255, 255);
+        public static readonly Color Gold = new Color32(255, 207, 116, 255);
+
+        public static Color Branch(int index) => index % 2 == 0 ? Coral : Blue;
+
+        public static void Post(Painter2D p, Vector2 at, float size, bool gate)
+        {
+            if (!gate)
+            {
+                Dot(p, Gold, at, size);
+                Dot(p, Ink, at, size * .75f);
+                Dot(p, Gold, at, size * .34f);
+                return;
+            }
+            var x = Vector2.right * size;
+            var y = Vector2.up * size;
+            Polygon(p, Gold, at-x-y*.9f, at+x-y*.9f, at+x+y*.35f, at+y*1.1f, at-x+y*.35f);
+            Line(p, Ink, size*.24f, at-x*.45f, at+x*.45f);
+        }
 
         public static void Line(Painter2D p, Color color, float width, params Vector2[] points)
         {
@@ -88,6 +107,15 @@ namespace Hxls.Player
                     Draw(V(10,4), V(3,11), V(10,18)); Draw(V(3,11), V(20,11)); break;
                 case "new":
                     Draw(V(11,3), V(11,19)); Draw(V(3,11), V(19,11)); break;
+                case "twinwake":
+                    Draw(V(2,4), V(6,4), V(12,11), V(20,11)); Draw(V(2,18), V(6,18), V(12,11));
+                    Draw(V(17,8), V(20,11), V(17,14)); break;
+                case "snap":
+                    Draw(V(7,2), V(7,20)); Draw(V(15,2), V(15,20));
+                    Draw(V(2,7), V(20,7)); Draw(V(2,15), V(20,15)); break;
+                case "ranges":
+                    Dot(p,c,V(11,11),3); p.BeginPath(); p.Arc(V(11,11),9,Angle.Degrees(0),Angle.Degrees(360));
+                    p.strokeColor = c; p.lineWidth = 1.8f; p.Stroke(); break;
                 case "open":
                     Draw(V(2,18), V(2,4), V(9,4), V(11,7), V(19,7), V(19,10));
                     Draw(V(2,18), V(5,10), V(21,10), V(18,18), V(2,18)); break;

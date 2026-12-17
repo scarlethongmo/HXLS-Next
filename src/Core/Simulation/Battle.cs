@@ -12,17 +12,28 @@ namespace Hxls.Simulation
         public int Id { get; }
         public int Progress { get; internal set; }
         public int Life { get; internal set; } = 4;
-        internal Runner(int id) => Id = id;
+        public RoadRoute Route { get; }
+        public int HeldAt { get; internal set; } = -1;
+        internal int ReleaseTick;
+        internal int NextNode = 1;
+        // Hundredths of a tile multiplied by travelTicks. Retain the remainder between roads.
+        public int RoadProgress { get; internal set; }
+
+        internal Runner(int id, RoadRoute route = null)
+        {
+            Id = id;
+            Route = route;
+        }
     }
 
-    public sealed class Battle
+    public sealed partial class Battle
     {
         public const int TickRate = 30;
         public const int TowerLimit = 2;
         public const int Cooldown = 17;
         private readonly List<int> towers = new List<int>();
         private readonly List<Runner> runners = new List<Runner>();
-        private readonly int[] ready = new int[TowerLimit];
+        private readonly int[] ready;
         public Stage Map { get; }
         public Phase State { get; private set; }
         public int Tick { get; private set; }
@@ -37,13 +48,19 @@ namespace Hxls.Simulation
         {
             Map = map ?? throw new ArgumentNullException(nameof(map));
             Health = map.Health;
+            ready = new int[map.Network?.Sites.Count ?? TowerLimit];
+            if (map.Network != null)
+            {
+                occupied = new Runner[map.Network.Sites.Count];
+                WaveStartTick = map.Network.Waves[0].Delay;
+            }
             Towers = towers.AsReadOnly();
             Runners = runners.AsReadOnly();
         }
 
         public bool ToggleTower(int cell)
         {
-            if (State != Phase.Planning || cell < 0 || cell >= Map.Width * Map.Height
+            if (Map.Network != null || State != Phase.Planning || cell < 0 || cell >= Map.Width * Map.Height
                 || Map.Route.Contains(cell)) return false;
             if (towers.Remove(cell)) return true;
             if (towers.Count >= TowerLimit) return false;
@@ -60,6 +77,7 @@ namespace Hxls.Simulation
         public void Step()
         {
             if (State != Phase.Running) return;
+            if (Map.Network != null) { StepRoads(Map.Network); return; }
             if (Spawned < Map.WaveSize && Tick % Map.SpawnInterval == 0)
                 runners.Add(new Runner(++Spawned));
 

@@ -12,6 +12,7 @@ namespace Hxls.Editor
     {
         public const string Scene = "Assets/_Project/Scenes/Tideway.unity";
         public const string StageAsset = "Packages/com.hxls.base/stages/tideway.json";
+        public const string TwinwakeAsset = "Packages/com.hxls.base/stages/twinwake.json";
 
         private static T Require<T>(string path) where T : UnityEngine.Object =>
             AssetDatabase.LoadAssetAtPath<T>(path) ?? throw new BuildFailedException("Missing asset: " + path);
@@ -20,13 +21,16 @@ namespace Hxls.Editor
         public static void Validate()
         {
             var map = Stage.Parse(Require<TextAsset>(StageAsset).text);
+            var network = Stage.Parse(Require<TextAsset>(TwinwakeAsset).text);
             var root = Require<VisualTreeAsset>("Assets/_Project/UI/Hud.uxml").CloneTree();
             foreach (var id in new[] { "battle", "title", "readout", "prompt", "start", "reset", "pace",
-                "workshop", "studio", "workspace", "map", "map-title", "settings", "overlay", "test", "save", "open" })
+                "workshop", "studio", "workspace", "map", "map-title", "settings", "overlay", "test", "save", "open",
+                "twinwake", "snap", "ranges", "prev-group", "next-group", "group-label" })
                 if (root.Q(id) == null) throw new BuildFailedException("HUD element missing: " + id);
-            if (!File.ReadAllText(Scene).Contains(AssetDatabase.AssetPathToGUID(StageAsset)))
-                throw new BuildFailedException("Scene does not reference " + StageAsset);
-            Debug.Log("HXLS_VALID " + map.Id);
+            foreach (var asset in new[] { StageAsset, TwinwakeAsset })
+                if (!File.ReadAllText(Scene).Contains(AssetDatabase.AssetPathToGUID(asset)))
+                    throw new BuildFailedException("Scene does not reference " + asset);
+            Debug.Log("HXLS_VALID " + map.Id + " " + network.Id);
         }
 
         [MenuItem("HXLS/Build Windows x64")]

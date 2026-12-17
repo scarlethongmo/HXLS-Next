@@ -14,6 +14,8 @@ namespace Hxls.Content
         public int Width => snapshot.Width;
         public int Height => snapshot.Height;
         public IReadOnlyList<int> Route => snapshot.Route;
+        public RoadNetwork Network => snapshot.Network;
+        public int UnitCount => snapshot.UnitCount;
         public int WaveSize => snapshot.WaveSize;
         public int SpawnInterval => snapshot.SpawnInterval;
         public int TravelTicks => snapshot.TravelTicks;

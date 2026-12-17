@@ -8,16 +8,16 @@ using static Hxls.Player.PlayerText;
 
 namespace Hxls.Player
 {
-    internal sealed class StageStudio
+    internal sealed partial class StageStudio
     {
         private readonly VisualElement root;
-        private readonly StageDraft sample;
+        private readonly StageDraft[] samples;
         private readonly DraftLibrary library;
         private readonly Action exit;
         private readonly Action<Stage> trial;
         private readonly StudioDialogs dialogs;
         private readonly TextField title;
-        private readonly NumberControl count, gap, speed, health;
+        private readonly NumberControl count, gap, speed, health, delay;
         private readonly Label hint;
         private readonly RouteCanvas canvas;
         private DraftFile file;
@@ -27,13 +27,15 @@ namespace Hxls.Player
         public bool Visible { get; private set; }
         internal DraftEditor Editor { get; private set; }
         internal Vector2 PanelPoint(int cell) => canvas.PanelPoint(cell);
+        internal Vector2 PanelPoint(MapPosition at) => canvas.PanelPoint(at);
 
-        public StageStudio(VisualElement root, StageDraft sample, DraftLibrary library, Action exit, Action<Stage> trial)
+        public StageStudio(VisualElement root, StageDraft sample, StageDraft twinwake, DraftLibrary library,
+            Action exit, Action<Stage> trial)
         {
             this.root = root;
             root.RegisterCallback<GeometryChangedEvent>(e =>
                 root.EnableInClassList("compact", e.newRect.height < 875));
-            this.sample = sample;
+            samples = new[] { sample, twinwake };
             this.library = library;
             this.exit = exit;
             this.trial = trial;
@@ -47,6 +49,8 @@ namespace Hxls.Player
             var values = root.Q("settings");
             count = new NumberControl(values, "count", T("目标数量", "Units"), 1, StageDraft.MaxWave, Settings);
             gap = new NumberControl(values, "gap", T("出发间隔 (帧)", "Gap (ticks)"), 1, StageDraft.MaxInterval, Settings);
+            delay = new NumberControl(values, "delay", T("编队延迟 (帧)", "Delay (ticks)"), 0, RoadNetwork.MaxDelay, Settings);
+            root.Q("delay-row").AddToClassList("network-only");
             speed = new NumberControl(values, "speed", T("每格耗时 (帧)", "Tile time (ticks)"), 1, StageDraft.MaxTravel, Settings);
             health = new NumberControl(values, "health", T("核心生命", "Core health"), 1, StageDraft.MaxHealth, Settings);
 
@@ -67,7 +71,9 @@ namespace Hxls.Player
 
             Bind("exit", T("返回", "Back"), Leave);
             Bind("new", T("新建", "New"), () => dialogs.NewMap(NewMap));
-            Bind("open", T("草稿箱", "Drafts"), () => dialogs.Library(sample, OpenFile));
+            Bind("open", T("草稿箱", "Drafts"), () => dialogs.Library(samples, OpenSample, OpenFile));
+            Bind("twinwake", T("双汐汇流", "Twinwake"), () => OpenSample(twinwake));
+            BindNetworkTools();
             Bind("save", T("保存", "Save"), () => Save());
             Bind("save-copy", T("另存为新草稿", "Save as new draft"), () => Save(true));
             Bind("test", T("试玩", "Playtest"), Play);
@@ -136,17 +142,22 @@ namespace Hxls.Player
         {
             initial = draft;
             file = saved;
+            waveIndex = groupIndex = 0;
+            root.EnableInClassList("network", draft.Network != null);
             Editor = new DraftEditor(draft);
             canvas.Bind(Editor);
+            root.Q<ScrollView>("inspector").scrollOffset = Vector2.zero;
             Tool(false);
         }
 
         private void NewMap(int width, int height) => Guard(() =>
             Load(new StageDraft(DraftLibrary.NewId(), T("我的地图", "My map"), width, height), null));
 
+        private void OpenSample(StageDraft sample) => Guard(() =>
+            Load(sample.CopyAs(DraftLibrary.NewId()), null));
+
         private void OpenFile(string name) => Guard(() =>
         {
-            if (name == null) { Load(sample.CopyAs(DraftLibrary.NewId()), null); return; }
             try
             {
                 var opened = library.Read(name);
@@ -198,7 +209,11 @@ namespace Hxls.Player
         {
             string text = title.value.Trim();
             if (text.Length == 0) text = Editor.Current.Title;
-            Edit(() => Editor.Settings(text, count.Value, gap.Value, speed.Value, health.Value));
+            if (Editor.Current.Network == null)
+                Edit(() => Editor.Settings(text, count.Value, gap.Value, speed.Value, health.Value));
+            else
+                Edit(() => Editor.GroupSettings(text, waveIndex, groupIndex, count.Value, gap.Value, delay.Value,
+                    speed.Value, health.Value));
         }
 
         private void Edit(Action action)
@@ -223,6 +238,10 @@ namespace Hxls.Player
             if (issue == RouteIssue.None) { Guide(); return; }
             Hint(issue switch
             {
+                RouteIssue.Overlap => T("路点太近，或高台压住了道路。请留出空间。", "Separate markers and keep platforms off the road."),
+                RouteIssue.Outside => T("请在地图边界内放置。", "Keep the point inside the map."),
+                RouteIssue.Protected => T("只能删除普通拐点。入口、核心、站位和路口会保留。", "Only ordinary bends can be removed. Junctions and sites are protected."),
+                RouteIssue.NoSpace when Editor.Current.Network != null => T("已达到路点或路段数量上限。", "Waypoint or road limit reached."),
                 RouteIssue.NoSpace => T("还要留两个空位部署信标。", "Leave at least two tiles for beacons."),
                 RouteIssue.Repeated => T("不能重复经过同一格。右键可从这里截断。", "Tile already used. Right-click it to trim the route."),
                 _ => T("请选择与路线末端共边的格子。", "Choose a tile touching the last tile along an edge.")
@@ -238,6 +257,12 @@ namespace Hxls.Player
 
         private void Guide()
         {
+            if (Editor.Current.Network != null)
+            {
+                Hint(T("拖动路点或站位。双击道路添加拐点，右键删除普通拐点。",
+                    "Drag markers. Double-click a road to add a bend. Right-click a bend to remove it."));
+                return;
+            }
             int length = Editor.Current.Route.Count;
             if (erasing)
                 Hint(T("点击路线上的格子，移除它和后面的路径。", "Select a route tile to remove it and everything after it."));
@@ -258,17 +283,23 @@ namespace Hxls.Player
             var d = Editor.Current;
             canvas.Refresh();
             title.SetValueWithoutNotify(d.Title);
-            count.Set(d.WaveSize);
-            gap.Set(d.SpawnInterval, Seconds(d.SpawnInterval) + T(" / 次", " / unit"));
             speed.Set(d.TravelTicks, Seconds(d.TravelTicks) + T(" / 格", " / tile"));
+            Label("speed-caption", d.Network != null ? T("单位耗时 (帧)", "Travel (ticks)") : T("每格耗时 (帧)", "Tile time (ticks)"));
             health.Set(d.Health);
             bool pending = Editor.Dirty || file == null;
             Label("saved", pending ? T("未保存", "Unsaved") : T("已保存", "Saved"));
             root.Q("saved").EnableInClassList("pending", pending);
             Label("dimensions", $"{d.Width} × {d.Height}");
-            Label("length", T($"路线  {d.Route.Count} 格", $"Route  {d.Route.Count} tiles"));
-            Label("travel-value", d.IsPlayable ? Seconds((d.Route.Count - 1) * d.TravelTicks) : "—");
-            Label("spawn-value", Seconds((d.WaveSize - 1) * d.SpawnInterval));
+            if (d.Network != null) RefreshNetwork(d);
+            else
+            {
+                count.Set(d.WaveSize, maximum: StageDraft.MaxWave);
+                gap.Set(d.SpawnInterval, Seconds(d.SpawnInterval) + T(" / 次", " / unit"));
+                Label("timing-label", T("波次时间轴", "WAVE TIMELINE"));
+                Label("length", T($"路线  {d.Route.Count} 格", $"Route  {d.Route.Count} tiles"));
+                Label("travel-value", d.IsPlayable ? Seconds((d.Route.Count - 1) * d.TravelTicks) : "—");
+                Label("spawn-value", Seconds((d.WaveSize - 1) * d.SpawnInterval));
+            }
             root.Q("timing-graph").MarkDirtyRepaint();
             root.Q("test").SetEnabled(d.IsPlayable);
             root.Q("undo").SetEnabled(Editor.CanUndo);
@@ -280,6 +311,7 @@ namespace Hxls.Player
         {
             var d = Editor.Current;
             var r = c.visualElement.contentRect;
+            if (d.Network != null) { NetworkTimeline(c.painter2D, r, d); return; }
             float travel = Mathf.Max(0, d.Route.Count - 1) * d.TravelTicks;
             float last = (d.WaveSize - 1) * d.SpawnInterval;
             float scale = (r.width - 12) / Mathf.Max(1, travel + last);

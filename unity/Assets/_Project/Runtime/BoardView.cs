@@ -8,8 +8,8 @@ using Object = UnityEngine.Object;
 
 namespace Hxls.Player
 {
-    // Coordinates are row-major in the content. Only this adapter converts them into world space.
-    internal sealed class BoardView : IDisposable
+    // The Unity adapter converts both row-major cells and road coordinates into world space.
+    internal sealed partial class BoardView : IDisposable
     {
         private readonly Battle battle;
         private readonly Stage map;
@@ -34,6 +34,13 @@ namespace Hxls.Player
             camera.transform.position = -camera.transform.forward * 25;
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = ColorOf("0D1929");
+            if (map.Network != null)
+            {
+                BuildHarbor(map.Network);
+                highlight = Shape("Cursor", PrimitiveType.Cylinder, Vector3.zero, new Vector3(1.18f,.018f,1.18f), Teal);
+                Draw(-1, 0);
+                return;
+            }
             Shape("Shelf", PrimitiveType.Cube, new Vector3(0,-0.52f,0), new Vector3(map.Width + .2f,.45f,map.Height + .2f), "152C42");
             for (int i = 0; i < map.Width * map.Height; i++)
             {
@@ -69,15 +76,22 @@ namespace Hxls.Player
 
         private Vector3 Position(Runner unit, float alpha)
         {
+            if (unit.Route != null)
+            {
+                float fraction = unit.HeldAt < 0 ? alpha : 0;
+                int distance = (unit.RoadProgress + Mathf.RoundToInt(fraction * MapPosition.Scale)) / map.TravelTicks;
+                return World(unit.Route.PositionAt(distance)) + Vector3.up * (unit.HeldAt < 0 ? .39f : .56f);
+            }
             int index = unit.Progress / map.TravelTicks;
             float t = (unit.Progress % map.TravelTicks + alpha) / map.TravelTicks;
             return Vector3.Lerp(Center(map.Route[index]), Center(map.Route[index+1]), t) + Vector3.up*.36f;
         }
 
-        public Vector2 ScreenPoint(int cell) => camera.WorldToScreenPoint(Center(cell));
+        public Vector2 ScreenPoint(int cell) => camera.WorldToScreenPoint(Placement(cell));
 
         public int Pick(Vector2 cursor)
         {
+            if (map.Network != null) return PickSite(cursor);
             var ray = camera.ScreenPointToRay(cursor);
             if (!new Plane(Vector3.up, Vector3.zero).Raycast(ray, out float d)) return -1;
             var p = ray.GetPoint(d);
@@ -87,7 +101,7 @@ namespace Hxls.Player
 
         public void Fire(int cell, Runner target)
         {
-            var a = Center(cell) + Vector3.up*.96f;
+            var a = Placement(cell) + Vector3.up*.96f;
             var b = Position(target, 0);
             var beam = Shape("Pulse", PrimitiveType.Cube, (a+b)/2, new Vector3(.06f,.06f,(b-a).magnitude), Gold);
             beam.rotation = Quaternion.LookRotation(b-a);
@@ -98,8 +112,12 @@ namespace Hxls.Player
         {
             camera.orthographicSize = Mathf.Max((.96f*map.Height + .31f*map.Width + 1)*.59f,
                 (.96f*map.Width + .31f*map.Height + 1)*.55f / camera.aspect);
-            highlight.gameObject.SetActive(hover >= 0 && !map.Route.Contains(hover));
-            if (hover >= 0) highlight.position = Center(hover);
+            if (map.Network != null) ShowSite(hover);
+            else
+            {
+                highlight.gameObject.SetActive(hover >= 0 && !map.Route.Contains(hover));
+                if (hover >= 0) highlight.position = Center(hover);
+            }
             DrawRunners(alpha);
         }
 
@@ -113,12 +131,19 @@ namespace Hxls.Player
             foreach (int cell in battle.Towers)
             {
                 if (towers.ContainsKey(cell)) continue;
-                var c = Center(cell);
+                var c = Placement(cell);
+                if (map.Network != null && map.Network.Sites[cell].Kind == SiteKind.Block)
+                {
+                    towers.Add(cell, BuildBarrier(c));
+                    continue;
+                }
                 var stand = Shape("Beacon", PrimitiveType.Cylinder, c+Vector3.up*.28f, new Vector3(.57f,.28f,.57f), "143147");
                 Shape("Lens", PrimitiveType.Cylinder, c+Vector3.up*.62f, new Vector3(.68f,.08f,.68f), Gold).SetParent(stand, true);
                 Shape("Light", PrimitiveType.Sphere, c+Vector3.up*.93f, Vector3.one*.4f, "FFF1BB").SetParent(stand, true);
                 towers.Add(cell, stand);
             }
+            if (map.Network != null)
+                for (int i = 0; i < vacant.Length; i++) vacant[i].gameObject.SetActive(!towers.ContainsKey(i));
         }
 
         private void DrawRunners(float alpha)
@@ -128,7 +153,8 @@ namespace Hxls.Player
             {
                 if (!units.TryGetValue(enemy.Id, out var body))
                 {
-                    body = Shape("Drifter", PrimitiveType.Sphere, Vector3.zero, Vector3.one, Coral);
+                    body = Shape("Drifter", PrimitiveType.Sphere, Vector3.zero, Vector3.one,
+                        enemy.Route == null ? Coral : RouteColor(enemy.Route));
                     units.Add(enemy.Id, body);
                 }
                 active.Add(enemy.Id);

@@ -93,6 +93,139 @@ namespace Hxls.Player
             map.SendEvent(up);
         }
 
+        private void MovePoint(MapPosition from, MapPosition to)
+        {
+            var map = root.Q("map");
+            Event Pointer(EventType type, MapPosition point) =>
+                new Event { type = type, button = 0, mousePosition = host.Studio.PanelPoint(point) };
+            using (var down = PointerDownEvent.GetPooled(Pointer(EventType.MouseDown, from))) map.SendEvent(down);
+            using (var move = PointerMoveEvent.GetPooled(Pointer(EventType.MouseDrag, to))) map.SendEvent(move);
+            using (var up = PointerUpEvent.GetPooled(Pointer(EventType.MouseUp, to))) map.SendEvent(up);
+        }
+
+        private void EditBend(MapPosition at, bool remove = false)
+        {
+            var map = root.Q("map");
+            var point = host.Studio.PanelPoint(at);
+            Event Pointer(EventType type) => new Event { type = type, button = remove ? 1 : 0,
+                clickCount = remove ? 1 : 2, mousePosition = point };
+            using (var down = PointerDownEvent.GetPooled(Pointer(EventType.MouseDown))) map.SendEvent(down);
+            using (var up = PointerUpEvent.GetPooled(Pointer(EventType.MouseUp))) map.SendEvent(up);
+        }
+
+        private IEnumerator Twinwake()
+        {
+            Tap("twinwake");
+            yield return null;
+            yield return null;
+            var template = Editor.Current;
+            var net = template.Network;
+            Require(net != null && net.Routes.Count == 2 && net.Waves.Count == 2 &&
+                template.Id.StartsWith("local:", StringComparison.Ordinal), "independent Twinwake template");
+            int joint = net.Sites[0].Point;
+            var origin = net.Points[joint].Position;
+            var newBend = new MapPosition(805, 450);
+            EditBend(newBend);
+            Require(Editor.Current.Network.Routes.All(r => r.Roads.Count == 7), "split one shared road");
+            EditBend(newBend, true);
+            Require(Editor.Current.ToJson() == template.ToJson(), "collapse shared bend");
+            Click("undo");
+            Click("undo");
+            EditBend(origin, true);
+            Require(Editor.Current == template && Editor.CanRedo, "keep junction and history");
+            Tap("snap");
+            MovePoint(origin, new MapPosition(684, 464));
+            Require(Editor.Current.Network.Points[joint].Position.Equals(new MapPosition(650, 450)), "snap to grid center");
+            Click("undo");
+            Require(Editor.Current == template && !Editor.Dirty, "one drag, one undo");
+            Tap("snap");
+            MovePoint(origin, new MapPosition(719, 467));
+            foreach (var route in Editor.Current.Network.Routes)
+                Require(route.PositionAt(route.Offsets[3]).Equals(new MapPosition(719, 467)), "both routes moved");
+            Click("undo");
+            Click("redo");
+            Require(Editor.Current.Network.Points[joint].Position.X == 719, "shared site redo");
+            Click("undo");
+            Tap("next-group");
+            yield return null;
+            Tap("next-group");
+            yield return null;
+            if (preview) yield return host.CapturePreview("studio-twinwake");
+            Click("delay-plus");
+            Require(Editor.Current.Network.Waves[1].Groups[1].Delay == 21 && Editor.Current.Network.Waves[1].Groups[0].Delay == 0,
+                "edit one formation");
+            Click("undo");
+            Require(Editor.Current == template, "restore template before replay");
+            Click("test");
+            yield return null;
+            List<string> reference = null;
+            foreach (int speed in new[] { 1, 2, 4 })
+            {
+                if (speed > 1) { Click("reset"); Click("pace"); yield return null; }
+                var b = host.ActiveBattle;
+                host.Advance(0);
+                var shots = new List<string>();
+                b.Shot += (slot, target) => shots.Add($"{b.Tick}/{slot}/{target.Id}/{target.Life}/{b.Blocks}/{b.Spawned}");
+                Require(host.PointAtBoard(host.ScreenPoint(1), false) == 1 && b.Towers.Count == 0, "hover, no purchase");
+                if (preview && speed == 1)
+                {
+                    host.Advance(0, 1);
+                    yield return host.CapturePreview("twinwake-deploy");
+                }
+                foreach (int slot in new[] { 0, 1, 1, 1, 2 })
+                    Require(host.PointAtBoard(host.ScreenPoint(slot), true) == slot, "pick authored station");
+                Require(b.Towers.SequenceEqual(new[] { 0, 1, 2 }), "gate and both platforms");
+                Click("start");
+                host.Advance(1);
+                Require(b.Tick == speed, "playtest speed");
+                if (preview && speed == 1)
+                {
+                    host.Advance(295);
+                    for (int frame = 0; frame < 24; frame++) { host.Advance(4); yield return null; }
+                    Require(b.Tick == 392 && b.Runners.Any(x => x.HeldAt == 0), "visible interception");
+                    yield return host.CapturePreview("twinwake");
+                }
+                host.Advance(800);
+                Require(b.State == Phase.Victory && b.Tick == 592 && b.Defeated == 11 && b.Health == 3 &&
+                    b.Blocks == 7 && b.WaveStartTick == 247 && shots.Count == 44, "Twinwake replay");
+                if (reference == null) reference = shots;
+                else Require(reference.SequenceEqual(shots), "identical shot frames at all speeds");
+            }
+            Click("reset");
+            host.Advance(0);
+            foreach (int slot in new[] { 1, 2 }) host.PointAtBoard(host.ScreenPoint(slot), true);
+            Click("start");
+            host.Advance(200);
+            Require(host.ActiveBattle.State == Phase.Defeat && host.ActiveBattle.Tick == 662 &&
+                host.ActiveBattle.Defeated == 8, "undefended junction");
+            Click("workshop");
+            yield return null;
+            Require(Editor.Current == template && Editor.CanRedo, "restore network editing history");
+            MovePoint(origin, new MapPosition(719, 467));
+            Click("save");
+            var snapshot = Editor.Current;
+            string saved = files.Files().Single().Name;
+            Click("open");
+            yield return null;
+            Click("template");
+            yield return null;
+            Require(Editor.Current.Network == null, "switch to grid");
+            Click("open");
+            yield return null;
+            yield return null;
+            Tap("item-1");
+            Require(Editor.Current.ToJson() == snapshot.ToJson(), "reopen edited Twinwake");
+            Click("test");
+            Require(host.ActiveBattle.Map.Network.Points[joint].Position.X == 719, "play edited snapshot");
+            Click("workshop");
+            Click("open");
+            yield return null;
+            Click("template");
+            yield return null;
+            File.Delete(Path.Combine(files.Folder, saved));
+            Debug.Log("HXLS_TWINWAKE Passed speeds=1,2,4 shots=44 blocks=7 tick=592 noGate=662");
+        }
+
         private IEnumerator ImportExample()
         {
             files.EnsureFolder();
@@ -156,6 +289,7 @@ namespace Hxls.Player
             if (preview) yield return host.CapturePreview("studio");
 
             if (File.Exists("examples/lantern-bay.json")) yield return ImportExample();
+            yield return Twinwake();
             Tap("new");
             yield return null;
             if (preview) yield return host.CapturePreview("studio-new");
