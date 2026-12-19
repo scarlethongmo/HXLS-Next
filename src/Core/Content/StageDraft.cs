@@ -25,6 +25,7 @@ namespace Hxls.Content
         public int SpawnInterval { get; }
         public int TravelTicks { get; }
         public int Health { get; }
+        public StageRules Rules { get; }
         public RoadNetwork Network { get; }
         public RoadSketch Sketch { get; }
         public RoadPlan Plan => Network?.Plan ?? Sketch?.Plan;
@@ -59,7 +60,7 @@ namespace Hxls.Content
         }
 
         private StageDraft(string id, string title, int width, int height, int travelTicks, int health,
-            RoadNetwork network, RoadSketch sketch = null)
+            RoadNetwork network, RoadSketch sketch = null, StageRules rules = null)
         {
             if (id == null || id.Length > 96 || !Regex.IsMatch(id, @"\A[a-z][a-z0-9_.-]*:[a-z][a-z0-9_.-]*\z"))
                 throw DraftProblem.Invalid("id", "id must be a namespace:slug (max 96 characters)");
@@ -71,6 +72,7 @@ namespace Hxls.Content
             Height = InRange(height, "height", MaxSize, MinSize);
             TravelTicks = InRange(travelTicks, "travelTicks", MaxTravel);
             Health = InRange(health, "health", MaxHealth);
+            Rules = rules ?? StageRules.Default;
             Network = network;
             Sketch = sketch;
             Route = Array.Empty<int>();
@@ -106,15 +108,18 @@ namespace Hxls.Content
             new StageDraft(Id, title, Width, Height, Route, waveSize, spawnInterval, travelTicks, health);
 
         internal StageDraft WithNetwork(RoadNetwork network, string title, int travelTicks, int health) =>
-            new StageDraft(Id, title, Width, Height, travelTicks, health, network);
+            new StageDraft(Id, title, Width, Height, travelTicks, health, network, rules: Rules);
 
         internal StageDraft WithSketch(RoadSketch sketch, string title, int travelTicks, int health) =>
-            new StageDraft(Id, title, Width, Height, travelTicks, health, null, sketch);
+            new StageDraft(Id, title, Width, Height, travelTicks, health, null, sketch, Rules);
+
+        internal StageDraft WithRules(StageRules rules) =>
+            new StageDraft(Id, Title, Width, Height, TravelTicks, Health, Network, Sketch, rules);
 
         public StageDraft CopyAs(string id) => CopyAs(id, Title);
 
         public StageDraft CopyAs(string id, string title) =>
-            !IsGrid ? new StageDraft(id, title, Width, Height, TravelTicks, Health, Network, Sketch) :
+            !IsGrid ? new StageDraft(id, title, Width, Height, TravelTicks, Health, Network, Sketch, Rules) :
             new StageDraft(id, title, Width, Height, Route, WaveSize, SpawnInterval, TravelTicks, Health);
 
         public string ToJson() => !IsGrid ? RoadJson.Write(this).ToString(Formatting.Indented) : new JObject
@@ -166,10 +171,19 @@ namespace Hxls.Content
             {
                 DateParseHandling = DateParseHandling.None, MaxDepth = 8
             };
-            var obj = JObject.Load(reader, new JsonLoadSettings
+            JObject obj;
+            try
             {
-                DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error
-            });
+                obj = JObject.Load(reader, new JsonLoadSettings
+                {
+                    DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error
+                });
+            }
+            catch (JsonReaderException e) when (reader.TokenType == JsonToken.PropertyName &&
+                (e.Path == "rules" || e.Path?.StartsWith("rules.", StringComparison.Ordinal) == true))
+            {
+                throw DraftProblem.Invalid(e.Path, $"Duplicate field at {e.Path}");
+            }
             if (reader.Read()) throw JsonProblem(reader.Path).Error("Unexpected data following stage");
             int Number(string key)
             {
@@ -180,15 +194,18 @@ namespace Hxls.Content
             string Text(string key) => obj[key]?.Type == JTokenType.String ? (string)obj[key] : "";
             int version = Number("formatVersion");
             sourceVersion = version;
-            if (version >= 2 && version <= 7)
+            if (version >= 1 && version <= 7 && obj.ContainsKey("rules"))
+                throw DraftProblem.Invalid("rules", "Stage rules require formatVersion 8");
+            if (version >= 2 && version <= 8)
             {
                 int width = InRange(Number("width"), "width", MaxSize, MinSize);
                 int height = InRange(Number("height"), "height", MaxSize, MinSize);
+                var rules = version == 8 ? RoadJson.ReadRules(obj) : StageRules.Default;
                 if (Text("draftType") == "sketch")
                     return new StageDraft(Text("id"), Text("title"), width, height, Number("travelTicks"),
-                        Number("health"), null, RoadJson.ReadSketch(obj, width, height));
+                        Number("health"), null, RoadJson.ReadSketch(obj, width, height), rules);
                 return new StageDraft(Text("id"), Text("title"), width, height, Number("travelTicks"),
-                    Number("health"), RoadJson.Read(obj, width, height));
+                    Number("health"), RoadJson.Read(obj, width, height), rules: rules);
             }
             if (version != 1)
                 throw new DraftProblem(DraftProblemCode.UnsupportedVersion, fieldPath: "formatVersion")

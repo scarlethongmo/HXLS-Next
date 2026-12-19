@@ -118,11 +118,30 @@ namespace Hxls.Content
             return roads;
         }
 
+        public static StageRules ReadRules(JObject obj)
+        {
+            if (!obj.ContainsKey("rules")) throw DraftProblem.Invalid("rules", "Missing stage rules");
+            var row = Fields(obj["rules"], "initialBalance", "defenders");
+            int balance = Bounded(row, "initialBalance", StageRules.MaxInitialBalance, 0);
+            var ids = Items(row, "defenders", StageRules.Default.DefenderIds.Count);
+            string Id(JToken token) => token.Type == JTokenType.String ? (string)token :
+                throw DraftProblem.Invalid(token.Path, "Expected defender id string");
+            var issue = StageRules.TryCreate(balance, ids.Select(Id), out var rules, out int index);
+            if (issue == StageRuleIssue.UnknownDefender)
+                throw Error(ids[index], DraftProblemCode.UnknownDefender,
+                    $"Unknown defender at {ids[index].Path}", (string)ids[index]);
+            if (issue != StageRuleIssue.None)
+                throw DraftProblem.Invalid(ids[index].Path, $"Duplicate defender at {ids[index].Path}");
+            return rules;
+        }
+
         public static RoadSketch ReadSketch(JObject obj, int width, int height)
         {
             var keys = new[] { "formatVersion", "draftType", "id", "title", "width", "height", "travelTicks",
                 "health", "points", "roads", "entrances", "core" };
-            bool custom = Int(obj, "formatVersion") >= 4;
+            int version = Int(obj, "formatVersion");
+            bool custom = version == 8 ? obj.ContainsKey("routes") || obj.ContainsKey("waves") : version >= 4;
+            if (version == 8) keys = keys.Append("rules").ToArray();
             if (custom) keys = keys.Concat(new[] { "routes", "waves" }).ToArray();
             bool manual = obj.ContainsKey("sites");
             Fields(obj, manual ? keys.Append("sites").ToArray() : keys);
@@ -177,13 +196,15 @@ namespace Hxls.Content
         {
             var keys = new[] { "formatVersion", "id", "title", "width", "height", "travelTicks", "health",
                 "points", "roads", "routes", "core", "sites", "waves" };
-            bool custom = Int(obj, "formatVersion") >= 4;
+            int version = Int(obj, "formatVersion");
+            bool custom = version == 8 ? obj.ContainsKey("entrances") : version >= 4;
+            if (version == 8) keys = keys.Append("rules").ToArray();
             Fields(obj, custom ? keys.Append("entrances").ToArray() : keys);
             var pointIds = new Ids();
             var roadIds = new Ids();
             var points = Points(obj, width, height, pointIds, 1);
             int core = pointIds.Resolve(obj["core"]);
-            var roads = Roads(obj, pointIds, roadIds, Int(obj, "formatVersion") >= 6 ? 0 : 1);
+            var roads = Roads(obj, pointIds, roadIds, custom && version >= 6 ? 0 : 1);
             var entrances = custom ? Items(obj, "entrances", RoadNetwork.MaxRoutes).Select(pointIds.Resolve).ToList() : null;
             var plan = ReadPlan(obj, points, roads, pointIds, roadIds, core, entrances, width, height);
             entrances ??= plan.Routes.Select(r => r.Nodes[0]).Distinct().ToList();
@@ -246,8 +267,9 @@ namespace Hxls.Content
         private static RoadPlan ReadPlan(JObject obj, List<Waypoint> points, List<Road> roads,
             Ids pointIds, Ids roadIds, int core, List<int> entrances, int width, int height)
         {
-            int version = Int(obj, "formatVersion");
             bool custom = entrances != null;
+            // A fixed network with inferred entrances keeps the v3 plan even inside v8.
+            int version = custom ? Int(obj, "formatVersion") : 3;
             if (custom && (core < 0 || entrances.Contains(core) || entrances.Distinct().Count() != entrances.Count))
                 throw DraftProblem.Invalid(core < 0 ? "core" : "entrances", "Invalid route entrances");
             var routeIds = new Ids();
@@ -381,7 +403,8 @@ namespace Hxls.Content
             bool custom = plan?.IsCustom == true;
             // Older versions imply raider on roads and glider on flights. If any group
             // needs v7, write an explicit id on every group, including those defaults.
-            int version = !custom ? 3 : plan.UsesNonDefaultEnemies ? 7 : plan.HasAir ? 6 : plan.UsesFormations ? 5 : 4;
+            int planVersion = !custom ? 3 : !draft.Rules.IsDefault || plan.UsesNonDefaultEnemies ? 7 :
+                plan.HasAir ? 6 : plan.UsesFormations ? 5 : 4;
             var points = n?.Points ?? sketch.Points;
             var roads = n?.Roads ?? sketch.Roads;
             string Point(int i) => points[i].Id;
@@ -402,7 +425,7 @@ namespace Hxls.Content
             int core = n?.Core ?? sketch.Core;
             var doc = new JObject
             {
-                ["formatVersion"] = version, ["id"] = draft.Id, ["title"] = draft.Title,
+                ["formatVersion"] = draft.Rules.IsDefault ? planVersion : 8, ["id"] = draft.Id, ["title"] = draft.Title,
                 ["width"] = draft.Width, ["height"] = draft.Height, ["health"] = draft.Health,
                 ["travelTicks"] = draft.TravelTicks, ["core"] = core < 0 ? null : Point(core),
                 ["points"] = new JArray(points.Select(p => new JObject
@@ -410,6 +433,14 @@ namespace Hxls.Content
                 ["roads"] = new JArray(roads.Select(r => new JObject
                     { ["id"] = r.Id, ["from"] = Point(r.From), ["to"] = Point(r.To) }))
             };
+            if (!draft.Rules.IsDefault)
+            {
+                doc["rules"] = new JObject
+                {
+                    ["initialBalance"] = draft.Rules.InitialBalance,
+                    ["defenders"] = new JArray(draft.Rules.DefenderIds)
+                };
+            }
             if (sketch != null)
             {
                 doc["draftType"] = "sketch";
@@ -440,8 +471,8 @@ namespace Hxls.Content
                     ["route"] = plan.Routes[g.Route].Id, ["count"] = g.Count,
                     ["interval"] = g.Interval, ["delay"] = g.Delay
                 };
-                if (version >= 7) obj["enemy"] = g.EnemyId;
-                if (version >= 5)
+                if (planVersion >= 7) obj["enemy"] = g.EnemyId;
+                if (planVersion >= 5)
                     obj["pattern"] = g.Pattern switch
                     {
                         SpawnPattern.Single => "single",
