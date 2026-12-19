@@ -163,7 +163,7 @@ namespace Hxls.Content
             string Text(string key) => obj[key]?.Type == JTokenType.String ? (string)obj[key] : "";
             int version = Number("formatVersion");
             sourceVersion = version;
-            if (version >= 2 && version <= 6)
+            if (version >= 2 && version <= 7)
             {
                 int width = InRange(Number("width"), "width", MaxSize, MinSize);
                 int height = InRange(Number("height"), "height", MaxSize, MinSize);

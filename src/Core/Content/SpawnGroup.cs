@@ -12,8 +12,12 @@ namespace Hxls.Content
     {
         public readonly int Route, Tick, Lateral;
 
-        internal Departure(int route, int tick, int lateral)
+        public readonly EnemyDefinition Enemy;
+        public string EnemyId => Enemy?.Id;
+
+        internal Departure(int route, int tick, int lateral, EnemyDefinition enemy)
         {
+            Enemy = enemy;
             Route = route;
             Tick = tick;
             Lateral = lateral;
@@ -25,6 +29,8 @@ namespace Hxls.Content
         public const int MaxSeed = 9999, Lane = 25;
         public readonly int Route, Count, Interval, Delay, Seed;
         public readonly SpawnPattern Pattern;
+        public readonly EnemyDefinition Enemy;
+        public string EnemyId => Enemy?.Id;
         public int LastSpawn => At(Count - 1).Tick;
         public int MaxJitter => Pattern == SpawnPattern.Scatter ? Interval / 3 : 0;
         public bool UsesRows => Pattern == SpawnPattern.Pairs || Pattern == SpawnPattern.Alternating;
@@ -63,9 +69,13 @@ namespace Hxls.Content
                 _ => false
             });
 
-        internal SpawnGroup(int route, int count, int interval, int delay,
+        internal static SpawnGroup DefaultFor(IReadOnlyList<RoadRoute> routes, int route, int delay) =>
+            new SpawnGroup(route, 2, 72, delay, EnemyCatalog.DefaultFor(routes[route].IsAir));
+
+        internal SpawnGroup(int route, int count, int interval, int delay, EnemyDefinition enemy,
             SpawnPattern pattern = SpawnPattern.Single, int seed = 0)
         {
+            Enemy = enemy ?? throw new ArgumentNullException(nameof(enemy));
             if (!ValidCount(pattern, count)) throw new InvalidDataException($"Invalid count for {pattern}");
             if (pattern == SpawnPattern.Scatter ? seed < 1 || seed > MaxSeed : seed != 0)
                 throw new InvalidDataException($"Invalid seed for {pattern}");
@@ -77,8 +87,8 @@ namespace Hxls.Content
             Seed = seed;
         }
 
-        internal SpawnGroup WithSettings(int route, int count, int interval, int delay) =>
-            new SpawnGroup(route, count, interval, delay, Pattern, Seed);
+        internal SpawnGroup WithSettings(int route, int count, int interval, int delay, EnemyDefinition enemy = null) =>
+            new SpawnGroup(route, count, interval, delay, enemy ?? Enemy, Pattern, Seed);
 
         // A preset replaces only the shape and its initial size. Keep route, delay and tempo.
         public SpawnGroup Preset(SpawnPattern pattern)
@@ -91,7 +101,7 @@ namespace Hxls.Content
                 SpawnPattern.Scatter => 8,
                 _ => throw new ArgumentOutOfRangeException(nameof(pattern))
             };
-            return new SpawnGroup(Route, count, Interval, Delay, pattern, pattern == SpawnPattern.Scatter ? 1 : 0);
+            return new SpawnGroup(Route, count, Interval, Delay, Enemy, pattern, pattern == SpawnPattern.Scatter ? 1 : 0);
         }
 
         // Stable indexed noise. The first departure stays on the drag handle.
@@ -126,7 +136,7 @@ namespace Hxls.Content
                     side = Sample(key + 1, Lane);
                     break;
             }
-            return new Departure(Route, Delay + row * Interval + jitter, side);
+            return new Departure(Route, Delay + row * Interval + jitter, side, Enemy);
         }
     }
 

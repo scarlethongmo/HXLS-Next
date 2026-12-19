@@ -250,26 +250,25 @@ namespace Hxls.Content
             if (!custom && routes.SelectMany(r => r.Roads).Distinct().Count() != roads.Count)
                 throw new InvalidDataException("Every road must belong to a route");
 
-            bool patterns = version >= 5;
             var waves = new List<Wave>();
             foreach (var token in Items(obj, "waves", RoadPlan.MaxWaves))
             {
                 var o = Fields(token, "delay", "groups");
                 var groups = new List<SpawnGroup>();
                 foreach (var entry in Items(o, "groups", RoadNetwork.MaxGroups))
-                    groups.Add(ReadGroup(entry, routeIds, patterns));
+                    groups.Add(ReadGroup(entry, routeIds, routes, version));
                 waves.Add(new Wave(Int(o, "delay"), groups.AsReadOnly()));
             }
 
             return new RoadPlan(routes.AsReadOnly(), waves.AsReadOnly(), custom);
         }
 
-        private static SpawnGroup ReadGroup(JToken token, Ids routeIds, bool patterns)
+        private static SpawnGroup ReadGroup(JToken token, Ids routeIds, IReadOnlyList<RoadRoute> routes, int version)
         {
             var pattern = SpawnPattern.Single;
             int seed = 0;
             JObject g;
-            if (!patterns) g = Fields(token, "route", "count", "interval", "delay");
+            if (version < 5) g = Fields(token, "route", "count", "interval", "delay");
             else
             {
                 if (!(token is JObject obj)) throw new InvalidDataException("Expected a group");
@@ -281,15 +280,22 @@ namespace Hxls.Content
                     "scatter" => SpawnPattern.Scatter,
                     _ => throw new InvalidDataException($"Unknown pattern at {obj.Path}")
                 };
-                if (pattern == SpawnPattern.Scatter)
-                {
-                    g = Fields(token, "route", "count", "interval", "delay", "pattern", "seed");
-                    seed = Int(g, "seed");
-                }
-                else g = Fields(token, "route", "count", "interval", "delay", "pattern");
+                var keys = new[] { "route", "count", "interval", "delay", "pattern" };
+                if (version >= 7) keys = keys.Append("enemy").ToArray();
+                if (pattern == SpawnPattern.Scatter) keys = keys.Append("seed").ToArray();
+                g = Fields(token, keys);
+                if (pattern == SpawnPattern.Scatter) seed = Int(g, "seed");
             }
-            return new SpawnGroup(routeIds.Resolve(g["route"]), Int(g, "count"), Int(g, "interval"),
-                Int(g, "delay"), pattern, seed);
+
+            int route = routeIds.Resolve(g["route"]);
+            var path = routes[route];
+            EnemyDefinition enemy;
+            if (version < 7) enemy = EnemyCatalog.DefaultFor(path.IsAir);
+            else if (!EnemyCatalog.TryGet(Text(g, "enemy"), out enemy))
+                throw new InvalidDataException($"Unknown enemy id at {g.Path}.enemy");
+            if (enemy.Stats.IsAir != path.IsAir)
+                throw new InvalidDataException($"Enemy {enemy.Id} cannot use {(path.IsAir ? "air" : "ground")} route {path.Id} at {g.Path}");
+            return new SpawnGroup(route, Int(g, "count"), Int(g, "interval"), Int(g, "delay"), enemy, pattern, seed);
         }
 
         public static JObject Write(StageDraft draft)
@@ -298,8 +304,9 @@ namespace Hxls.Content
             var sketch = draft.Sketch;
             var plan = draft.Plan;
             bool custom = plan?.IsCustom == true;
-            bool flights = custom && plan.HasAir;
-            bool patterns = flights || custom && plan.UsesFormations;
+            // Older versions imply raider on roads and glider on flights. If any group
+            // needs v7, write an explicit id on every group, including those defaults.
+            int version = !custom ? 3 : plan.UsesNonDefaultEnemies ? 7 : plan.HasAir ? 6 : plan.UsesFormations ? 5 : 4;
             var points = n?.Points ?? sketch.Points;
             var roads = n?.Roads ?? sketch.Roads;
             string Point(int i) => points[i].Id;
@@ -320,7 +327,7 @@ namespace Hxls.Content
             int core = n?.Core ?? sketch.Core;
             var doc = new JObject
             {
-                ["formatVersion"] = flights ? 6 : patterns ? 5 : custom ? 4 : 3, ["id"] = draft.Id, ["title"] = draft.Title,
+                ["formatVersion"] = version, ["id"] = draft.Id, ["title"] = draft.Title,
                 ["width"] = draft.Width, ["height"] = draft.Height, ["health"] = draft.Health,
                 ["travelTicks"] = draft.TravelTicks, ["core"] = core < 0 ? null : Point(core),
                 ["points"] = new JArray(points.Select(p => new JObject
@@ -358,7 +365,8 @@ namespace Hxls.Content
                     ["route"] = plan.Routes[g.Route].Id, ["count"] = g.Count,
                     ["interval"] = g.Interval, ["delay"] = g.Delay
                 };
-                if (patterns)
+                if (version >= 7) obj["enemy"] = g.EnemyId;
+                if (version >= 5)
                     obj["pattern"] = g.Pattern switch
                     {
                         SpawnPattern.Single => "single",

@@ -1,0 +1,38 @@
+{
+  "formatVersion": 7,
+  "draftType": "sketch",
+  "id": "examples:crosswind",
+  "title": "横风渡 · Crosswind",
+  "width": 10,
+  "height": 6,
+  "health": 5,
+  "travelTicks": 16,
+  "entrances": ["ferry"],
+  "core": "quay",
+  "points": [
+    { "id": "ferry", "x": 100, "y": 400 },
+    { "id": "quay", "x": 900, "y": 400 },
+    { "id": "mast", "x": 500, "y": 250 }
+  ],
+  "roads": [
+    { "id": "jetty", "from": "ferry", "to": "quay" }
+  ],
+  "sites": [
+    { "id": "gate", "kind": "ground", "road": "jetty", "along": 5000 },
+    { "id": "tower", "kind": "platform", "point": "mast" }
+  ],
+  "routes": [
+    { "id": "walk", "name": "栈桥 · Jetty", "roads": ["jetty"] },
+    { "id": "arc", "name": "横风 · Crosswind", "air": {
+      "entry": "ferry", "controls": [{ "x": 500, "y": 50 }]
+    } }
+  ],
+  "waves": [
+    { "delay": 0, "groups": [
+      { "route": "walk", "enemy": "base:raider", "count": 2, "interval": 45, "delay": 0, "pattern": "pairs" },
+      { "route": "arc", "enemy": "base:glider", "count": 1, "interval": 45, "delay": 0, "pattern": "single" },
+      { "route": "walk", "enemy": "base:brute", "count": 1, "interval": 60, "delay": 60, "pattern": "single" },
+      { "route": "arc", "enemy": "base:striker", "count": 2, "interval": 60, "delay": 60, "pattern": "scatter", "seed": 7 }
+    ] }
+  ]
+}
