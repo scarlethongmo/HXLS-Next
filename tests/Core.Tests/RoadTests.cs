@@ -195,8 +195,11 @@ namespace Hxls.Tests
 
         // Keep the original Twinwake reference replay as an independent unit
         // loadout. The map itself cannot pick these two historical ranges.
+        private static Battle OriginalBattle() => new Battle(new Stage(Sample),
+            Defender.Tower(Roster.Beacon.Id, 205, 17), Defender.Tower(Roster.Watch.Id, 215, 17));
+
         private static Defender Original(int slot) => slot == 0 ? Roster.Snare :
-            Defender.Tower("test:original" + slot, slot == 1 ? 205 : 215, 17);
+            slot == 1 ? Roster.Beacon : Roster.Watch;
 
         [TestCase("", Phase.Defeat, 307, 0, 0, 0)]
         [TestCase("0", Phase.Defeat, 367, 0, 0, 2)]
@@ -205,7 +208,7 @@ namespace Hxls.Tests
         [TestCase("210", Phase.Victory, 592, 11, 3, 7)]
         public void TwinwakeReplay(string slots, Phase phase, int tick, int defeated, int hp, int blocks)
         {
-            var battle = new Battle(new Stage(Sample));
+            var battle = OriginalBattle();
             Assert.That(battle.ToggleTower(0), Is.False);
             Assert.That(battle.Deploy(3, Roster.Snare), Is.False);
             Assert.That(battle.Withdraw(-1), Is.False);
@@ -223,7 +226,8 @@ namespace Hxls.Tests
                 shots++;
             };
             battle.Start();
-            Assert.That(battle.Withdraw(0), Is.False);
+            Assert.That(battle.DeploymentOrder, Is.EqualTo(slots.Select(s => s - '0')));
+            Assert.That(battle.QuoteWithdraw(0).Allowed, Is.EqualTo(slots.Contains('0')));
             for (int i = 0; i < tick - 1; i++) battle.Step();
             Assert.That(battle.State, Is.EqualTo(Phase.Running));
             battle.Step();
@@ -239,7 +243,7 @@ namespace Hxls.Tests
         [Test]
         public void SecondWaveWaitsForClearThenStaggersBothRoutes()
         {
-            var battle = new Battle(new Stage(Sample));
+            var battle = OriginalBattle();
             for (int i = 0; i < 3; i++) battle.Deploy(i, Original(i));
             battle.Start();
             var spawns = new List<string>();

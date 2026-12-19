@@ -158,8 +158,8 @@ namespace Hxls.Tests
             Ok(e.SetGroup(0, 0, 0, 2, 30, 0));
             var json = JObject.Parse(e.Current.ToJson());
             json["points"][2]["y"] = 350;
-            var battle = new Battle(Stage.Parse(json.ToString()));
-            Assert.That(battle.Deploy(1, Defender.Tower("test:narrow", 90, 90)));
+            var battle = new Battle(Stage.Parse(json.ToString()), Defender.Tower(Roster.Beacon.Id, 90, 90));
+            Assert.That(battle.Deploy(1, Roster.Beacon));
             battle.Start();
             for (int i = 0; i < 65; i++) battle.Step();
             Assert.That(battle.Runners.Select(r => r.Life), Is.EqualTo(new[] { 4, 3 }));
@@ -278,8 +278,9 @@ namespace Hxls.Tests
             Assert.That(battle.State, Is.EqualTo(size == 25 ? Phase.Defeat : Phase.Victory));
         }
 
-        [Test]
-        public void FullScatterScheduleRestartsAfterEachWaveClears()
+        [TestCase(true, 74536)]
+        [TestCase(false, 74464)]
+        public void FullScatterScheduleRestartsAfterEachWaveClears(bool historical, int finish)
         {
             var json = JObject.Parse(Json("breakwater"));
             json["health"] = 100;
@@ -290,22 +291,35 @@ namespace Hxls.Tests
             }));
             json["waves"] = new JArray(Enumerable.Range(0, 8).Select(_ => new JObject
                 { ["delay"] = 900, ["groups"] = groups.DeepClone() }));
-            var battle = new Battle(Stage.Parse(json.ToString()));
-            battle.Deploy(0, Roster.Snare);
-            battle.Deploy(1, Roster.Beacon);
-            battle.Deploy(2, Roster.Beacon);
+            var stage = Stage.Parse(json.ToString());
+            var battle = historical ? HistoricalBattle.Create(stage) : new Battle(stage);
+            Assert.That(battle.Deploy(0, Roster.Snare));
+            Assert.That(battle.Deploy(1, Roster.Beacon));
+            Assert.That(battle.Deploy(2, Roster.Beacon));
             battle.Start();
-            for (int tick = 0; tick < 74536 && battle.State == Phase.Running; tick++) battle.Step();
+            // The live snare eventually breaks. Later waves clear sooner with
+            // no gate, but every wave must still wait for all 100 departures.
+            int wave = 0;
+            while (battle.Tick < 80000 && battle.State == Phase.Running)
+            {
+                battle.Step();
+                if (battle.WaveIndex == wave) continue;
+                Assert.That(battle.Spawned, Is.EqualTo(++wave * 100));
+                Assert.That(battle.Runners, Is.Empty);
+                Assert.That(battle.WaveStartTick, Is.EqualTo(battle.Tick + 900));
+            }
+            Assert.That(battle.UnitAt(0) != null, Is.EqualTo(historical));
+            Assert.That(battle.Balance, Is.EqualTo(BattleEconomy.BalanceCap));
             Assert.That((battle.State, battle.Tick, battle.WaveIndex, battle.Spawned, battle.Defeated, battle.Health),
-                Is.EqualTo((Phase.Victory, 74536, 7, 800, 800, 100)));
+                Is.EqualTo((Phase.Victory, finish, 7, 800, 800, 100)));
         }
 
         [Test]
-        public void BreakwaterExecutesThePreviewScheduleExactly()
+        public void HistoricalBreakwaterExecutesThePreviewScheduleExactly()
         {
             var map = Stage.Parse(Json("breakwater"));
             var wave = map.Network.Waves.Single();
-            var battle = new Battle(map);
+            var battle = HistoricalBattle.Create(map);
             Assert.That(wave.Count, Is.EqualTo(24));
             Assert.That(wave.Departures.Last().Tick, Is.EqualTo(811));
             Assert.That(battle.Deploy(0, Roster.Snare));

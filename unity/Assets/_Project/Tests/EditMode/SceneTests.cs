@@ -69,20 +69,33 @@ namespace Hxls.Tests
             Assert.AreEqual(expected, WaveTimeline.DraggedDelay(original, pixels, 840f / 734, 840));
         }
 
-        [TestCase(true, Phase.Victory, 594, 11, 3, 7)]
-        [TestCase(false, Phase.Defeat, 663, 8, 0, 0)]
-        public void TwinwakeUsesOneSharedGateAcrossBothApproaches(bool gate, Phase phase, int ticks, int stops, int health, int held)
+        // Compare G1 instant shots with two-tick windups. The last southern
+        // arrival now crosses before the preceding occupant dies.
+        [TestCase(true, Phase.Victory, 594, 11, 3, 7, true)]
+        [TestCase(false, Phase.Defeat, 663, 8, 0, 0, true)]
+        [TestCase(true, Phase.Victory, 665, 10, 2, 10, false)]
+        [TestCase(false, Phase.Defeat, 665, 8, 0, 0, false)]
+        public void TwinwakeUsesOneSharedGateAcrossBothApproaches(bool gate, Phase phase, int ticks, int stops,
+            int health, int held, bool historical)
         {
             var json = AssetDatabase.LoadAssetAtPath<TextAsset>(ProjectBuild.TwinwakeAsset).text;
             var stage = Content.Stage.Parse(json);
             Assert.AreEqual(2, stage.Network.Routes.Count);
             CollectionAssert.AreEqual(stage.Network.Routes[0].Roads.Skip(3), stage.Network.Routes[1].Roads.Skip(3));
-            var battle = new Battle(stage);
+            var battle = historical ? new Battle(stage, Defender.Tower(Roster.Beacon.Id, 205, 17)) : new Battle(stage);
             if (gate) Assert.IsTrue(battle.Deploy(0, Roster.Snare));
             Assert.IsTrue(battle.Deploy(1, Roster.Beacon));
             Assert.IsTrue(battle.Deploy(2, Roster.Beacon));
             battle.Start();
-            for (int i = 0; i < ticks; i++) battle.Step();
+            for (int i = 0; i < ticks; i++)
+            {
+                battle.Step();
+                if (i == 58)
+                {
+                    Assert.AreEqual(historical ? 3 : 4, battle.Runners[0].Life);
+                    if (!historical) Assert.AreSame(battle.Runners[0], battle.DeploymentAt(1).Target);
+                }
+            }
             Assert.AreEqual(phase, battle.State);
             Assert.AreEqual(ticks, battle.Tick);
             Assert.AreEqual(stops, battle.Defeated);
@@ -96,9 +109,11 @@ namespace Hxls.Tests
         public void TidegateChecksHoldTimeAndInclusiveRange(int hold, int range, Phase result, int tick)
         {
             var json = AssetDatabase.LoadAssetAtPath<TextAsset>(ProjectBuild.TidegateAsset).text;
-            var battle = new Battle(Content.Stage.Parse(json));
-            Assert.IsTrue(battle.Deploy(0, Defender.Trap("test:snare", hold)));
-            Assert.IsTrue(battle.Deploy(1, Defender.Tower("test:beacon", range, 17)));
+            var battle = new Battle(Content.Stage.Parse(json),
+                Defender.Trap(Roster.Snare.Id, hold), Defender.Tower(Roster.Beacon.Id, range, 17));
+            Assert.IsTrue(battle.Deploy(0, Roster.Snare));
+            Assert.IsTrue(battle.Deploy(1, Roster.Beacon));
+            Assert.AreEqual(220, battle.Balance);
             battle.Start();
             for (int i = 0; i < tick; i++) battle.Step();
             Assert.AreEqual(result, battle.State);
@@ -131,17 +146,24 @@ namespace Hxls.Tests
             Assert.IsFalse(RoadGeometry.Crossing(points, roads[3], roads[1], out _), "only infinite lines cross");
         }
 
-        [Test]
-        public void UnityReadsTheSameStageAndRunsTheSameReplay()
+        [TestCase(true, 393)]
+        [TestCase(false, 395)]
+        public void UnityReadsTheSameStageAndRunsTheSameReplay(bool historical, int finish)
         {
             var json = AssetDatabase.LoadAssetAtPath<TextAsset>(ProjectBuild.StageAsset).text;
-            var battle = new Battle(Content.Stage.Parse(json));
+            var stage = Content.Stage.Parse(json);
+            var battle = historical ? new Battle(stage, Defender.Tower(Roster.Beacon.Id, 205, 17)) : new Battle(stage);
             Assert.IsTrue(battle.ToggleTower(21));
             Assert.IsTrue(battle.ToggleTower(24));
             battle.Start();
-            for (int tick = 0; tick < 393; tick++) battle.Step();
+            for (int tick = 0; tick < finish; tick++)
+            {
+                battle.Step();
+                if (tick == 32)
+                    Assert.AreEqual(historical ? AttackPhase.Cooldown : AttackPhase.Windup, battle.DeploymentAt(21).Attack);
+            }
             Assert.AreEqual(Phase.Victory, battle.State);
-            Assert.AreEqual(393, battle.Tick);
+            Assert.AreEqual(finish, battle.Tick);
             Assert.AreEqual(8, battle.Defeated);
             Assert.AreEqual(3, battle.Health);
         }

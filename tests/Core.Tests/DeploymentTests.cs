@@ -14,7 +14,7 @@ namespace Hxls.Tests
             Path.Combine(TestContext.CurrentContext.TestDirectory, file + ".json")));
 
         [Test]
-        public void APlayerOwnsTheLoadoutAndCanReplaceOrWithdrawOnlyBeforeStarting()
+        public void APlayerOwnsTheLoadoutAndCanReplaceOrWithdrawDuringBattle()
         {
             var draft = Load();
             var json = draft.ToJson();
@@ -37,7 +37,17 @@ namespace Hxls.Tests
             Assert.That(a.Deploy(0, Roster.Snare));
             Assert.That(a.DeploymentOrder, Is.EqualTo(new[] { 1, 0 }));
             a.Start();
-            Assert.That(a.Withdraw(1) || a.Deploy(0, Roster.Guard), Is.False);
+            Assert.That(a.Withdraw(1));
+            Assert.That(a.Deploy(0, Roster.Guard));
+            Assert.That(a.Balance, Is.EqualTo(210));
+            a.SetPaused(true);
+            Assert.That(a.Deploy(1, Roster.Beacon));
+            Assert.That(a.DeploymentOrder, Is.EqualTo(new[] { 0, 1 }));
+            a.SetPaused(false);
+            while (a.State == Phase.Running && a.Tick < 600) a.Step();
+            Assert.That(a.State, Is.EqualTo(Phase.Victory));
+            Assert.That(a.Withdraw(1) || a.Deploy(0, Roster.Snare), Is.False);
+            Assert.That(b.Balance, Is.EqualTo(400));
             Assert.That(b.UnitAt(0), Is.Null);
             Assert.That(b.DeploymentOrder, Is.Empty);
             Assert.That(draft.ToJson(), Is.EqualTo(json));
@@ -108,9 +118,9 @@ namespace Hxls.Tests
         [TestCase(false, true, 220)]
         [TestCase(true, false, 160)]
         [TestCase(true, true, 160)]
-        public void SameStageDifferentLoadouts(bool melee, bool far, int tick)
+        public void HistoricalSameStageDifferentLoadouts(bool melee, bool far, int tick)
         {
-            var b = new Battle(new Stage(Load()));
+            var b = HistoricalBattle.Create(new Stage(Load()));
             Assert.That(b.Deploy(0, melee ? Roster.Guard : Roster.Snare));
             Assert.That(b.Deploy(1, far ? Roster.Watch : Roster.Beacon));
             b.Start();
@@ -124,6 +134,11 @@ namespace Hxls.Tests
             var editor = new DraftEditor(Load());
             foreach (int x in new[] { 150, 250, 350, 550, 650, 750 })
                 Assert.That(editor.PlaceGroundOnRoad(0, x, 250, false), Is.EqualTo(RouteIssue.None));
+            // Seven guards and a watch cost 840. Earn exactly the missing 440
+            // before the first departure, with the original 72-tick spacing.
+            const int preparation = 1320;
+            Assert.That(editor.SetWaveDelay(0, 900), Is.EqualTo(PlanIssue.None));
+            Assert.That(editor.SetGroup(0, 0, 0, 2, 72, preparation - 900), Is.EqualTo(PlanIssue.None));
             var stage = new Stage(editor.Current);
             var sites = stage.Network.Sites;
             Assert.That(sites.Count, Is.EqualTo(RoadNetwork.MaxSites));
@@ -135,6 +150,9 @@ namespace Hxls.Tests
             {
                 var battle = new Battle(stage);
                 if (battle.DeploymentOrder.Count != 0) Assert.Fail($"Leaked defenders into {layout}");
+                battle.Start();
+                for (int i = 0; i < preparation; i++) battle.Step();
+                if (battle.Spawned != 0 || battle.Balance != 840) Assert.Fail($"Wrong budget for {layout}");
                 int choices = layout;
                 for (int slot = 0; slot < sites.Count; slot++, choices /= 3)
                 {
@@ -145,8 +163,7 @@ namespace Hxls.Tests
                         : (pick == 1 ? Roster.Beacon : Roster.Watch);
                     if (!battle.Deploy(slot, unit)) Assert.Fail($"Cannot deploy at {slot} for {layout}");
                 }
-                battle.Start();
-                while (battle.State == Phase.Running && battle.Tick < 2000) battle.Step();
+                while (battle.State == Phase.Running && battle.Tick < preparation + 2000) battle.Step();
                 // This map has two runners and two core health, so both must resolve.
                 if (battle.State == Phase.Running || battle.Spawned != stage.UnitCount ||
                     battle.Defeated + stage.Health - battle.Health != stage.UnitCount ||
