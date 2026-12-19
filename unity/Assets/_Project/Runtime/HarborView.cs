@@ -10,7 +10,6 @@ namespace Hxls.Player
         private const string Sky = "72CAFF", Slate = "254459", Rim = "618399";
         private Transform[] vacant;
         private Transform reach;
-        private readonly Dictionary<RoadRoute, int> sources = new Dictionary<RoadRoute, int>();
 
         private Vector3 World(MapPosition p) => new Vector3(
             p.X / (float)MapPosition.Scale - map.Width * .5f, 0, map.Height * .5f - p.Y / (float)MapPosition.Scale);
@@ -25,7 +24,6 @@ namespace Hxls.Player
         }
 
         private static string LaneColor(int source) => source < 0 ? Teal : source % 2 == 0 ? Coral : Sky;
-        private string RouteColor(RoadRoute route) => LaneColor(sources[route]);
 
         private Transform Disk(string name, Vector3 center, float width, float height, string color) =>
             Shape(name, PrimitiveType.Cylinder, center, new Vector3(width, height/2, width), color);
@@ -57,7 +55,7 @@ namespace Hxls.Player
             {
                 if (route.IsAir) DrawFlightPath(route);
                 int entry = route.Nodes[0];
-                int source = sources[route] = net.EntranceIndex(entry);
+                int source = net.EntranceIndex(entry);
                 foreach (int road in route.Roads)
                     owners[road] = owners.TryGetValue(road, out int first) && first != source ? -1 : source;
             }

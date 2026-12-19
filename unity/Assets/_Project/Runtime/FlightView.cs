@@ -40,37 +40,40 @@ namespace Hxls.Player
             }
         }
 
-        private Transform Glider()
+        private Transform Glider(bool striker)
         {
-            var body = new GameObject("Glider").transform;
+            var body = new GameObject(striker ? "Striker" : "Glider").transform;
             body.SetParent(root.transform, false);
             // The first child follows the ground while the rest turn with the hull.
             var shadow = Disk("Projection", Vector3.zero, .78f, .03f, "103042");
             shadow.SetParent(body, false);
             Disk("Locator", Vector3.up * .025f, .29f, .03f, FlightColor).SetParent(shadow, true);
             Shape("Hull", PrimitiveType.Sphere, Vector3.zero,
-                new Vector3(.43f, .38f, 1.48f), "DCFBFF").SetParent(body, false);
+                new Vector3(.43f, .38f, 1.48f), striker ? "DC5576" : "DCFBFF").SetParent(body, false);
             Shape("Canopy", PrimitiveType.Sphere, new Vector3(0, .13f, .19f),
                 new Vector3(.35f, .32f, .49f), Coral).SetParent(body, false);
             for (int sign = -1; sign <= 1; sign += 2)
             {
                 var tip = new Vector3(.55f * sign, .09f, -.4f);
-                Bar("Wing", tip, new Vector3(0, 0, .22f), .278f, .138f, FlightColor).SetParent(body, false);
+                Bar("Wing", tip, new Vector3(0, 0, .22f), .278f, .138f,
+                    striker ? Gold : FlightColor).SetParent(body, false);
+                if (striker)
+                    Shape("Pod", PrimitiveType.Cube, new Vector3(.5f * sign, .12f, -.06f),
+                        new Vector3(.24f, .23f, 1.1f), "FF804E").SetParent(body, false);
             }
             return body;
         }
 
-        private int RouteDistance(Runner unit, float alpha)
+        private void OrientGlider(Transform body, Runner unit, float alpha, bool fresh)
         {
-            float fraction = unit.HeldAt < 0 ? alpha : 0;
-            return (unit.RoadProgress + Mathf.RoundToInt(fraction * MapPosition.Scale)) / map.TravelTicks;
-        }
-
-        private void OrientGlider(Transform body, Runner unit, float alpha)
-        {
-            var d = RouteDistance(unit, alpha);
-            var tangent = World(unit.Route.PositionAt(d + 12)) - World(unit.Route.PositionAt(d - 12));
-            if (tangent.sqrMagnitude > .0001f) body.rotation = Quaternion.LookRotation(tangent);
+            // A batch can first reveal an already stationary attacker.
+            if (fresh || unit.LastAdvance > 0)
+            {
+                int d = (unit.RoadProgress - Mathf.RoundToInt((1 - alpha) * unit.LastAdvance)) / map.TravelTicks;
+                var tangent = World(unit.Route.PositionAt(d + 12, unit.Lateral)) -
+                    World(unit.Route.PositionAt(d - 12, unit.Lateral));
+                if (tangent.sqrMagnitude > .0001f) body.rotation = Quaternion.LookRotation(tangent);
+            }
             body.GetChild(0).position = body.position - Vector3.up * (FlightHeight - .133f);
         }
     }
