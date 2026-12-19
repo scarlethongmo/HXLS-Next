@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Hxls.Content;
 using Hxls.Simulation;
 using UnityEngine;
@@ -13,6 +14,10 @@ namespace Hxls.Player
     internal sealed class LoadoutPanel
     {
         private readonly ScrollView panel;
+        private readonly Label balance;
+        private readonly VisualElement options;
+        private bool paused, lost;
+        private Phase phase;
         private readonly Button[] pins = new Button[RoadNetwork.MaxSites];
         private Vector2Int screen;
         private readonly Button[] slots = new Button[RoadNetwork.MaxSites];
@@ -31,15 +36,23 @@ namespace Hxls.Player
             Preview = null;
             if (!Visible || !panel.worldBound.Contains(at)) return false;
             if (Trading && Selected >= 0)
-                foreach (var pair in cards)
-                    if (pair.Key.Terrain == game.Map.Network.Sites[Selected].Kind &&
-                        pair.Value.worldBound.Contains(at)) Preview = pair.Key;
+                foreach (var unit in game.AllowedDefenders(game.Map.Network.Sites[Selected].Kind))
+                {
+                    var card = cards[unit];
+                    if (card.style.display.value == DisplayStyle.Flex && card.worldBound.Contains(at))
+                    {
+                        Preview = unit;
+                        break;
+                    }
+                }
             return true;
         }
 
         public LoadoutPanel(VisualElement hud, Action onChange)
         {
             panel = hud.Q<ScrollView>("loadout");
+            balance = hud.Q<Label>("balance");
+            options = panel.Q("unit-options");
             changed = onChange;
             panel.Q<Label>("loadout-title").text = T("部署", "Deployment");
             var list = panel.Q("slot-list");
@@ -70,13 +83,12 @@ namespace Hxls.Player
                 pin.style.display = DisplayStyle.None;
                 hud.Add(pin);
             }
-            foreach (var terrain in new[] { SiteKind.Ground, SiteKind.Platform })
-                foreach (var unit in Roster.For(terrain)) AddCard(unit);
-
             withdraw = panel.Q<Button>("withdraw");
             withdraw.clicked += () =>
             {
-                if (Trading && game.Withdraw(Selected)) changed();
+                if (!Trading || !withdraw.enabledSelf) return;
+                if (game.Withdraw(Selected)) changed();
+                else Refresh(game);
             };
         }
 
@@ -88,6 +100,7 @@ namespace Hxls.Player
                     PlacementIssue.OnPath => T("道路不可建造", "Cannot build on the path"),
                     PlacementIssue.TowerLimit => T("信标已满，先撤回一座", "Tower limit reached. Withdraw one first."),
                     PlacementIssue.Busy => T("结算中", "Busy"),
+                    PlacementIssue.NotInRoster => T("本关不可用", "Not in this roster"),
                     PlacementIssue.Empty => T("空位", "Empty"),
                     _ => T("位置不可用", "Invalid site")
                 };
@@ -131,10 +144,13 @@ namespace Hxls.Player
 
         private void AddCard(Defender unit)
         {
-            var card = new Button(() =>
+            var card = new Button { name = "unit-" + unit.Id.Substring(unit.Id.IndexOf(':') + 1) };
+            card.clicked += () =>
             {
-                if (Trading && game.Deploy(Selected, unit)) changed();
-            }) { name = "unit-" + unit.Id.Substring(unit.Id.IndexOf(':') + 1) };
+                if (!Trading || !card.enabledSelf || Selected < 0) return;
+                if (game.Deploy(Selected, unit)) changed();
+                else Refresh(game);
+            };
             card.AddToClassList("unit-card");
             var head = new VisualElement { pickingMode = PickingMode.Ignore };
             head.AddToClassList("row");
@@ -147,13 +163,14 @@ namespace Hxls.Player
             stats.AddToClassList("unit-stats");
             card.Add(stats);
             cards.Add(unit, card);
-            panel.Q("unit-options").Add(card);
+            options.Add(card);
         }
 
         public void Select(int slot)
         {
             if (!Trading || slot < 0 || slot >= game.Map.Network.Sites.Count) return;
             Selected = slot;
+            lost = false;
             Preview = null;
             Refresh(game);
         }
@@ -162,6 +179,7 @@ namespace Hxls.Player
         public void Lost(int slot)
         {
             if (slot != Selected) return;
+            lost = true;
             Selected = -1;
             Preview = null;
         }
@@ -199,74 +217,112 @@ namespace Hxls.Player
 
         public void Refresh(Battle battle)
         {
-            if (game != battle)
+            balance.text = T("现款", "Funds") + $"  {battle.Balance} / {BattleEconomy.BalanceCap}";
+            if (game == battle && !Visible) return;
+            if (game != battle || (phase != Phase.Planning && battle.State == Phase.Planning))
             {
                 game = battle;
+                lost = false;
+                // Retire old click targets before binding the new battle's immutable roster.
+                foreach (var card in cards.Values) card.SetEnabled(false);
+                options.Clear();
+                cards.Clear();
+                if (Visible)
+                    foreach (var terrain in new[] { SiteKind.Ground, SiteKind.Platform })
+                        foreach (var unit in game.AllowedDefenders(terrain)) AddCard(unit);
                 screen = Vector2Int.zero;
                 foreach (var pin in pins) pin.style.display = DisplayStyle.None;
-                Selected = Visible ? 0 : -1;
+                Selected = Visible && game.Map.Network.Sites.Count > 0 ? 0 : -1;
                 Preview = null;
                 panel.scrollOffset = Vector2.zero;
             }
+            if (!Trading || paused != game.IsPaused || phase != game.State) Preview = null;
+            paused = game.IsPaused;
+            phase = game.State;
+            if (!Trading) Selected = -1;
             panel.style.display = Visible ? DisplayStyle.Flex : DisplayStyle.None;
-            if (!Visible)
-            {
-                Preview = null;
-                foreach (var pin in pins) pin.style.display = DisplayStyle.None;
-                return;
-            }
-            var sites = game.Map.Network.Sites;
-            if (!Trading) Preview = null;
-            var deployed = game.DeploymentAt(Selected);
-            panel.Q<Label>("loadout-count").text = $"{game.DeploymentOrder.Count} / {sites.Count}";
+            var sites = game.Map.Network?.Sites;
+            int count = sites?.Count ?? 0;
+            panel.Q<Label>("loadout-count").text = Visible ? $"{game.DeploymentOrder.Count} / {count}" : "";
             for (int i = 0; i < slots.Length; i++)
             {
-                slots[i].style.display = i < sites.Count ? DisplayStyle.Flex : DisplayStyle.None;
-                slots[i].SetEnabled(Trading);
-                pins[i].SetEnabled(Trading);
+                bool filled = i < count && game.UnitAt(i) != null;
+                slots[i].style.display = i < count ? DisplayStyle.Flex : DisplayStyle.None;
+                slots[i].SetEnabled(Trading && i < count);
+                pins[i].SetEnabled(Trading && i < count);
                 pins[i].EnableInClassList("current", i == Selected);
-                pins[i].EnableInClassList("filled", game.UnitAt(i) != null);
+                pins[i].EnableInClassList("filled", filled);
                 slots[i].EnableInClassList("current", i == Selected);
-                slots[i].EnableInClassList("filled", game.UnitAt(i) != null);
+                slots[i].EnableInClassList("filled", filled);
                 slots[i][0].MarkDirtyRepaint();
             }
             var help = panel.Q<Label>("choice-help");
             var title = panel.Q<Label>("selected-slot");
-            panel.Q("unit-options").style.display = Selected < 0 ? DisplayStyle.None : DisplayStyle.Flex;
-            withdraw.style.display = Selected < 0 ? DisplayStyle.None : DisplayStyle.Flex;
+            var allowed = Selected < 0 ? Array.Empty<Defender>() : game.AllowedDefenders(sites[Selected].Kind);
+            var deployed = game.DeploymentAt(Selected);
+            RefreshTrades(allowed, deployed);
+            if (!Visible)
+            {
+                title.text = help.text = "";
+                return;
+            }
             help.text = !Trading ? T("战斗结束，无法调整部署。", "Battle over. Trading closed.")
                 : T("点地图或编号选位，点卡片部署。", "Pick a site, then a unit.");
             if (Selected < 0)
             {
-                title.text = Trading ? T("单位阵亡，请重新选位", "Unit lost. Select a site.")
+                title.text = !lost ? "" : Trading ? T("单位阵亡，请重新选位", "Unit lost. Select a site.")
                     : T("该单位已阵亡", "Unit lost.");
-                withdraw.SetEnabled(false);
-                foreach (var card in cards.Values) card.SetEnabled(false);
+                if (Trading && count == 0) help.text = T("本关没有站位。", "No sites on this map.");
                 return;
             }
 
-            var terrain = sites[Selected].Kind;
-            string kind = terrain == SiteKind.Ground ? T("地面", "Ground") : T("高台", "Platform");
+            string kind = sites[Selected].Kind == SiteKind.Ground ? T("地面", "Ground") : T("高台", "Platform");
             title.text = deployed == null ? $"{kind} {Selected + 1}   /   " + T("空位", "Empty")
                 : $"#{Selected + 1}   {NameOf(deployed.Unit)}   {deployed.Life}/{deployed.Stats.MaxHealth}";
+            if (allowed.Count == 0)
+            {
+                help.text = T("本关名册中没有适合此地形的单位。请换个站位。",
+                    "No units in this roster fit this terrain. Try another site.");
+                return;
+            }
+            var rules = game.Map.Rules;
+            if (phase == Phase.Planning && !rules.IsDefault)
+                help.text = T($"初始 {rules.InitialBalance} 点 · 战前撤回全额返还。",
+                    $"Start with {rules.InitialBalance}. Full refund before battle.");
+        }
+
+        private void RefreshTrades(IReadOnlyList<Defender> allowed, Deployment deployed)
+        {
+            bool hasCards = allowed.Count > 0;
+            options.style.display = hasCards ? DisplayStyle.Flex : DisplayStyle.None;
+            withdraw.style.display = options.style.display;
+            var back = hasCards ? game.QuoteWithdraw(Selected) : default;
+            withdraw.SetEnabled(back.Allowed);
+            withdraw.text = back.Allowed ? Refund(back.Trade.Value) : T("撤回", "Withdraw");
             foreach (var pair in cards)
             {
+                if (allowed.Contains(pair.Key)) continue;
                 var card = pair.Value;
-                bool show = pair.Key.Terrain == terrain;
-                card.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
-                if (!show) continue;
-                var quote = game.QuoteDeploy(Selected, pair.Key);
+                card.style.display = DisplayStyle.None;
+                card.SetEnabled(false);
+                card.RemoveFromClassList("equipped");
+                card.RemoveFromClassList("short");
+                ((Label)card[0][1]).text = "";
+            }
+            foreach (var unit in allowed)
+            {
+                var card = cards[unit];
+                card.style.display = DisplayStyle.Flex;
+                var quote = game.QuoteDeploy(Selected, unit);
                 card.SetEnabled(quote.Allowed);
-                card.EnableInClassList("equipped", pair.Key == deployed?.Unit);
+                card.EnableInClassList("equipped", unit == deployed?.Unit);
                 card.EnableInClassList("short", quote.Issue == TradeIssue.InsufficientFunds);
-                ((Label)card[0][0]).text = $"{NameOf(pair.Key)}  {quote.Trade?.NewPrice}";
+                ((Label)card[0][0]).text = quote.Trade is TradeQuote price
+                    ? $"{NameOf(unit)}  {price.NewPrice}" : NameOf(unit);
                 ((Label)card[0][1]).text = !quote.Allowed ? Reason(quote)
                     : deployed == null ? T("部署", "Deploy")
                     : T($"换 {quote.Trade.Value.BalanceDelta:+0;-0;0}", $"Swap {quote.Trade.Value.BalanceDelta:+0;-0;0}");
             }
-            var back = game.QuoteWithdraw(Selected);
-            withdraw.SetEnabled(back.Allowed);
-            withdraw.text = back.Allowed ? Refund(back.Trade.Value) : T("撤回", "Withdraw");
         }
     }
 }

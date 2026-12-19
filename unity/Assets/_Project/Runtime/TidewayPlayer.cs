@@ -22,7 +22,7 @@ namespace Hxls.Player
         private Battle battle, suspended;
         private BoardView board;
         private LoadoutPanel loadout;
-        private Label readout, prompt, balance, income;
+        private Label readout, prompt, income;
         private VisualElement incomeFill;
         private int gridHover = -1;
         private Button play, workshop, pace;
@@ -64,7 +64,6 @@ namespace Hxls.Player
             hud.RegisterCallback<GeometryChangedEvent>(evt =>
                 hud.EnableInClassList("compact", evt.newRect.width < 1100));
             loadout = new LoadoutPanel(hud, SyncTrade);
-            balance = hud.Q<Label>("balance");
             income = hud.Q<Label>("income");
             incomeFill = hud.Q("income-fill");
             readout = hud.Q<Label>("readout");
@@ -202,7 +201,6 @@ namespace Hxls.Player
         private void Refresh()
         {
             loadout.Refresh(battle);
-            balance.text = T("现款", "Funds") + $"  {battle.Balance} / {BattleEconomy.BalanceCap}";
             string rate = $"+{BattleEconomy.IncomeAmount} / {BattleEconomy.IncomeInterval / (float)Battle.TickRate:0.##}";
             income.text = !Trading ? T("已结算", "Final balance")
                 : battle.Balance == BattleEconomy.BalanceCap ? T("已达上限", "At capacity")
@@ -229,11 +227,12 @@ namespace Hxls.Player
                 int groundCount = net.Sites.Count(s => s.Kind == SiteKind.Ground);
                 int groundUnits = battle.DeploymentOrder.Count(slot => net.Sites[slot].Kind == SiteKind.Ground);
                 int built = battle.DeploymentOrder.Count - groundUnits, platforms = net.Sites.Count - groundCount;
+                bool hasTowers = battle.AllowedDefenders(SiteKind.Platform).Count > 0;
                 string wave = $"{battle.WaveIndex+1} / {net.Waves.Count}";
                 hud.Q<Label>("mode").text = T($"关卡工坊    /    试玩      ·      波次  {wave}", $"PLAYTEST    /    WAVE  {wave}");
                 prompt.text = battle.State switch
                 {
-                    Phase.Planning when net.Plan.HasAir => T($"蓝色虚线是航线    ·    部署远程塔对空    {built}/{platforms}",
+                    Phase.Planning when net.Plan.HasAir && hasTowers => T($"蓝色虚线是航线    ·    部署远程塔对空    {built}/{platforms}",
                         $"Blue dashes mark flights   ·   Towers cover air   {built}/{platforms}"),
                     Phase.Planning => T($"选点后在右侧部署     ·     地面  {groundUnits}/{groundCount}    高台  {built}/{platforms}",
                         $"Select a site   ·   Ground  {groundUnits}/{groundCount}    Platforms  {built}/{platforms}"),
@@ -242,6 +241,7 @@ namespace Hxls.Player
                         T($"已出发  {battle.Spawned}      ·      拦截  {battle.Blocks} 次",
                             $"Launched  {battle.Spawned}      ·      Interceptions  {battle.Blocks}"),
                     Phase.Victory => T($"防守成功      ·      拦截 {battle.Blocks} 次", $"Victory      ·      Interceptions  {battle.Blocks}"),
+                    _ when !hasTowers => T("核心失守", "Core offline"),
                     _ when net.Plan.HasAir && built == 0 => T("核心失守     /     在航线附近用高台部署远程塔。", "Core offline    /    Use towers beside the flight path."),
                     _ when platforms == 0 => T("核心失守     /     试着在路边留出高台空间。", "Core offline    /    Leave space for a beacon beside a road."),
                     _ when groundCount == 0 => T("核心失守     /     尝试延长高台射程内的路线。", "Core offline    /    Extend the path inside beacon range."),
