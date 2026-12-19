@@ -222,3 +222,11 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 场景显式引用九张工坊示例，其中两张来自基础包（启动用的 Tideway 和双汐汇流），七张来自示例包。[打包入口](../tools/package.ps1)只收录指定的 Windows 运行文件、[说明](play.txt)和八份带 `examples:` 公共 ID 的 JSON。八份文件包括这七张图和可导入的横风渡。遇到链接、未审核的运行文件或自研程序集里的本机绝对符号路径会停止。个人草稿、开发资料和验收产物不作为打包输入。
 
 即使不分发 PDB，编译器仍会把符号文件的位置写入 DLL。[Windows 构建](../unity/Assets/_Project/Editor/ProjectBuild.cs)只在编译 Player 时把当前项目目录映射到相对路径，结束时恢复原编译参数。升级 Unity、增加插件或示例时需重新审核允许的路径，并通过 `-PlayerDirectory` 在独立解压目录复测。
+
+## 决策 018 · 草稿诊断、引用与路线预览
+
+[DraftDiagnostics](../src/Core/Content/DraftDiagnostics.cs) 按当前不可变草稿查询。`Inspect` 只列出阻止试玩的问题，沿用 `IsPlayable` 的判断。自由路网编译时收集独立断头、没有来路的点及环路，每个成环的强连通分量给出一个代表点。缺少入口或核心时先提示补齐标记。旧接口 `Issue` 与 `ProblemPoint` 保留首项语义。拒绝删除被占用的路线等操作只给即时反馈。
+
+[工坊定位](../unity/Assets/_Project/Runtime/Studio/RouteInspection.cs) 保留选中的 `DraftProblem`，缺入口和缺核心都没有路点 ID，仍可分别选中。切换页面或草稿快照时清除选择。`RouteUses` 以区分大小写的 ID 查当前波次和编队，内部索引从零开始，显示编号从一开始。预览把滑块百分比换算为路程，调用 `RoadRoute.PositionAt`。换路线或修改草稿后从起点重新预览，全程不推进战斗。
+
+`StageDraft.TryParse` 的诊断重载在失败时返回空草稿、版本 0 和结构化问题。无法可靠定位时保留空字段或 `InvalidData`。[读取界面](../unity/Assets/_Project/Runtime/Studio/StudioDiagnostics.cs) 区分文件访问异常与内容校验失败，按纯文本显示可用信息。只有读取成功才发放文件修订凭据。保存规则和 v1–v7 格式沿用原约定。

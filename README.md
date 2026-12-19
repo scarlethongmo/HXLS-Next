@@ -16,6 +16,10 @@
 
 画到一半可以按 Ctrl + S 保存。右侧的路网检查会标出待修位置。连通后按 F5 即可试玩，默认自动推荐站位并安排编队。[折光湾练习](docs/creator-guide.md#折光湾练习) 演示如何画出双入口、分岔、跨线和合流，还可导入[示例草稿](examples/prism-bay.json)对照。
 
+## 查找问题和预览路线
+
+点底栏 **检查**，选一项查看修复建议。打开[折光湾副本](docs/creator-guide.md#检查和修复断路)，可以试着修复两处断路，再按 F5 试玩。打开 **编排 → 路线**，拖动画布下方的滑块查看地面或空中走法。点 **引用编队** 跳到指定波次，再点 **查看路线** 返回。
+
 ## 手选路线和编排波次
 
 选 **示例关卡 → 钟楼港 → 编辑副本 → 编排**。点路线看走向，选 **+ 地面路线** 可以沿箭头从入口选到核心。切到左侧 **波次**，选中时间轴的一行，用右侧箭头换路，拖动第一个圆点改变整队出发时间。按 F5 验证，按 Esc 返回继续改。详见[钟楼港练习](docs/creator-guide.md#钟楼港练习)。
@@ -98,6 +102,8 @@ Expand-Archive -LiteralPath builds/HXLS-Next-Windows.zip -DestinationPath $isola
 ```
 
 也可在 Unity 菜单 **HXLS** 中检查工程、构建 Windows x64。工坊回归使用临时草稿目录，覆盖新建、画线、部署点、路线与波次、四种波形、敌种、保存重载、导入、归档、窗口缩放、3D 选位、战中交易、暂停、阵亡、倍速与返回原关卡。`HXLS_KEYS` 检查 Unity Input System 内的 F5 试玩、R 重置和 Esc 返回，实体键盘及窗口焦点仍需手动检查。
+
+`Studio` 要求 `HXLS_DIAGNOSTICS Passed` 和 `HXLS_STUDIO Passed`。有画面时还会检查诊断、定位、引用、走法和读取错误的截图。可对照 `studio-missing-core.png` 核对空白图选中「缺少核心」时的工具与侧栏。
 
 先运行 `check.ps1` 生成 `local/moonhook-core.trace`。每次 `Studio` 都生成 `local/moonhook-unity.trace`，有参考文件时自动比较逐步状态和事件，差异会报告首个不同的行号。单独运行 Studio 缺少 .NET 参考文件时会警告，不能算作跨端验收。两种语言的截图同名，切换前可先留存 `local/` 中的 PNG 和 `Studio.log`。不要把 `local/` 或 `builds/` 加入版本控制。
 
