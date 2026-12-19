@@ -15,14 +15,16 @@ namespace Hxls.Simulation
         public RoadRoute Route { get; }
         public int HeldAt { get; internal set; } = -1;
         internal int ReleaseTick;
-        internal int NextNode = 1;
+        internal readonly IReadOnlyList<RoadStop> Stops;
+        internal int NextStop;
         // Hundredths of a tile multiplied by travelTicks. Retain the remainder between roads.
         public int RoadProgress { get; internal set; }
 
-        internal Runner(int id, RoadRoute route = null)
+        internal Runner(int id, RoadRoute route = null, IReadOnlyList<RoadStop> stops = null)
         {
             Id = id;
             Route = route;
+            Stops = stops;
         }
     }
 
@@ -52,6 +54,8 @@ namespace Hxls.Simulation
             if (map.Network != null)
             {
                 occupied = new Runner[map.Network.Sites.Count];
+                routeStops = new IReadOnlyList<RoadStop>[map.Network.Routes.Count];
+                for (int i = 0; i < routeStops.Length; i++) routeStops[i] = map.Network.StopsOn(i);
                 WaveStartTick = map.Network.Waves[0].Delay;
             }
             Towers = towers.AsReadOnly();

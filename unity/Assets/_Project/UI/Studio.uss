@@ -24,7 +24,8 @@
     height: 92px;
 }
 .studio .heading { font-size: 28px; -unity-font-style: bold; }
-.studio #logo { width: 36px; height: 36px; margin-right: 14px; }
+.studio #logo { width: 36px; height: 36px; margin-right: 14px; flex-shrink: 0; }
+.studio #heading { flex-shrink: 0; }
 .studio .separator {
     height: 25px;
     margin: 0 18px;
@@ -221,6 +222,8 @@
 .studio.network .network-only { display: flex; }
 .studio.network #draw, .studio.network #erase, .studio.network #clear { display: none; }
 .studio.network .route-badge { color: #102a3d; -unity-font-style: bold; }
+.studio.network #gate-symbol, .studio.network #gate-label { display: none; }
+.studio.network.site-mode #gate-symbol, .studio.network.site-mode #gate-label { display: flex; }
 .studio.network #gate-symbol, .studio.network #platform-symbol { margin-left: 24px; }
 .studio.network #inlet { margin-right: 24px; }
 .studio.network #group-picker { margin-top: 14px; height: 40px; }
@@ -269,3 +272,101 @@
 .studio.sketch.compact #sketch-help { padding: 11px 14px; margin-top: 12px; }
 .studio.sketch.compact .stepper { max-height: 50px; margin-top: 6px; }
 .studio.sketch.compact .body { font-size: 16px; }
+
+/* Both road formats share the same deployment page. */
+.studio #edit-pages, .studio .site-only { display: none; }
+.studio.sketch #edit-pages, .studio.network #edit-pages {
+    display: flex;
+    flex-direction: row;
+    flex-shrink: 0;
+    background-color: #0a1a28;
+    border-radius: 10px;
+    padding: 4px;
+    margin-left: 28px;
+}
+.studio #edit-pages Button {
+    height: 40px;
+    min-width: 94px;
+    padding: 0 14px;
+    margin: 0;
+    color: #adc5d5;
+    background-color: rgba(0,0,0,0);
+}
+.studio.narrow .workspace .bar { padding: 0 15px; }
+.studio.narrow .workspace .bar .separator { margin: 0 10px; }
+.studio.narrow #heading { font-size: 24px; }
+.studio.narrow #edit-pages { margin: 0 14px; }
+.studio.narrow #edit-pages Button { min-width: 80px; padding: 0 10px; }
+.studio.narrow .bar #new, .studio.narrow .bar #open, .studio.narrow .bar #twinwake,
+.studio.narrow .bar #save { padding: 0 11px; }
+.studio.narrow .bar #test { margin-left: 10px; min-width: 114px; }
+.studio #edit-pages Button:hover { background-color: #213c4d; }
+.studio #edit-pages Button.selected {
+    color: #8dffe0;
+    background-color: #1b494b;
+    border-color: #2e696b;
+    -unity-font-style: bold;
+}
+.studio.site-mode .site-only, .studio.site-mode .tools #snap, .studio.site-mode .tools #ranges,
+.studio.site-mode .map-footer .network-only { display: flex; }
+.studio.site-mode .tools .sketch-only, .studio.site-mode .map-footer .sketch-only,
+.studio.site-mode #tool-mode, .studio.site-mode #sketch-info, .studio.site-mode #sketch-help,
+.studio.site-mode #wave-top, .studio.site-mode #settings, .studio.site-mode #group-picker,
+.studio.site-mode #timeline { display: none; }
+.studio.site-mode #site-tools { flex-direction: row; align-items: center; flex-grow: 1; }
+.studio.site-mode .tools Button { font-size: 17px; padding: 0 10px; margin: 0 1px; }
+.studio.site-mode .tools .separator { margin: 0 10px; }
+.studio.site-mode .tools .with-text { margin-right: 7px; }
+.studio.site-mode .tools #site-block.selected, .studio.site-mode .tools #site-platform.selected {
+    color: #ffe2ae;
+    background-color: #443826;
+    border-color: #86643e;
+}
+.studio.site-mode #site-auto-title { color: #ffd18a; margin-left: 10px; -unity-font-style: bold; }
+.studio.site-mode #platform-symbol, .studio.site-mode #gate-symbol { margin-left: 22px; }
+.studio.site-mode #site-panel { flex-shrink: 0; }
+.studio.site-mode #site-count {
+    background-color: #193e42;
+    color: #8bedd5;
+    padding: 4px 10px;
+    font-size: 16px;
+    border-radius: 6px;
+}
+.studio.site-mode #site-status { margin: 13px 0 6px; font-size: 17px; color: #bdd3df; white-space: normal; }
+.studio.site-mode #site-status.error { color: #ffbda1; }
+.studio.site-mode #site-start { margin: 12px 0 7px; }
+.studio.site-mode #site-start Button { flex-grow: 1; flex-basis: 0; min-width: 0; padding: 0 4px; font-size: 17px; }
+.studio.site-mode #site-detail {
+    margin: 10px 0;
+    border-radius: 11px;
+    padding: 14px;
+    background-color: #0c1d2b;
+    border-color: #304b5f;
+    border-width: 1px;
+}
+.studio.site-mode #site-name { font-size: 19px; -unity-font-style: bold; color: #ffda9a; }
+.studio.site-mode #site-delete { margin: 0; height: 32px; font-size: 16px; padding: 0 12px; background-color: #3a2a30; }
+.studio.site-mode #site-delete:hover { background-color: #63313a; }
+.studio.site-mode #site-effect { color: #9fc8d4; margin-top: 10px; font-size: 16px; white-space: normal; }
+.studio.site-mode #site-detail .stepper { margin-top: 12px; height: 52px; font-size: 16px; }
+.studio.site-mode .stepper FloatField { width: 70px; height: 38px; margin: 0 5px; }
+.studio.site-mode .stepper Button { width: 31px; height: 38px; }
+.studio.site-mode #site-list { margin-top: 7px; flex-shrink: 0; }
+.studio.site-mode #site-list Button {
+    margin: 3px 0;
+    height: 46px;
+    padding: 0 12px;
+    justify-content: flex-start;
+    font-size: 17px;
+    background-color: #182e42;
+    color: #d9eaf0;
+}
+.studio.site-mode #site-list Button:disabled { opacity: 0.82; }
+.studio.site-mode #site-list Button:hover { background-color: #223e52; }
+.studio.site-mode #site-list Button.selected { background-color: #1a3f46; border-color: #61e8cb; }
+.studio.site-mode #site-list .number { color: #accbd9; font-size: 16px; }
+.studio.site-mode #site-auto { margin: 14px 0 0; height: 39px; font-size: 16px; }
+.studio.site-mode.compact #site-list Button { height: 38px; }
+.studio.site-mode.compact #site-detail { margin: 5px 0; padding: 10px 12px; }
+.studio.site-mode.compact #site-status { font-size: 16px; }
+.studio.site-mode.compact .divider { margin: 12px 0; }

@@ -20,7 +20,7 @@ namespace Hxls.Player
         {
             if (map.Network == null) return Center(slot);
             var site = map.Network.Sites[slot];
-            return Node(site.Point) + Vector3.up * (site.Kind == SiteKind.Block ? .09f : .25f);
+            return World(map.Network.SitePosition(slot)) + Vector3.up * (site.Kind == SiteKind.Block ? .09f : .25f);
         }
 
         private static string LaneColor(int source) => source < 0 ? Teal : source % 2 == 0 ? Coral : Sky;
@@ -198,7 +198,8 @@ namespace Hxls.Player
             reach.gameObject.SetActive(slot >= 0 && map.Network.Sites[slot].Kind == SiteKind.Platform);
             if (slot < 0) return;
             highlight.position = Placement(slot);
-            reach.position = Node(map.Network.Sites[slot].Point) + Vector3.up*.11f;
+            if (map.Network.Sites[slot].Kind != SiteKind.Platform) return;
+            reach.position = World(map.Network.SitePosition(slot)) + Vector3.up*.11f;
             float radius = map.Network.Sites[slot].Range / (float)MapPosition.Scale;
             reach.localScale = new Vector3(radius, 1, radius);
         }

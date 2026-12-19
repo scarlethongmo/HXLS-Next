@@ -50,7 +50,12 @@ namespace Hxls.Tests
             Assert.That(restored.Current.IsPlayable);
             var preview = new Stage(restored.Current);
             Assert.That(preview.Network.Routes.Single().Nodes, Is.EqualTo(new[] { entry, 1 }));
-            Assert.That(preview.Network.Sites.All(s => s.Kind == SiteKind.Platform));
+            // One uninterrupted diagonal is long enough for a gate and two stands.
+            var gate = preview.Network.Sites.Single(s => s.Kind == SiteKind.Block);
+            Assert.That((gate.Road, gate.Along), Is.EqualTo((0, 5000)));
+            Assert.That(preview.Network.Sites.Count(s => s.Kind == SiteKind.Platform), Is.EqualTo(2));
+            Assert.That(restored.Current.Sketch.Points.Count, Is.EqualTo(2));
+            Assert.That(restored.Current.Sites, Is.Empty);
             restored.SketchSettings("小港", 32, 9);
             var copy = StageDraft.Parse(restored.Current.CopyAs("local:copy").ToJson());
             Assert.That((copy.Id, copy.Title, copy.TravelTicks, copy.Health), Is.EqualTo(("local:copy", "小港", 32, 9)));
@@ -306,7 +311,9 @@ namespace Hxls.Tests
             e.BeginMove(1);
             e.MoveTo(150, 50, false);
             e.EndStroke();
-            Assert.That(new Stage(e.Current).Network.Sites.Count, Is.EqualTo(2));
+            var shortRoad = new Stage(e.Current).Network;
+            Assert.That(shortRoad.Sites.Count, Is.EqualTo(2));
+            Assert.That(shortRoad.Sites.All(s => s.Kind == SiteKind.Platform));
             e = Blank(32, 4);
             for (int i = 0; i < RoadNetwork.MaxPoints; i++)
                 Place(e, 50 + i % 24 * 100, 50 + i / 24 * 200, i == 0 ? PointKind.Entrance :

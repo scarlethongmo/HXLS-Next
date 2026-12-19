@@ -122,7 +122,9 @@ namespace Hxls.Player
                 case "link":
                     Draw(V(3,17), V(11,5), V(19,13));
                     Dot(p,c,V(3,17),3); Dot(p,c,V(11,5),3); Dot(p,c,V(19,13),3); break;
-                case "move-point":
+                case "site-block": Post(p, V(11,11), 9, true); break;
+                case "site-platform": Post(p, V(11,11), 10, false); break;
+                case "site-select": case "move-point":
                     Draw(V(11,2),V(11,20)); Draw(V(2,11),V(20,11));
                     Draw(V(8,5),V(11,2),V(14,5)); Draw(V(8,17),V(11,20),V(14,17));
                     Draw(V(5,8),V(2,11),V(5,14)); Draw(V(17,8),V(20,11),V(17,14)); break;

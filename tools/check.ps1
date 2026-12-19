@@ -29,6 +29,10 @@ try {
     $sketch
     if ($LASTEXITCODE -or $sketch[-2] -ne 'wave=1  spawned=6  blocked=2' -or
         $sketch[-1] -ne 'Victory  tick=314  defeated=6  health=3') { throw 'Prism Bay preview changed.' }
+    $gate = dotnet run -c Release --project tools/Sim --no-build -- examples/tidegate.json gate tower
+    $gate
+    if ($LASTEXITCODE -or $gate[-2] -ne 'wave=1  spawned=2  blocked=2' -or
+        $gate[-1] -ne 'Victory  tick=188  defeated=2  health=2') { throw 'Tidegate deployment changed.' }
 } finally {
     Pop-Location
 }

@@ -92,7 +92,8 @@ namespace Hxls.Player
             {
                 if (hover >= 0)
                 {
-                    if (hover == tail) EndLink();
+                    if (s.IsPlatform(hover)) issue = RouteIssue.PlatformLinked;
+                    else if (hover == tail) EndLink();
                     else if (!Linking)
                     {
                         if (hover == s.Core) issue = RouteIssue.Direction;
@@ -163,12 +164,19 @@ namespace Hxls.Player
         {
             bool mini = active == null;
             float size = Mathf.Min(grid.Pitch, 90);
-            if (!mini) PaintGrid(p, grid, active.Snap);
+            var suggested = active?.EditingSites == true && graph.AutomaticSites ? graph.Preview : null;
+            var sites = suggested?.Sites ?? graph.Sites;
+            var points = suggested?.Points ?? graph.Points;
+            if (!mini)
+            {
+                PaintGrid(p, grid, active.Snap);
+                if (active.EditingSites) PaintRanges(p, grid, points, sites, active.Ranges, active.Highlight);
+            }
             Vector2 At(int i) => grid.At(graph.Points[i].Position);
             var origins = Origins(graph);
             var degrees = new int[graph.Points.Count];
             var bed = new Color32(32, 66, 85, 255);
-            bool deleting = active?.Tool == SketchTool.Delete;
+            bool deleting = !mini && !active.EditingSites && active.Tool == SketchTool.Delete;
             for (int i = 0; i < graph.Roads.Count; i++)
             {
                 var road = graph.Roads[i];
@@ -180,7 +188,7 @@ namespace Hxls.Player
                 // Outline each segment separately so overpasses have visible breaks.
                 if (!mini)
                 {
-                    bool selected = active.inside && (deleting ? active.hoverRoad == i :
+                    bool selected = !active.EditingSites && active.inside && (deleting ? active.hoverRoad == i :
                         active.Tool == SketchTool.Link && active.splits.Contains(i));
                     Line(p, selected ? (deleting ? Warning : Mint) : bed, Mathf.Max(7, size * .32f), a, b);
                     if (selected) color = Ink;
@@ -188,11 +196,13 @@ namespace Hxls.Player
                 Line(p, color, mini ? 2 : Mathf.Max(2.2f, size * .07f), a, b);
                 if (mini || (b - a).magnitude < size * .88f) continue;
                 var mid = Vector2.Lerp(a, b, (b - a).magnitude > size * 2 ? .67f : .5f);
+                if ((active.EditingSites || active.preview) &&
+                    !FitRoadArrow(grid, a, b, size, points, graph.Roads, sites, ref mid)) continue;
                 var dir = (b - a).normalized * (size * .115f);
                 var side = new Vector2(dir.y, -dir.x);
                 Line(p, color, Mathf.Max(2, size * .05f), mid-dir+side, mid+dir*.3f, mid-dir-side);
             }
-            if (!mini && active.inside && (active.Tool == SketchTool.Link || active.Tool == SketchTool.Entrance ||
+            if (!mini && !active.EditingSites && active.inside && (active.Tool == SketchTool.Link || active.Tool == SketchTool.Entrance ||
                 active.Tool == SketchTool.Core))
             {
                 var cursor = grid.At(active.previewPoint);
@@ -222,6 +232,7 @@ namespace Hxls.Player
                         p.Stroke();
                     }
                 }
+                if (graph.IsPlatform(i)) continue;
                 if (entry) Dot(p, Source(origins[i]), at, mini ? 3 : size * .29f);
                 else if (i == graph.Core) Marker(p, at, mini ? 4 : size * .35f, false);
                 else if (!mini && degrees[i] > 2) Junction(p, at, size * .22f);
@@ -231,6 +242,11 @@ namespace Hxls.Player
                     Dot(p, new Color32(202, 237, 245, 255), at, size * .095f);
                 }
                 else Dot(p, Color.white, at, 1.5f);
+            }
+            foreach (var site in sites)
+            {
+                if (site.Kind == SiteKind.Block && !mini && !active.preview && !active.EditingSites) continue;
+                PaintPost(p, grid.At(site.Position(points, graph.Roads)), size, site.Kind, mini);
             }
         }
     }

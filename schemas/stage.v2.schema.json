@@ -148,6 +148,19 @@
       "oneOf": [
         {
           "type": "object",
+          "description": "A block in the interior of a directed road. Along is the fraction from its start in ten-thousandths. Use point for a shared vertex.",
+          "additionalProperties": false,
+          "required": ["id", "kind", "road", "along", "holdTicks"],
+          "properties": {
+            "id": { "$ref": "#/$defs/key" },
+            "kind": { "const": "block" },
+            "road": { "$ref": "#/$defs/key" },
+            "along": { "type": "integer", "minimum": 1, "maximum": 9999 },
+            "holdTicks": { "type": "integer", "minimum": 1, "maximum": 300 }
+          }
+        },
+        {
+          "type": "object",
           "additionalProperties": false,
           "required": [
             "id",

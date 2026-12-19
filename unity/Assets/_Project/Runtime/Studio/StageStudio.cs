@@ -30,12 +30,15 @@ namespace Hxls.Player
         internal Vector2 PanelPoint(MapPosition at) => canvas.PanelPoint(at);
 
         public StageStudio(VisualElement root, StageDraft sample, StageDraft twinwake,
-            StageDraft prism, StageDraft lantern, DraftLibrary library,
+            StageDraft prism, StageDraft lantern, StageDraft tidegate, DraftLibrary library,
             Action exit, Action<Stage> trial)
         {
             this.root = root;
             root.RegisterCallback<GeometryChangedEvent>(e =>
-                root.EnableInClassList("compact", e.newRect.height < 875));
+            {
+                root.EnableInClassList("compact", e.newRect.height < 875);
+                root.EnableInClassList("narrow", e.newRect.width < 1430);
+            });
             samples = new[] { sample, twinwake };
             this.library = library;
             this.exit = exit;
@@ -76,6 +79,7 @@ namespace Hxls.Player
             Bind("twinwake", T("双汐汇流", "Twinwake"), () => OpenSample(twinwake));
             BindNetworkTools();
             BindSketchTools();
+            BindSiteTools();
             Bind("save", T("保存", "Save"), () => Save());
             Bind("save-copy", T("另存为新草稿", "Save as new draft"), () => Save(true));
             Bind("test", T("试玩", "Playtest"), Play);
@@ -85,7 +89,7 @@ namespace Hxls.Player
             Bind("redo", T("重做", "Redo"), () => Edit(Editor.Redo));
             Bind("clear", T("清空", "Clear"), () => Edit(Editor.ClearRoute));
             Load(sample.CopyAs(DraftLibrary.NewId()), null);
-            SetupCatalog(new[] { prism, twinwake, sample, lantern });
+            SetupCatalog(new[] { prism, twinwake, sample, lantern, tidegate });
         }
 
         private void Label(string name, string text) => root.Q<Label>(name).text = text;
@@ -268,9 +272,16 @@ namespace Hxls.Player
             if (issue == RouteIssue.None) { Guide(); return; }
             Hint(issue switch
             {
-                RouteIssue.Overlap when Editor.Current.Sketch != null =>
-                    T("点之间至少留半格，入口和核心之间至少留一格。", "Leave half a tile between points, one tile between entrances and the core."),
-                RouteIssue.Overlap => T("路点太近，或高台压住了道路。请留出空间。", "Separate markers and keep platforms off the road."),
+                RouteIssue.BlockAnchor => T("阻挡位需放在道路中段，不能占用入口、核心或断头路。",
+                    "Place a gate on a through road, away from entrances, the core and dead ends."),
+                RouteIssue.PlatformLinked => T("高台是独立部署点，不能连接道路或用作入口、核心。",
+                    "A platform cannot be a waypoint, entrance or core."),
+                RouteIssue.SiteLimit => T("最多布设 8 个部署点。请先移除一个。", "Remove a site before adding another. Limit 8."),
+                RouteIssue.SiteOccupied => T("这里已经有部署点了。", "This point already has a site."),
+                RouteIssue.Clearance => T("高台与道路的净空不足，请至少留出 0.75 格。", "Leave at least 0.75 tiles between platforms and roads."),
+                RouteIssue.MarkerSpacing => T("部署点与入口、核心和其他部署点至少相距 1 格。", "Keep sites one tile from entries, the core and each other."),
+                RouteIssue.InvalidSetting => T("阻挡时长为 1 至 300 帧，射程为 0.50 至 8.00 格。", "Hold 1–300 ticks, range 0.50–8.00 tiles."),
+                RouteIssue.Overlap => T("点之间至少留半格，入口和核心之间至少留一格。", "Leave half a tile between points, one tile between entrances and the core."),
                 RouteIssue.Direction => T("道路不能通向入口，也不能从核心出发。", "Roads cannot lead into an entrance or out of the core."),
                 RouteIssue.HasCore => T("已有一个核心。用移动工具拖动它，或先取消原标记。", "Use Move to drag the core, or unmark it first."),
                 RouteIssue.Repeated when Editor.Current.Sketch != null =>
@@ -278,7 +289,7 @@ namespace Hxls.Player
                 RouteIssue.NoSpace when Editor.Current.Sketch != null =>
                     T("最多 8 个入口、48 个路点和 48 段道路。", "Up to 8 entrances, 48 points and 48 roads."),
                 RouteIssue.Outside => T("请在地图边界内放置。", "Keep the point inside the map."),
-                RouteIssue.Protected => T("只能删除普通拐点。入口、核心、站位和路口会保留。", "Only ordinary bends can be removed. Junctions and sites are protected."),
+                RouteIssue.Protected => T("只能删除普通拐点。入口、核心、高台和路口会保留。", "Only ordinary bends can be removed. Junctions and platforms are protected."),
                 RouteIssue.NoSpace when Editor.Current.Network != null => T("已达到路点或路段数量上限。", "Waypoint or road limit reached."),
                 RouteIssue.NoSpace => T("还要留两个空位部署信标。", "Leave at least two tiles for beacons."),
                 RouteIssue.Repeated => T("不能重复经过同一格。右键可从这里截断。", "Tile already used. Right-click it to trim the route."),
@@ -295,11 +306,13 @@ namespace Hxls.Player
 
         private void Guide()
         {
+            if (canvas.EditingSites) { SiteGuide(); return; }
             if (Editor.Current.Sketch != null) { SketchGuide(); return; }
+            if (Editor.Current.Network != null && !Editor.Current.IsPlayable) { Hint(MissingSites(), true); return; }
             if (Editor.Current.Network != null)
             {
-                Hint(T("拖动路点或站位。双击道路添加拐点，右键删除普通拐点。",
-                    "Drag markers. Double-click a road to add a bend. Right-click a bend to remove it."));
+                Hint(T("拖动路点调整路线，双击加拐点，右键删拐点。切到「部署点」移动阻挡位。",
+                    "Drag points. Double-click to add a bend, right-click to remove. Move gates in Sites."));
                 return;
             }
             int length = Editor.Current.Route.Count;
@@ -341,6 +354,7 @@ namespace Hxls.Player
                 Label("travel-value", d.IsPlayable ? Seconds((d.Route.Count - 1) * d.TravelTicks) : "—");
                 Label("spawn-value", Seconds((d.WaveSize - 1) * d.SpawnInterval));
             }
+            RefreshSites();
             root.Q("timing-graph").MarkDirtyRepaint();
             root.Q("test").SetEnabled(d.IsPlayable);
             root.Q("undo").SetEnabled(Editor.CanUndo);
@@ -399,13 +413,16 @@ namespace Hxls.Player
             }
             var focus = root.panel.focusController.focusedElement as VisualElement;
             bool typing = focus?.GetFirstAncestorOfType<TextField>() != null ||
-                focus?.GetFirstAncestorOfType<IntegerField>() != null || focus is TextField || focus is IntegerField;
+                focus?.GetFirstAncestorOfType<IntegerField>() != null || focus?.GetFirstAncestorOfType<FloatField>() != null ||
+                focus is TextField || focus is IntegerField || focus is FloatField;
             if (keys.escapeKey.wasPressedThisFrame)
             {
                 if (typing) CommitFields();
+                else if (canvas.EditingSites) SitePage(false);
                 else if (canvas.Linking) { canvas.EndLink(); Refresh(); Guide(); }
                 else { canvas.Finish(); Leave(); }
             }
+            else if (!typing && canvas.EditingSites && keys.deleteKey.wasPressedThisFrame) DeleteSite();
             else if (keys.f5Key.wasPressedThisFrame) { CommitFields(); Play(); }
             else if (keys.ctrlKey.isPressed)
             {

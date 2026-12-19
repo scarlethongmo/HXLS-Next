@@ -417,6 +417,7 @@ MonoBehaviour:
   twinwake: {fileID: 4900000, guid: 9f7e3405002d40b5a1f0ceb0ff9bbcfa, type: 3}
   prism: {fileID: 4900000, guid: 43dd634abf804f26a6bc611bd33af731, type: 3}
   lantern: {fileID: 4900000, guid: d1f66316718542cfbe016c534962b213, type: 3}
+  tidegate: {fileID: 4900000, guid: 055e0e5f1b57491fb88c2cd056f0832e, type: 3}
   surface: {fileID: 2100000, guid: ae0f1c4bbb31bc9458999cd59df2918e, type: 2}
   view: {fileID: 330585545}
 --- !u!114 &675820607

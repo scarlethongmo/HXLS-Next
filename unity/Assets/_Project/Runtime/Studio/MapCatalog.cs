@@ -202,7 +202,8 @@ namespace Hxls.Player
             if (scope != Examples) return d.Title;
             if (d == examples[0]) return T("折光湾", "Prism Bay");
             if (d == examples[1]) return T("双汐汇流", "Twinwake");
-            return d == examples[3] ? T("灯塔湾", "Lantern Bay") : d.Title;
+            if (d == examples[3]) return T("灯塔湾", "Lantern Bay");
+            return d == examples[4] ? T("潮闸", "Tidegate") : d.Title;
         }
 
         private static string Kind(StageDraft d) => d.IsGrid ? T("方格路线", "Grid")
@@ -234,6 +235,7 @@ namespace Hxls.Player
                 if (index == 1) subtitle = T("双入口与阻挡位", "Shared defense");
                 if (index == 2) subtitle = T("方格绘制入门", "Grid basics");
                 if (index == 3) subtitle = T("弯道与射程", "Bends & range");
+                if (index == 4) subtitle = T("部署点练习", "Site placement");
             }
             else if (!d.IsPlayable) subtitle = T("未完成", "Incomplete");
             else if (folders != null && (scope == All || Destination != folders.Location(key)))
@@ -255,7 +257,8 @@ namespace Hxls.Player
                 Label("home-stats", d.IsPlayable
                     ? T($"{routes} 条路线     ·     {waves} 波     ·     {d.UnitCount} 个目标",
                         $"Routes   {routes}     /     Waves   {waves}     /     Units   {d.UnitCount}")
-                    : d.Sketch != null ? SketchStatus(d.Sketch) : T("请补齐入口和核心。", "Add the entrance and core."));
+                    : d.Sketch != null ? SketchStatus(d.Sketch) : d.Network != null ? MissingSites()
+                    : T("请补齐入口和核心。", "Add the entrance and core."));
                 root.Q("home-play").SetEnabled(d.IsPlayable);
                 root.Q<Button>("home-edit").text = example || DraftLibrary.FileName(d.Id) != key
                     ? T("编辑副本", "Edit copy") : T("继续编辑", "Edit");
@@ -263,7 +266,7 @@ namespace Hxls.Player
                 root.Q("home-file").SetEnabled(folders != null);
                 previewMap.Bind(new DraftEditor(d));
                 MapKey(d);
-                if (!d.IsPlayable) root.Q("home-play").tooltip = T("在编辑器中补齐路线后即可试玩。", "Complete the route to playtest.");
+                if (!d.IsPlayable) root.Q("home-play").tooltip = T("在编辑器中完成关卡后即可试玩。", "Complete the stage to playtest.");
                 else root.Q("home-play").tooltip = "F5";
                 if (folders != null) Note(example
                     ? T("拖动示例可复制。文件夹拖到行边缘排序，拖到中间移入。",
@@ -301,11 +304,11 @@ namespace Hxls.Player
                 Key(T("入口", "Entry") + suffix, p => StudioArt.Dot(p, color, center, 6));
             }
             if (map.Sketch != null) Key(T("路口", "Junction"), p => StudioArt.Junction(p, center, 8));
-            if (network != null)
+            if (map.Sites.Count > 0)
             {
-                if (network.Sites.Any(s => s.Kind == SiteKind.Block))
+                if (map.Sites.Any(s => s.Kind == SiteKind.Block))
                     Key(T("阻挡位", "Block"), p => StudioArt.Post(p, center, 8, true));
-                if (network.Sites.Any(s => s.Kind == SiteKind.Platform))
+                if (map.Sites.Any(s => s.Kind == SiteKind.Platform))
                     Key(T("高台", "Tower"), p => StudioArt.Post(p, center, 8, false));
             }
             Key(T("核心", "Core"), p => StudioArt.Marker(p, center, 9, false));

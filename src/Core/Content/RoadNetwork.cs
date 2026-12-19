@@ -19,6 +19,10 @@ namespace Hxls.Content
             return dx * dx + dy * dy;
         }
 
+        internal static MapPosition Between(MapPosition a, MapPosition b, int distance, int length) =>
+            length == 0 ? a : new MapPosition(a.X + (b.X - a.X) * distance / length,
+                a.Y + (b.Y - a.Y) * distance / length);
+
         // Round to the nearest hundredth once per road. No platform-specific sqrt or floats.
         internal int Distance(MapPosition other)
         {
@@ -92,27 +96,11 @@ namespace Hxls.Content
             var a = points[Nodes[i]].Position;
             var b = points[Nodes[i + 1]].Position;
             int along = distance - Offsets[i], length = Offsets[i + 1] - Offsets[i];
-            return new MapPosition(a.X + (b.X - a.X) * along / length, a.Y + (b.Y - a.Y) * along / length);
+            return MapPosition.Between(a, b, along, length);
         }
     }
 
     public enum SiteKind { Block, Platform }
-
-    public readonly struct DeploymentSite
-    {
-        public readonly string Id;
-        public readonly SiteKind Kind;
-        public readonly int Point, Range, HoldTicks;
-
-        internal DeploymentSite(string id, int point, SiteKind kind, int range, int hold)
-        {
-            Id = id;
-            Point = point;
-            Kind = kind;
-            Range = range;
-            HoldTicks = hold;
-        }
-    }
 
     public readonly struct SpawnGroup
     {
@@ -143,10 +131,11 @@ namespace Hxls.Content
     }
 
     // Immutable v2 snapshots. References are resolved once to indices within this document.
-    public sealed class RoadNetwork
+    public sealed partial class RoadNetwork
     {
         public const int MaxGroupSize = 25, MaxDelay = 900, MaxPoints = 48, MaxRoads = 48, MaxSteps = 48;
-        public const int MaxRoutes = 8, MaxGroups = 4;
+        public const int MaxRoutes = 8, MaxGroups = 4, MaxSites = 8;
+        public const int PlatformClearance = 75, MarkerSpacing = 100;
         public IReadOnlyList<Waypoint> Points { get; }
         public IReadOnlyList<Road> Roads { get; }
         public IReadOnlyList<RoadRoute> Routes { get; }
@@ -169,55 +158,100 @@ namespace Hxls.Content
 
         public int SiteAt(int point)
         {
+            if (point < 0) return -1;
             for (int i = 0; i < Sites.Count; i++)
                 if (Sites[i].Point == point) return i;
             return -1;
         }
 
-        public bool IsEntrance(int point) => Routes.Any(r => r.Nodes[0] == point);
+        public bool IsEntrance(int point)
+        {
+            for (int i = 0; i < Routes.Count; i++)
+                if (Routes[i].Nodes[0] == point) return true;
+            return false;
+        }
 
         // A stand needs room beside the road. Compare squared distances without rounding a projection.
         internal static bool NearRoad(MapPosition p, MapPosition a, MapPosition b)
         {
             long dx = b.X - a.X, dy = b.Y - a.Y, x = p.X - a.X, y = p.Y - a.Y;
             long dot = x * dx + y * dy, length2 = dx * dx + dy * dy;
-            const int clearance2 = 75 * 75;
+            const int clearance2 = PlatformClearance * PlatformClearance;
             if (dot <= 0) return p.DistanceSquared(a) < clearance2;
             if (dot >= length2) return p.DistanceSquared(b) < clearance2;
             long cross = x * dy - y * dx;
             return cross * cross < clearance2 * length2;
         }
 
-        internal static bool Spaced(IReadOnlyList<Waypoint> points, Func<int, bool> marker)
+        // Both editable graphs and authored routes use these checks, including after a road moves.
+        internal static RouteIssue CheckLayout(IReadOnlyList<Waypoint> points, IReadOnlyList<Road> roads,
+            IReadOnlyList<DeploymentSite> sites, Func<int, bool> endpoint)
         {
+            if (sites.Count > MaxSites) return RouteIssue.SiteLimit;
+            var markers = new bool[points.Count];
+            foreach (var site in sites)
+            {
+                if (site.OnRoad)
+                {
+                    if (site.Kind != SiteKind.Block || site.Road >= roads.Count ||
+                        site.Along <= 0 || site.Along >= DeploymentSite.AlongScale) return RouteIssue.BlockAnchor;
+                    continue;
+                }
+                if (markers[site.Point]) return RouteIssue.SiteOccupied;
+                markers[site.Point] = true;
+                bool platform = site.Kind == SiteKind.Platform;
+                if (endpoint(site.Point)) return platform ? RouteIssue.PlatformLinked : RouteIssue.BlockAnchor;
+            }
             for (int i = 0; i < points.Count; i++)
+            {
+                markers[i] |= endpoint(i);
                 for (int j = 0; j < i; j++)
                 {
                     int square = points[i].Position.DistanceSquared(points[j].Position);
-                    if (square < 50 * 50) return false;
-                    if (square < 100 * 100 && marker(i) && marker(j)) return false;
+                    if (square < 50 * 50) return RouteIssue.Overlap;
+                    if (square < MarkerSpacing * MarkerSpacing && markers[i] && markers[j])
+                        return endpoint(i) && endpoint(j) ? RouteIssue.Overlap : RouteIssue.MarkerSpacing;
                 }
-            return true;
+            }
+            // Sliding past a plain bend is legal at any distance. Only other
+            // deployments and road endpoints reserve a full tile of space.
+            for (int i = 0; i < sites.Count; i++)
+            {
+                var site = sites[i];
+                if (site.OnRoad)
+                {
+                    var pos = site.Position(points, roads);
+                    for (int j = 0; j < points.Count; j++)
+                        if (markers[j] && pos.DistanceSquared(points[j].Position) < MarkerSpacing * MarkerSpacing)
+                            return RouteIssue.MarkerSpacing;
+                    for (int j = 0; j < i; j++)
+                        if (sites[j].OnRoad && pos.DistanceSquared(sites[j].Position(points, roads)) < MarkerSpacing * MarkerSpacing)
+                            return RouteIssue.MarkerSpacing;
+                    continue;
+                }
+                if (site.Kind != SiteKind.Platform) continue;
+                foreach (var road in roads)
+                {
+                    if (road.From == site.Point || road.To == site.Point) return RouteIssue.PlatformLinked;
+                    if (NearRoad(points[site.Point].Position, points[road.From].Position, points[road.To].Position))
+                        return RouteIssue.Clearance;
+                }
+            }
+            return RouteIssue.None;
         }
 
-        internal bool Fits(IReadOnlyList<Waypoint> points)
-        {
-            if (!Spaced(points, IsMarker)) return false;
-            foreach (var site in Sites)
-                if (site.Kind == SiteKind.Platform)
-                    foreach (var road in Roads)
-                        if (NearRoad(points[site.Point].Position, points[road.From].Position, points[road.To].Position))
-                            return false;
-            return true;
-        }
+        internal bool Fits(IReadOnlyList<Waypoint> points) =>
+            CheckLayout(points, Roads, Sites, i => i == Core || IsEntrance(i)) == RouteIssue.None;
 
-        private bool IsMarker(int i) => i == Core || IsEntrance(i) || SiteAt(i) >= 0;
+        private bool IsProtected(int i) => i == Core || IsEntrance(i) ||
+            Sites.Any(s => s.Point == i && s.Kind == SiteKind.Platform);
 
-        internal RoadNetwork Move(int index, MapPosition to)
+        internal RoadNetwork Move(int index, MapPosition to, out RouteIssue issue)
         {
             var points = Points.ToArray();
             points[index] = new Waypoint(points[index].Id, to);
-            if (!Fits(points)) return null;
+            issue = CheckLayout(points, Roads, Sites, i => i == Core || IsEntrance(i));
+            if (issue != RouteIssue.None) return null;
             var updated = Array.AsReadOnly(points);
             var routes = Routes.Select(r => new RoadRoute(r.Id, r.Roads, Roads, updated, Core)).ToArray();
             return new RoadNetwork(updated, Roads, Array.AsReadOnly(routes), Sites, Waves, Core);
@@ -256,8 +290,10 @@ namespace Hxls.Content
                     if (index == road) yield return Roads.Count;
                 }
             }
-            next = Reconnect(points.AsReadOnly(), roads.AsReadOnly(), Sites, Core, Split);
-            return next == null ? RouteIssue.Overlap : RouteIssue.None;
+            int left = Points[segment.From].Position.Distance(at);
+            int right = at.Distance(Points[segment.To].Position);
+            var sites = Sites.Select(s => s.Split(road, Roads.Count, bend, left, right)).ToList();
+            return Reconnect(points.AsReadOnly(), roads.AsReadOnly(), sites.AsReadOnly(), Core, Split, out next);
         }
 
         // Only collapse ordinary bends. Entrances, objectives, stands, forks and merges keep their identity.
@@ -265,7 +301,7 @@ namespace Hxls.Content
         {
             next = null;
             if (point < 0 || point >= Points.Count) return RouteIssue.Outside;
-            if (IsMarker(point)) return RouteIssue.Protected;
+            if (IsProtected(point)) return RouteIssue.Protected;
             int before = -1, after = -1;
             for (int i = 0; i < Roads.Count; i++)
             {
@@ -289,20 +325,41 @@ namespace Hxls.Content
             points.RemoveAt(point);
             var roads = Roads.Select(r => new Road(r.Id, Shift(r.From), Shift(r.To == point ? to : r.To))).ToList();
             roads.RemoveAt(after);
-            var sites = Sites.Select(s => new DeploymentSite(s.Id, Shift(s.Point), s.Kind, s.Range, s.HoldTicks)).ToList();
-            next = Reconnect(points.AsReadOnly(), roads.AsReadOnly(), sites.AsReadOnly(), Shift(Core),
-                r => r.Roads.Where(i => i != after).Select(i => i > after ? i - 1 : i));
-            return next == null ? RouteIssue.Overlap : RouteIssue.None;
+            int left = Points[from].Position.Distance(Points[point].Position);
+            int right = Points[point].Position.Distance(Points[to].Position);
+            int RoadIndex(int i) => i > after ? i - 1 : i;
+            DeploymentSite Rebase(DeploymentSite site)
+            {
+                if (site.Point == point || site.Road == before || site.Road == after)
+                {
+                    int distance = site.Road == before ? site.DistanceAlong(left)
+                        : site.Road == after ? left + site.DistanceAlong(right) : left;
+                    return site.On(RoadIndex(before), DeploymentSite.Fraction(distance, left + right));
+                }
+                return site.OnRoad ? site.On(RoadIndex(site.Road), site.Along) : site.At(Shift(site.Point));
+            }
+            var sites = Sites.Select(Rebase).ToList();
+            return Reconnect(points.AsReadOnly(), roads.AsReadOnly(), sites.AsReadOnly(), Shift(Core),
+                r => r.Roads.Where(i => i != after).Select(RoadIndex), out next);
         }
 
-        private RoadNetwork Reconnect(IReadOnlyList<Waypoint> points, IReadOnlyList<Road> roads,
-            IReadOnlyList<DeploymentSite> sites, int core, Func<RoadRoute, IEnumerable<int>> update)
+        internal RouteIssue WithSites(IReadOnlyList<Waypoint> points, IReadOnlyList<Road> roads,
+            IReadOnlyList<DeploymentSite> sites, int core, out RoadNetwork next) =>
+            Reconnect(points, roads, sites, core, r => r.Roads, out next);
+
+        private RouteIssue Reconnect(IReadOnlyList<Waypoint> points, IReadOnlyList<Road> roads,
+            IReadOnlyList<DeploymentSite> sites, int core, Func<RoadRoute, IEnumerable<int>> update, out RoadNetwork next)
         {
             var routes = Routes.Select(r => new RoadRoute(r.Id, Array.AsReadOnly(update(r).ToArray()),
                 roads, points, core)).ToList();
-            var next = new RoadNetwork(points, roads, routes.AsReadOnly(), sites, Waves, core);
-            return next.Fits(points) ? next : null;
+            var candidate = new RoadNetwork(points, roads, routes.AsReadOnly(), sites, Waves, core);
+            var issue = CheckLayout(points, roads, sites, i => i == core || candidate.IsEntrance(i));
+            next = issue == RouteIssue.None ? candidate : null;
+            return issue;
         }
+
+        internal RoadNetwork WithSiteValues(IReadOnlyList<DeploymentSite> sites) =>
+            new RoadNetwork(Points, Roads, Routes, sites, Waves, Core);
 
         internal RoadNetwork WithGroup(int wave, int group, int count, int interval, int delay)
         {

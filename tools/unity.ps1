@@ -76,6 +76,9 @@ if ($Task -eq 'Test') {
     if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_TWINWAKE Passed' -SimpleMatch -Quiet)) {
         throw "Twinwake regression did not pass. See $log"
     }
+    if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_SITES Passed' -SimpleMatch -Quiet)) {
+        throw "Site editing or playtest did not pass. See $log"
+    }
     if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_SKETCH Passed' -SimpleMatch -Quiet)) {
         throw "Free road creation did not pass. See $log"
     }
@@ -87,6 +90,7 @@ if ($Task -eq 'Test') {
     if ($Task -eq 'Studio' -and !$Headless) {
         $pictures = @('studio-home', 'studio-home-twinwake', 'studio-folders', 'studio', 'studio-import', 'studio-new', 'studio-error', 'studio-library', 'studio-trial',
             'studio-large', 'lantern-bay', 'studio-twinwake', 'twinwake-deploy', 'twinwake',
+            'studio-suggest', 'studio-gate-bend', 'studio-gate', 'studio-gate-slide', 'studio-clearance', 'studio-sites', 'tidegate',
             'studio-roads', 'studio-unfinished', 'studio-sketch', 'studio-junction', 'prism-bay')
     }
     foreach ($picture in $pictures) {

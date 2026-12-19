@@ -11,7 +11,7 @@ using UnityEngine.UIElements;
 namespace Hxls.Player
 {
     // Standalone integration check. Only started by -hxlsStudioSmoke, in a fresh temporary library.
-    internal sealed class StudioSmoke
+    internal sealed partial class StudioSmoke
     {
         private readonly TidewayPlayer host;
         private readonly VisualElement root;
@@ -496,6 +496,7 @@ namespace Hxls.Player
             Click("workshop");
             yield return null;
             Require(host.Studio.InCatalog, "direct trial returns to catalog");
+            yield return CheckSites();
             void Create(string name)
             {
                 Click("folder-add");

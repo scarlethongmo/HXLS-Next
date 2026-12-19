@@ -25,8 +25,8 @@ namespace Hxls.Content
         {
             if (draft == null) throw new ArgumentNullException(nameof(draft));
             if (!draft.IsPlayable)
-                throw new InvalidDataException(draft.Sketch == null ? "route needs two or more cells" :
-                    $"Road sketch is incomplete: {draft.Sketch.Issue}");
+                throw new InvalidDataException(draft.Network != null ? "A network needs at least one deployment site" :
+                    draft.Sketch == null ? "route needs two or more cells" : $"Road sketch is incomplete: {draft.Sketch.Issue}");
             snapshot = draft;
         }
 

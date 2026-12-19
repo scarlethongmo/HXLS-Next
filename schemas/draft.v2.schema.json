@@ -1,23 +1,39 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "HXLS Next · editable road network",
-  "description": "An authored stage or an editable graph. Only the latter can have unfinished paths.",
+  "description": "An authored network may be saved without sites. A sketch may also have unfinished roads. The C# validator checks references and spacing.",
+  "type": "object",
+  "unevaluatedProperties": false,
+  "required": ["formatVersion", "id", "title", "width", "height", "health", "travelTicks", "core", "points", "roads"],
+  "properties": {
+    "formatVersion": { "const": 2 },
+    "id": { "$ref": "stage.v2.schema.json#/properties/id" },
+    "title": { "$ref": "stage.v2.schema.json#/properties/title" },
+    "width": { "$ref": "stage.v2.schema.json#/properties/width" },
+    "height": { "$ref": "stage.v2.schema.json#/properties/height" },
+    "health": { "$ref": "stage.v2.schema.json#/properties/health" },
+    "travelTicks": { "$ref": "stage.v2.schema.json#/properties/travelTicks" },
+    "sites": {
+      "description": "Omission on sketches enables automatic placement. An empty list means manual placement with no sites, which cannot be played.",
+      "type": "array", "maxItems": 8,
+      "items": { "$ref": "stage.v2.schema.json#/$defs/site" }
+    }
+  },
   "oneOf": [
-    { "$ref": "stage.v2.schema.json" },
     {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["formatVersion", "draftType", "id", "title", "width", "height", "health",
-                   "travelTicks", "core", "entrances", "points", "roads"],
+      "required": ["routes", "sites", "waves"],
       "properties": {
-        "formatVersion": { "const": 2 },
+        "core": { "$ref": "stage.v2.schema.json#/properties/core" },
+        "points": { "$ref": "stage.v2.schema.json#/properties/points" },
+        "roads": { "$ref": "stage.v2.schema.json#/properties/roads" },
+        "routes": { "$ref": "stage.v2.schema.json#/properties/routes" },
+        "waves": { "$ref": "stage.v2.schema.json#/properties/waves" }
+      }
+    },
+    {
+      "required": ["draftType", "entrances"],
+      "properties": {
         "draftType": { "const": "sketch" },
-        "id": { "$ref": "stage.v2.schema.json#/properties/id" },
-        "title": { "$ref": "stage.v2.schema.json#/properties/title" },
-        "width": { "$ref": "stage.v2.schema.json#/properties/width" },
-        "height": { "$ref": "stage.v2.schema.json#/properties/height" },
-        "health": { "$ref": "stage.v2.schema.json#/properties/health" },
-        "travelTicks": { "$ref": "stage.v2.schema.json#/properties/travelTicks" },
         "core": { "oneOf": [{ "type": "null" }, { "$ref": "stage.v2.schema.json#/$defs/key" }] },
         "entrances": {
           "type": "array", "maxItems": 8, "uniqueItems": true,

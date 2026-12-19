@@ -68,6 +68,34 @@ namespace Hxls.Tests
             Assert.Throws<DraftConflictException>(() => library.Save(source, fresh));
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void LibraryPreservesManualSitesAndAnExplicitEmptyLayout(bool sketch)
+        {
+            var path = sketch ? Hxls.Editor.ProjectBuild.TidegateAsset : Hxls.Editor.ProjectBuild.TwinwakeAsset;
+            var json = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.TextAsset>(path).text;
+            var e = new DraftEditor(StageDraft.Parse(json).CopyAs(DraftLibrary.NewId()));
+            Assert.AreEqual(RouteIssue.None, e.SetSiteValue(0, 93));
+            Assert.AreEqual(RouteIssue.None, e.SetSiteValue(1, 257));
+            var file = library.Save(e.Current, null);
+            var restored = library.Read(file.Name);
+            Assert.AreEqual(e.Current.ToJson(), restored.Draft.ToJson());
+            var stage = Stage.Parse(restored.Source);
+            Assert.AreEqual(93, stage.Network.Sites[0].HoldTicks);
+            Assert.AreEqual(257, stage.Network.Sites[1].Range);
+            while (e.Current.Sites.Count > 0)
+                Assert.AreEqual(RouteIssue.None, e.RemoveSite(0));
+            library.Save(e.Current, restored);
+            var empty = library.Read(file.Name);
+            Assert.IsFalse(empty.Draft.IsPlayable);
+            Assert.IsEmpty(empty.Draft.Sites);
+            if (sketch) Assert.IsFalse(empty.Draft.Sketch.AutomaticSites);
+            Assert.Throws<InvalidDataException>(() => Stage.Parse(empty.Source));
+            Assert.AreEqual(RouteIssue.None, sketch
+                ? e.PlaceBlockOnRoad(0, 450, 250, false) : e.PlaceBlock(stage.Network.Sites[0].Point));
+            Assert.IsTrue(library.Save(e.Current, empty).Draft.IsPlayable);
+        }
+
         [Test]
         public void SaveReopenAndReplaceAnIncompleteMap()
         {

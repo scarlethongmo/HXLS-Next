@@ -1,0 +1,24 @@
+{
+  "formatVersion": 2,
+  "draftType": "sketch",
+  "id": "examples:tidegate",
+  "title": "潮闸 · Tidegate",
+  "width": 9,
+  "height": 5,
+  "travelTicks": 16,
+  "health": 2,
+  "entrances": ["west"],
+  "core": "east",
+  "points": [
+    { "id": "west", "x": 50, "y": 250 },
+    { "id": "east", "x": 850, "y": 250 },
+    { "id": "pier", "x": 450, "y": 150 }
+  ],
+  "roads": [
+    { "id": "channel", "from": "west", "to": "east" }
+  ],
+  "sites": [
+    { "id": "gate", "kind": "block", "road": "channel", "along": 5000, "holdTicks": 60 },
+    { "id": "tower", "kind": "platform", "point": "pier", "range": 100 }
+  ]
+}

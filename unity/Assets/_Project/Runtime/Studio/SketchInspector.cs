@@ -83,6 +83,7 @@ namespace Hxls.Player
                     return T("分岔组合超过 8 条路线。请减少分支，或让交叉处保持独立。",
                         "Over 8 paths. Reduce the forks or leave crossings separate.");
                 case SketchIssue.NoSite:
+                    if (!graph.AutomaticSites) return MissingSites();
                     return T("放不下试玩部署位。请在路旁留一格空地，或增加中途路点。",
                         "No room for a test site. Leave a tile beside a road or add a waypoint.");
                 default:
@@ -90,8 +91,9 @@ namespace Hxls.Player
                     int gates = net.Sites.Count(s => s.Kind == SiteKind.Block);
                     int platforms = net.Sites.Count - gates;
                     string waves = net.Waves.Count == 1 ? "1 wave" : $"{net.Waves.Count} waves";
-                    return T($"试玩自动安排 {net.Waves.Count} 波，共 {net.UnitCount} 个目标。\n阻挡位 {gates} 个，高台 {platforms} 座。",
-                        $"Auto playtest · {net.UnitCount} units in {waves}\nGates {gates}  ·  Platforms {platforms}");
+                    string sites = graph.AutomaticSites ? T("自动推荐", "Suggested") : T("手动布设", "Custom");
+                    return T($"试玩自动安排 {net.Waves.Count} 波，共 {net.UnitCount} 个目标。\n{sites} · 阻挡位 {gates} 个，高台 {platforms} 座。",
+                        $"Playtest · {net.UnitCount} units in {waves}\n{sites} · Gates {gates}  ·  Platforms {platforms}");
             }
         }
 

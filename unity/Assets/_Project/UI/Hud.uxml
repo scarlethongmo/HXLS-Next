@@ -84,6 +84,10 @@
                 <ui:VisualElement class="separator" />
                 <ui:VisualElement name="logo" />
                 <ui:Label name="heading" class="heading" />
+                <ui:VisualElement name="edit-pages">
+                    <ui:Button name="edit-roads" />
+                    <ui:Button name="edit-sites" />
+                </ui:VisualElement>
                 <ui:VisualElement class="spacer" />
                 <ui:Button name="twinwake" />
                 <ui:Button name="new" />
@@ -96,6 +100,13 @@
             <ui:VisualElement class="desk">
                 <ui:VisualElement class="sheet">
                     <ui:VisualElement class="tools">
+                        <ui:VisualElement name="site-tools" class="site-only">
+                            <ui:Label name="site-auto-title" />
+                            <ui:Button name="site-select" />
+                            <ui:Button name="site-block" />
+                            <ui:Button name="site-platform" />
+                            <ui:VisualElement class="spacer" />
+                        </ui:VisualElement>
                         <ui:Button name="draw" />
                         <ui:Button name="erase" />
                         <ui:Button name="place-entry" class="sketch-only" />
@@ -142,6 +153,28 @@
                     </ui:VisualElement>
                     <ui:TextField name="map-title" />
                     <ui:VisualElement class="divider" />
+                    <ui:VisualElement name="site-panel" class="site-only">
+                        <ui:VisualElement class="section-head">
+                            <ui:Label name="sites-heading" class="section-title" />
+                            <ui:VisualElement class="spacer" />
+                            <ui:Label name="site-count" />
+                        </ui:VisualElement>
+                        <ui:Label name="site-status" class="body" />
+                        <ui:VisualElement name="site-start" class="actions">
+                            <ui:Button name="site-keep" class="accent" />
+                            <ui:Button name="site-empty" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="site-detail">
+                            <ui:VisualElement class="section-head">
+                                <ui:Label name="site-name" class="spacer" />
+                                <ui:Button name="site-delete" class="negative" />
+                            </ui:VisualElement>
+                            <ui:VisualElement name="site-value" />
+                            <ui:Label name="site-effect" class="body" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="site-list" />
+                        <ui:Button name="site-auto" />
+                    </ui:VisualElement>
                     <ui:VisualElement name="sketch-info" class="sketch-only">
                         <ui:VisualElement class="section-head">
                             <ui:Label name="network-title" class="section-title" />
@@ -152,7 +185,7 @@
                         <ui:Label name="sketch-check" class="body" />
                         <ui:VisualElement class="divider" />
                     </ui:VisualElement>
-                    <ui:VisualElement class="section-head">
+                    <ui:VisualElement name="wave-top" class="section-head">
                         <ui:Label name="wave-heading" class="section-title" />
                         <ui:VisualElement class="spacer" />
                         <ui:Label name="clock" class="caption" />

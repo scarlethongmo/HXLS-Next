@@ -10,6 +10,7 @@ namespace Hxls.Player
     internal sealed partial class RouteCanvas
     {
         private readonly VisualElement canvas;
+        private readonly bool preview;
         private readonly Action<RouteIssue> changed;
         private DraftEditor editor;
         private StageDraft drawn;
@@ -51,6 +52,7 @@ namespace Hxls.Player
         public RouteCanvas(VisualElement canvas, Action<RouteIssue> changed, bool preview = false)
         {
             this.canvas = canvas;
+            this.preview = preview;
             this.changed = changed;
             canvas.focusable = !preview;
             canvas.generateVisualContent += context =>
@@ -59,8 +61,9 @@ namespace Hxls.Player
                 if (editor.Current.Sketch != null)
                     PaintSketch(context.painter2D, Layout, editor.Current.Sketch, this);
                 else if (editor.Current.Network != null)
-                    PaintNetwork(context.painter2D, Layout, editor.Current.Network, Snap, Ranges, hover, false);
+                    PaintNetwork(context.painter2D, Layout, editor.Current.Network, Snap, Ranges, Highlight, false, EditingSites || preview);
                 else Paint(context.painter2D, Layout, editor.Current, hover, rejected, eraser);
+                if (EditingSites) PaintSiteOverlay(context.painter2D, Layout);
             };
             canvas.RegisterCallback<GeometryChangedEvent>(_ => Axes());
             if (preview) return;
@@ -91,7 +94,7 @@ namespace Hxls.Player
             Snap = false;
             Ranges = true;
             hover = rejected = -1;
-            EndLink();
+            SetSiteMode(false);
             Tool = next.Current.Sketch?.Entrances.Count == 0 ? SketchTool.Entrance : SketchTool.Link;
             Refresh();
         }
@@ -145,6 +148,11 @@ namespace Hxls.Player
         private void Down(PointerDownEvent e)
         {
             if (pointer >= 0 || e.button > 1 || editor == null) return;
+            if (EditingSites)
+            {
+                SiteDown(e);
+                return;
+            }
             if (editor.Current.Sketch != null)
             {
                 SketchDown(e);
@@ -174,7 +182,8 @@ namespace Hxls.Player
                 else
                 {
                     hover = PickPoint(e.localPosition);
-                    if (editor.Current.Sketch != null) HoverSketch(e.localPosition);
+                    if (EditingSites) HoverSite(e.localPosition);
+                    else if (editor.Current.Sketch != null) HoverSketch(e.localPosition);
                     canvas.MarkDirtyRepaint();
                 }
                 return;

@@ -8,19 +8,65 @@ namespace Hxls.Content
     {
         // Copy once per command. A point, any splits under it and an incoming link
         // either all land in the same undo item or leave the session untouched.
-        private sealed class SketchEdit
+        private sealed class RoadEdit
         {
             internal readonly List<Waypoint> Points;
             internal readonly List<Road> Roads;
             internal readonly List<int> Entrances;
             internal int Core;
 
-            internal SketchEdit(RoadSketch sketch)
+            internal List<DeploymentSite> Sites;
+
+            internal RoadEdit(StageDraft draft)
             {
-                Points = sketch.Points.ToList();
-                Roads = sketch.Roads.ToList();
-                Entrances = sketch.Entrances.ToList();
-                Core = sketch.Core;
+                var graph = draft.Sketch;
+                Points = (graph?.Points ?? draft.Network.Points).ToList();
+                Roads = (graph?.Roads ?? draft.Network.Roads).ToList();
+                Entrances = graph?.Entrances.ToList() ?? new List<int>();
+                Core = graph?.Core ?? draft.Network.Core;
+                Sites = graph?.AutomaticSites == true ? null : draft.Sites.ToList();
+            }
+
+            // Rebase every reference, even when a platform precedes a road point in the file.
+            internal void RemovePoint(int point)
+            {
+                Points.RemoveAt(point);
+                for (int i = Roads.Count - 1; i >= 0; i--)
+                    if (Roads[i].From == point || Roads[i].To == point) RemoveRoad(i);
+                int Shift(int i) => i > point ? i - 1 : i;
+                for (int i = 0; i < Roads.Count; i++)
+                {
+                    var r = Roads[i];
+                    Roads[i] = new Road(r.Id, Shift(r.From), Shift(r.To));
+                }
+                Entrances.Remove(point);
+                for (int i = 0; i < Entrances.Count; i++) Entrances[i] = Shift(Entrances[i]);
+                Core = Core == point ? -1 : Shift(Core);
+                if (Sites == null) return;
+                Sites.RemoveAll(s => s.Point == point);
+                for (int i = 0; i < Sites.Count; i++)
+                    if (!Sites[i].OnRoad) Sites[i] = Sites[i].At(Shift(Sites[i].Point));
+            }
+
+            internal void RemoveRoad(int road)
+            {
+                Roads.RemoveAt(road);
+                if (Sites == null) return;
+                Sites.RemoveAll(s => s.Road == road);
+                for (int i = 0; i < Sites.Count; i++)
+                    if (Sites[i].Road > road) Sites[i] = Sites[i].On(Sites[i].Road - 1, Sites[i].Along);
+            }
+
+            internal void Split(int road, int point)
+            {
+                var r = Roads[road];
+                Roads[road] = new Road(r.Id, r.From, point);
+                Link(point, r.To);
+                if (Sites == null) return;
+                int left = Points[r.From].Position.Distance(Points[point].Position);
+                int right = Points[point].Position.Distance(Points[r.To].Position);
+                for (int i = 0; i < Sites.Count; i++)
+                    Sites[i] = Sites[i].Split(road, Roads.Count - 1, point, left, right);
             }
 
             internal void Link(int from, int to) =>
@@ -36,27 +82,38 @@ namespace Hxls.Content
                 return RouteIssue.None;
             }
 
-            internal RouteIssue Build(StageDraft d, out RoadSketch next) =>
-                RoadSketch.Create(Points, Roads, Entrances, Core, d.Width, d.Height, out next);
+            internal RouteIssue Build(StageDraft d, out StageDraft next)
+            {
+                next = d;
+                if (d.Sketch != null)
+                {
+                    var issue = RoadSketch.Create(Points, Roads, Entrances, Core, d.Width, d.Height, out var sketch, Sites);
+                    if (issue == RouteIssue.None) next = d.WithSketch(sketch, d.Title, d.TravelTicks, d.Health);
+                    return issue;
+                }
+                var result = d.Network.WithSites(Points.AsReadOnly(), Roads.AsReadOnly(), Sites.AsReadOnly(), Core, out var network);
+                if (result == RouteIssue.None) next = d.WithNetwork(network, d.Title, d.TravelTicks, d.Health);
+                return result;
+            }
         }
 
         private RoadSketch Sketch => Current.Sketch ?? throw new InvalidOperationException("Open a road sketch first");
 
-        private RouteIssue Commit(SketchEdit edit)
+        private RouteIssue Commit(RoadEdit edit)
         {
             var issue = edit.Build(Current, out var next);
             if (issue != RouteIssue.None) return issue;
             Record(Current);
-            Current = Current.WithSketch(next, Current.Title, Current.TravelTicks, Current.Health);
+            Current = next;
             return RouteIssue.None;
         }
 
         private RouteIssue MoveSketchPoint(StageDraft d, MapPosition to)
         {
-            var edit = new SketchEdit(d.Sketch);
+            var edit = new RoadEdit(d);
             edit.Points[moving] = new Waypoint(edit.Points[moving].Id, to);
             var issue = edit.Build(d, out var next);
-            Current = issue == RouteIssue.None ? d.WithSketch(next, d.Title, d.TravelTicks, d.Health) : d;
+            Current = next;
             return issue;
         }
 
@@ -77,7 +134,7 @@ namespace Hxls.Content
             point = -1;
             var s = Sketch;
             if (from < -1 || from >= s.Points.Count || !TryPosition(x, y, snap, out var at)) return RouteIssue.Outside;
-            var edit = new SketchEdit(s);
+            var edit = new RoadEdit(Current);
             int index = edit.Points.Count;
             edit.Points.Add(new Waypoint(RoadNetwork.FreshId("p", s.Points.Select(p => p.Id)), at));
             var issue = edit.Role(index, kind);
@@ -87,9 +144,7 @@ namespace Hxls.Content
                 foreach (int i in split)
                 {
                     if (i < 0 || i >= s.Roads.Count) return RouteIssue.Outside;
-                    var r = s.Roads[i];
-                    edit.Roads[i] = new Road(r.Id, r.From, index);
-                    edit.Link(index, r.To);
+                    edit.Split(i, index);
                 }
             if (from >= 0 && !edit.Roads.Any(r => r.From == from && r.To == index))
                 edit.Link(from, index);
@@ -106,7 +161,7 @@ namespace Hxls.Content
             var old = s.Core == point ? PointKind.Core :
                 s.Entrances.Contains(point) ? PointKind.Entrance : PointKind.Waypoint;
             if (kind == old) return RouteIssue.None;
-            var edit = new SketchEdit(s);
+            var edit = new RoadEdit(Current);
             var issue = edit.Role(point, kind);
             return issue == RouteIssue.None ? Commit(edit) : issue;
         }
@@ -116,7 +171,7 @@ namespace Hxls.Content
             EndStroke();
             var s = Sketch;
             if (from < 0 || from >= s.Points.Count || to < 0 || to >= s.Points.Count) return RouteIssue.Outside;
-            var edit = new SketchEdit(s);
+            var edit = new RoadEdit(Current);
             edit.Link(from, to);
             return Commit(edit);
         }
@@ -125,8 +180,8 @@ namespace Hxls.Content
         {
             EndStroke();
             if (road < 0 || road >= Sketch.Roads.Count) return RouteIssue.Outside;
-            var edit = new SketchEdit(Sketch);
-            edit.Roads.RemoveAt(road);
+            var edit = new RoadEdit(Current);
+            edit.RemoveRoad(road);
             return Commit(edit);
         }
 
@@ -134,18 +189,8 @@ namespace Hxls.Content
         {
             EndStroke();
             if (point < 0 || point >= Sketch.Points.Count) return RouteIssue.Outside;
-            var edit = new SketchEdit(Sketch);
-            edit.Points.RemoveAt(point);
-            edit.Roads.RemoveAll(r => r.From == point || r.To == point);
-            int Shift(int i) => i > point ? i - 1 : i;
-            for (int i = 0; i < edit.Roads.Count; i++)
-            {
-                var r = edit.Roads[i];
-                edit.Roads[i] = new Road(r.Id, Shift(r.From), Shift(r.To));
-            }
-            edit.Entrances.Remove(point);
-            for (int i = 0; i < edit.Entrances.Count; i++) edit.Entrances[i] = Shift(edit.Entrances[i]);
-            edit.Core = edit.Core == point ? -1 : Shift(edit.Core);
+            var edit = new RoadEdit(Current);
+            edit.RemovePoint(point);
             return Commit(edit);
         }
     }

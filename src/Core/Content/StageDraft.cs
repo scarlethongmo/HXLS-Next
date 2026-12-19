@@ -7,7 +7,8 @@ using Newtonsoft.Json.Linq;
 
 namespace Hxls.Content
 {
-    public enum RouteIssue { None, Outside, Repeated, Gap, NoSpace, Overlap, Protected, HasCore, Direction }
+    public enum RouteIssue { None, Outside, Repeated, Gap, NoSpace, Overlap, Protected, HasCore, Direction,
+        BlockAnchor, PlatformLinked, SiteLimit, SiteOccupied, Clearance, MarkerSpacing, InvalidSetting }
 
     // A draft can be a grid path, a fully authored v2 stage, or a work-in-progress road sketch.
     // Each edit creates a new value, so a running game can safely share an older one.
@@ -27,7 +28,11 @@ namespace Hxls.Content
         public RoadNetwork Network { get; }
         public RoadSketch Sketch { get; }
         public bool IsGrid => Network == null && Sketch == null;
-        public bool IsPlayable => Network != null || Sketch?.Preview != null || Route.Count >= 2;
+        public bool IsPlayable => Network != null ? Network.Sites.Count > 0 : Sketch?.Preview != null || Route.Count >= 2;
+        // Only authored sites belong to an edit. Suggested sites live in the compiled preview.
+        public IReadOnlyList<DeploymentSite> Sites => Network?.Sites ?? Sketch?.Sites ?? Array.Empty<DeploymentSite>();
+        public MapPosition SitePosition(int index) => Sites[index].Position(
+            Network?.Points ?? Sketch.Points, Network?.Roads ?? Sketch.Roads);
         public int UnitCount => Network?.UnitCount ?? Sketch?.Preview?.UnitCount ?? WaveSize;
 
         public static StageDraft BlankRoads(string id, string title, int width, int height) =>

@@ -62,16 +62,23 @@ namespace Hxls.Player
             StartMove(e);
         }
 
-        private void StartMove(PointerDownEvent e)
+        private void StartMove(PointerDownEvent e, int site = -1)
         {
             canvas.Focus();
             pointer = e.pointerId;
             dragged = false;
             lastIssue = RouteIssue.None;
-            editor.BeginMove(hover);
+            if (site >= 0) editor.BeginSiteMove(site);
+            else editor.BeginMove(hover);
             canvas.CapturePointer(pointer);
             canvas.MarkDirtyRepaint();
             e.StopPropagation();
+        }
+
+        private static Vector2 Project(Vector2 cursor, Vector2 start, Vector2 end)
+        {
+            var delta = end - start;
+            return start + delta * Mathf.Clamp01(Vector2.Dot(cursor - start, delta) / delta.sqrMagnitude);
         }
 
         private int PickRoad(Vector2 cursor, List<int> junction = null)
@@ -86,9 +93,8 @@ namespace Hxls.Player
             {
                 var road = roads[i];
                 var start = grid.At(points[road.From].Position);
-                var delta = grid.At(points[road.To].Position) - start;
-                float t = Mathf.Clamp01(Vector2.Dot(cursor - start, delta) / delta.sqrMagnitude);
-                float d = Vector2.Distance(cursor, start + delta * t);
+                var end = grid.At(points[road.To].Position);
+                float d = Vector2.Distance(cursor, Project(cursor, start, end));
                 if (d >= best) continue;
                 best = d;
                 picked = i;
@@ -143,26 +149,14 @@ namespace Hxls.Player
         }
 
         private static void PaintNetwork(Painter2D p, Grid grid, RoadNetwork net, bool snap, bool ranges,
-            int highlight, bool mini)
+            int highlight, bool mini, bool showBlocks = true)
         {
             float size = grid.Pitch;
             Vector2 At(int point) => grid.At(net.Points[point].Position);
             if (!mini)
             {
                 PaintGrid(p, grid, snap);
-                foreach (var site in net.Sites)
-                {
-                    if (site.Kind != SiteKind.Platform || (!ranges && highlight != site.Point)) continue;
-                    float radius = site.Range * size / MapPosition.Scale;
-                    var center = At(site.Point);
-                    bool selected = highlight == site.Point;
-                    Dot(p, new Color(1f, .78f, .43f, selected ? .14f : .055f), center, radius);
-                    p.BeginPath();
-                    p.Arc(center, radius, Angle.Degrees(0), Angle.Degrees(360));
-                    p.lineWidth = selected ? 2 : 1.4f;
-                    p.strokeColor = selected ? Gold : new Color(1, .81f, .49f, .48f);
-                    p.Stroke();
-                }
+                PaintRanges(p, grid, net.Points, net.Sites, ranges, highlight);
             }
 
             // Each physical road is drawn once even when several routes use it.
@@ -186,6 +180,7 @@ namespace Hxls.Player
                     Line(p, color, mini ? 2 : Mathf.Max(2, size * .075f), a, b);
                     if (mini || (b - a).magnitude < size * 1.2f) continue;
                     var mid = (a + b) * .5f;
+                    if (showBlocks && !FitRoadArrow(grid, a, b, size, net.Points, net.Roads, net.Sites, ref mid)) continue;
                     var dir = (b - a).normalized * (size * .13f);
                     var side = new Vector2(dir.y, -dir.x);
                     Line(p, color, Mathf.Max(2, size * .056f), mid-dir+side, mid+dir*.3f, mid-dir-side);
@@ -197,13 +192,9 @@ namespace Hxls.Player
                 Vector2 at = At(i);
                 if (highlight == i) Dot(p, new Color(.87f,1f,1f,.24f), at, size * .44f);
                 int slot = net.SiteAt(i);
-                if (slot >= 0)
+                if (slot >= 0 && net.Sites[slot].Kind == SiteKind.Platform)
                 {
-                    if (!mini)
-                    {
-                        Dot(p, Ink, at, size * .34f);
-                        Post(p, at, size * .25f, net.Sites[slot].Kind == SiteKind.Block);
-                    }
+                    PaintPost(p, at, size, net.Sites[slot].Kind, mini);
                 }
                 else if (i == net.Core) Marker(p, at, mini ? 4 : size * .36f, false);
                 else if (net.IsEntrance(i))
@@ -218,6 +209,10 @@ namespace Hxls.Player
                     Dot(p, new Color32(197, 233, 243, 255), at, size * .103f);
                 }
             }
+            if (!showBlocks) return;
+            foreach (var site in net.Sites)
+                if (site.Kind == SiteKind.Block)
+                    PaintPost(p, grid.At(site.Position(net.Points, net.Roads)), size, site.Kind, mini);
         }
     }
 }

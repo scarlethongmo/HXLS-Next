@@ -24,6 +24,7 @@ namespace Hxls.Tests
                 Assert.AreEqual(ProjectBuild.PrismAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("prism").objectReferenceValue));
                 Assert.AreEqual(ProjectBuild.LanternAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("lantern").objectReferenceValue));
                 Assert.AreEqual(ProjectBuild.TwinwakeAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("twinwake").objectReferenceValue));
+                Assert.AreEqual(ProjectBuild.TidegateAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("tidegate").objectReferenceValue));
                 Assert.IsInstanceOf<Camera>(serialized.FindProperty("view").objectReferenceValue);
                 Assert.IsInstanceOf<Material>(serialized.FindProperty("surface").objectReferenceValue);
                 var hud = host.GetComponent<UIDocument>();
@@ -32,10 +33,12 @@ namespace Hxls.Tests
                 foreach (var id in new[] { "start", "reset", "workshop", "pace", "draw", "erase", "clear",
                     "undo", "redo", "save", "save-copy", "new", "open", "test", "exit", "snap", "ranges",
                     "prev-group", "next-group", "twinwake", "place-entry", "place-core", "link",
-                    "move-point", "remove", "sketch-snap" }) Assert.IsNotNull(tree.Q<Button>(id));
+                    "move-point", "remove", "sketch-snap", "edit-roads", "edit-sites", "site-block",
+                    "site-platform", "site-select", "site-keep", "site-empty", "site-auto", "site-delete" }) Assert.IsNotNull(tree.Q<Button>(id));
                 Assert.IsNotNull(tree.Q<TextField>("map-title"));
                 Assert.IsNotNull(tree.Q<ScrollView>("inspector"));
                 Assert.IsNotNull(tree.Q("map"));
+                Assert.IsNotNull(tree.Q("site-list"));
                 Assert.IsNotNull(tree.Q("overlay"));
                 foreach (var id in new[] { "prompt", "title", "readout" }) Assert.IsNotNull(tree.Q<Label>(id));
             }
@@ -64,6 +67,24 @@ namespace Hxls.Tests
             Assert.AreEqual(stops, battle.Defeated);
             Assert.AreEqual(health, battle.Health);
             Assert.AreEqual(held, battle.Blocks);
+        }
+
+        [TestCase(60, 100, Phase.Victory, 188)]
+        [TestCase(60, 99, Phase.Defeat, 260)]
+        [TestCase(1, 100, Phase.Defeat, 201)]
+        public void TidegateChecksHoldTimeAndInclusiveRange(int hold, int range, Phase result, int tick)
+        {
+            var json = AssetDatabase.LoadAssetAtPath<TextAsset>(ProjectBuild.TidegateAsset).text;
+            var editor = new Content.DraftEditor(Content.StageDraft.Parse(json));
+            Assert.AreEqual(Content.RouteIssue.None, editor.SetSiteValue(0, hold));
+            Assert.AreEqual(Content.RouteIssue.None, editor.SetSiteValue(1, range));
+            var battle = new Battle(new Content.Stage(editor.Current));
+            Assert.IsTrue(battle.ToggleSite(0));
+            Assert.IsTrue(battle.ToggleSite(1));
+            battle.Start();
+            for (int i = 0; i < tick; i++) battle.Step();
+            Assert.AreEqual(result, battle.State);
+            Assert.AreEqual(tick, battle.Tick);
         }
 
         [Test]

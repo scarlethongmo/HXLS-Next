@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Hxls.Content;
 
 namespace Hxls.Simulation
@@ -5,6 +6,7 @@ namespace Hxls.Simulation
     public sealed partial class Battle
     {
         private readonly Runner[] occupied;
+        private readonly IReadOnlyList<RoadStop>[] routeStops;
         private int waveSpawned;
         public int WaveIndex { get; private set; }
         public int WaveStartTick { get; private set; }
@@ -28,7 +30,7 @@ namespace Hxls.Simulation
                 int elapsed = Tick - WaveStartTick - group.Delay;
                 if (elapsed < 0 || elapsed % group.Interval != 0 || elapsed / group.Interval >= group.Count)
                     continue;
-                runners.Add(new Runner(++Spawned, n.Routes[group.Route]));
+                runners.Add(new Runner(++Spawned, n.Routes[group.Route], routeStops[group.Route]));
                 waveSpawned++;
             }
 
@@ -83,15 +85,16 @@ namespace Hxls.Simulation
 
         private void AdvanceOnRoute(RoadNetwork network, Runner unit)
         {
-            var path = unit.Route;
             unit.RoadProgress += MapPosition.Scale;
-            while (unit.NextNode < path.Nodes.Count - 1 &&
-                   unit.RoadProgress >= path.Offsets[unit.NextNode] * Map.TravelTicks)
+            // Cross every stop in order, even when a fast runner skips over
+            // the exact position. A busy or undeployed block costs no time.
+            while (unit.NextStop < unit.Stops.Count &&
+                   unit.RoadProgress >= unit.Stops[unit.NextStop].Distance * Map.TravelTicks)
             {
-                int node = unit.NextNode++;
-                int slot = network.SiteAt(path.Nodes[node]);
-                if (slot < 0 || occupied[slot] != null || !towers.Contains(slot)) continue;
-                unit.RoadProgress = path.Offsets[node] * Map.TravelTicks;
+                var stop = unit.Stops[unit.NextStop++];
+                int slot = stop.Site;
+                if (occupied[slot] != null || !towers.Contains(slot)) continue;
+                unit.RoadProgress = stop.Distance * Map.TravelTicks;
                 occupied[slot] = unit;
                 unit.HeldAt = slot;
                 unit.ReleaseTick = Tick + network.Sites[slot].HoldTicks + 1;

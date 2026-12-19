@@ -16,7 +16,7 @@ namespace Hxls.Player
     {
         [SerializeField] private TextAsset stage;
         [SerializeField] private TextAsset twinwake;
-        [SerializeField] private TextAsset prism, lantern;
+        [SerializeField] private TextAsset prism, lantern, tidegate;
         [SerializeField] private Material surface;
         [SerializeField] private Camera view;
         private Battle battle, suspended;
@@ -79,7 +79,7 @@ namespace Hxls.Player
                 "hx-studio-" + Guid.NewGuid().ToString("N")) : Application.persistentDataPath;
             var library = new DraftLibrary(storage, Path.GetDirectoryName(Application.dataPath));
             Studio = new StageStudio(root.Q("studio"), sample, StageDraft.Parse(twinwake.text),
-                StageDraft.Parse(prism.text), StageDraft.Parse(lantern.text), library,
+                StageDraft.Parse(prism.text), StageDraft.Parse(lantern.text), StageDraft.Parse(tidegate.text), library,
                 ResumeGame, StartTrial);
             Attach(new Battle(new Stage(sample)));
             if (studioSmoke)

@@ -89,16 +89,48 @@ namespace Hxls.Content
 
         public static RoadSketch ReadSketch(JObject obj, int width, int height)
         {
-            Fields(obj, "formatVersion", "draftType", "id", "title", "width", "height", "travelTicks",
-                "health", "points", "roads", "entrances", "core");
+            var keys = new[] { "formatVersion", "draftType", "id", "title", "width", "height", "travelTicks",
+                "health", "points", "roads", "entrances", "core" };
+            bool manual = obj.ContainsKey("sites");
+            Fields(obj, manual ? keys.Append("sites").ToArray() : keys);
             var ids = new Ids();
             var points = Points(obj, width, height, ids, 0);
-            var roads = Roads(obj, ids, new Ids(), 0);
+            var roadIds = new Ids();
+            var roads = Roads(obj, ids, roadIds, 0);
             var entrances = Items(obj, "entrances", RoadNetwork.MaxRoutes, 0).Select(ids.Resolve).ToList();
             int core = obj["core"].Type == JTokenType.Null ? -1 : ids.Resolve(obj["core"]);
-            var issue = RoadSketch.Create(points, roads, entrances, core, width, height, out var sketch);
+            var issue = RoadSketch.Create(points, roads, entrances, core, width, height, out var sketch,
+                manual ? Sites(obj, ids, roadIds) : null);
             if (issue != RouteIssue.None) throw new InvalidDataException($"Invalid road sketch: {issue}");
             return sketch;
+        }
+
+        private static List<DeploymentSite> Sites(JObject obj, Ids pointIds, Ids roadIds)
+        {
+            var sites = new List<DeploymentSite>();
+            var siteIds = new Ids();
+            foreach (var token in Items(obj, "sites", RoadNetwork.MaxSites, 0))
+            {
+                if (!(token is JObject o)) throw new InvalidDataException("Expected deployment site");
+                string kind = Text(o, "kind");
+                bool platform = kind == "platform";
+                if (!platform && kind != "block") throw new InvalidDataException($"Unknown site type at {o.Path}");
+                if (!platform && o.ContainsKey("road"))
+                {
+                    Fields(o, "id", "kind", "road", "along", "holdTicks");
+                    sites.Add(new DeploymentSite(siteIds.Add(o), -1, SiteKind.Block, 0,
+                        StageDraft.InRange(Int(o, "holdTicks"), "holdTicks", DeploymentSite.MaxHold),
+                        roadIds.Resolve(o["road"]),
+                        StageDraft.InRange(Int(o, "along"), "along", DeploymentSite.AlongScale - 1)));
+                    continue;
+                }
+                Fields(o, "id", "kind", "point", platform ? "range" : "holdTicks");
+                int at = pointIds.Resolve(o["point"]);
+                sites.Add(new DeploymentSite(siteIds.Add(o), at, platform ? SiteKind.Platform : SiteKind.Block,
+                    platform ? StageDraft.InRange(Int(o, "range"), "range", DeploymentSite.MaxRange, DeploymentSite.MinRange) : 0,
+                    platform ? 0 : StageDraft.InRange(Int(o, "holdTicks"), "holdTicks", DeploymentSite.MaxHold)));
+            }
+            return sites;
         }
 
         public static RoadNetwork Read(JObject obj, int width, int height)
@@ -108,7 +140,6 @@ namespace Hxls.Content
             var pointIds = new Ids();
             var roadIds = new Ids();
             var routeIds = new Ids();
-            var siteIds = new Ids();
             var points = Points(obj, width, height, pointIds, 1);
             int core = pointIds.Resolve(obj["core"]);
             var roads = Roads(obj, pointIds, roadIds, 1);
@@ -123,23 +154,15 @@ namespace Hxls.Content
             if (routes.SelectMany(r => r.Roads).Distinct().Count() != roads.Count)
                 throw new InvalidDataException("Every road must belong to a route");
 
-            var sites = new List<DeploymentSite>();
+            var sites = Sites(obj, pointIds, roadIds);
             var used = new HashSet<int>(routes.SelectMany(r => r.Nodes));
-            foreach (var token in Items(obj, "sites", 8))
+            foreach (var site in sites)
             {
-                if (!(token is JObject o)) throw new InvalidDataException("Expected deployment site");
-                string kind = Text(o, "kind");
-                bool platform = kind == "platform";
-                if (!platform && kind != "block") throw new InvalidDataException($"Unknown site type at {o.Path}");
-                Fields(o, "id", "kind", "point", platform ? "range" : "holdTicks");
-                int at = pointIds.Resolve(o["point"]);
-                if (at == core || routes.Any(r => r.Nodes[0] == at) || sites.Any(s => s.Point == at)
-                    || platform == used.Contains(at))
-                    throw new InvalidDataException($"Site {o.Path} needs a free platform point or an interior blocking node");
-                sites.Add(new DeploymentSite(siteIds.Add(o), at, platform ? SiteKind.Platform : SiteKind.Block,
-                    platform ? StageDraft.InRange(Int(o, "range"), "range", 800, 50) : 0,
-                    platform ? 0 : StageDraft.InRange(Int(o, "holdTicks"), "holdTicks", 300)));
-                used.Add(at);
+                if (site.Kind == SiteKind.Platform)
+                {
+                    if (!used.Add(site.Point)) throw new InvalidDataException("A platform needs a separate point");
+                }
+                else if (!site.OnRoad && !used.Contains(site.Point)) throw new InvalidDataException("A block must be on a route");
             }
             if (used.Count != points.Count) throw new InvalidDataException("Unused point");
 
@@ -172,6 +195,12 @@ namespace Hxls.Content
             string Point(int i) => points[i].Id;
             JObject Site(DeploymentSite s)
             {
+                if (s.OnRoad)
+                    return new JObject
+                    {
+                        ["id"] = s.Id, ["kind"] = "block", ["road"] = roads[s.Road].Id,
+                        ["along"] = s.Along, ["holdTicks"] = s.HoldTicks
+                    };
                 bool platform = s.Kind == SiteKind.Platform;
                 return new JObject
                 {
@@ -194,6 +223,7 @@ namespace Hxls.Content
             {
                 doc["draftType"] = "sketch";
                 doc["entrances"] = new JArray(sketch.Entrances.Select(Point));
+                if (!sketch.AutomaticSites) doc["sites"] = new JArray(sketch.Sites.Select(Site));
                 return doc;
             }
             doc["routes"] = new JArray(n.Routes.Select(r => new JObject
