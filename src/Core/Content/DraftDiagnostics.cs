@@ -37,6 +37,11 @@ namespace Hxls.Content
             GroupIndex = groupIndex;
         }
 
+        internal static InvalidDataException Invalid(string fieldPath, string message) =>
+            new DraftProblem(DraftProblemCode.InvalidData, fieldPath: fieldPath).Error(message);
+
+        internal static DraftProblem From(Exception error) => error.Data[typeof(DraftProblem)] as DraftProblem;
+
         // Preserve the exception type and message used by Parse and existing callers.
         internal InvalidDataException Error(string message) =>
             new InvalidDataException(message) { Data = { [typeof(DraftProblem)] = this } };

@@ -14,13 +14,19 @@ namespace Hxls.Content
         private static JObject Fields(JToken token, params string[] keys)
         {
             if (!(token is JObject obj) || obj.Count != keys.Length || keys.Any(k => obj[k] == null))
-                throw new InvalidDataException($"Expected fields {string.Join(", ", keys)} at {token.Path}");
+            {
+                string key = token is JObject row ? keys.FirstOrDefault(k => row[k] == null) ??
+                    row.Properties().FirstOrDefault(p => !keys.Contains(p.Name))?.Name : null;
+                throw Error(token, DraftProblemCode.InvalidData,
+                    $"Expected fields {string.Join(", ", keys)} at {token.Path}", key: key);
+            }
             return obj;
         }
 
         private static string Text(JObject obj, string key)
         {
-            if (obj[key]?.Type != JTokenType.String) throw new InvalidDataException($"Expected {key} string");
+            if (obj[key]?.Type != JTokenType.String)
+                throw Error(obj, DraftProblemCode.InvalidData, $"Expected {key} string", key: key);
             return (string)obj[key];
         }
 
@@ -28,20 +34,24 @@ namespace Hxls.Content
         {
             var token = obj[key];
             if (token?.Type != JTokenType.Integer || !int.TryParse(token.ToString(), out var value))
-                throw new InvalidDataException($"Expected integer at {obj.Path}.{key}");
+                throw Error(obj, DraftProblemCode.InvalidData, $"Expected integer at {obj.Path}.{key}", key: key);
             return value;
         }
+
+        private static int Bounded(JObject obj, string key, int max, int min = 1) =>
+            StageDraft.InRange(Int(obj, key), key, max, min, obj[key].Path);
 
         private static JArray Items(JObject obj, string key, int max, int min = 1)
         {
             if (!(obj[key] is JArray a) || a.Count < min || a.Count > max)
-                throw new InvalidDataException($"Expected {min} to {max} entries in {obj.Path}.{key}");
+                throw Error(obj, DraftProblemCode.InvalidData,
+                    $"Expected {min} to {max} entries in {obj.Path}.{key}", key: key);
             return a;
         }
 
         // Only walk parents on rejection. Indices come from the input arrays, never exception text.
         private static InvalidDataException Error(JToken token, DraftProblemCode code, string message,
-            string referenceId = null, string routeId = null)
+            string referenceId = null, string routeId = null, string key = null)
         {
             int wave = -1, group = -1;
             for (var item = token; item != null; item = item.Parent)
@@ -50,7 +60,12 @@ namespace Hxls.Content
                 if (property.Name == "waves") wave = array.IndexOf(item);
                 if (property.Name == "groups") group = array.IndexOf(item);
             }
-            return new DraftProblem(code, routeId: routeId, fieldPath: token.Path, referenceId: referenceId,
+            if (code == DraftProblemCode.InvalidData && wave >= 0)
+                code = group >= 0 && (key == "pattern" || key == "seed")
+                    ? DraftProblemCode.InvalidPattern : DraftProblemCode.InvalidGroup;
+            string path = token.Path;
+            if (key != null) path = token[key]?.Path ?? (path.Length == 0 ? key : path + "." + key);
+            return new DraftProblem(code, routeId: routeId, fieldPath: path.Length == 0 ? null : path, referenceId: referenceId,
                 waveIndex: wave, groupIndex: group).Error(message);
         }
 
@@ -62,7 +77,7 @@ namespace Hxls.Content
             {
                 string id = Text(obj, "id");
                 if (id.Length > 32 || !Regex.IsMatch(id, @"\A[a-z][a-z0-9_-]*\z") || index.ContainsKey(id))
-                    throw new InvalidDataException($"Invalid or duplicate id at {obj.Path}");
+                    throw DraftProblem.Invalid(obj["id"].Path, $"Invalid or duplicate id at {obj.Path}");
                 index.Add(id, index.Count);
                 return id;
             }
@@ -82,8 +97,8 @@ namespace Hxls.Content
             foreach (var token in Items(obj, "points", RoadNetwork.MaxPoints, min))
             {
                 var o = Fields(token, "id", "x", "y");
-                int x = StageDraft.InRange(Int(o, "x"), "x", width * MapPosition.Scale - 50, 50);
-                int y = StageDraft.InRange(Int(o, "y"), "y", height * MapPosition.Scale - 50, 50);
+                int x = Bounded(o, "x", width * MapPosition.Scale - 50, 50);
+                int y = Bounded(o, "y", height * MapPosition.Scale - 50, 50);
                 points.Add(new Waypoint(pointIds.Add(o), new MapPosition(x, y)));
             }
             return points;
@@ -97,7 +112,7 @@ namespace Hxls.Content
                 var o = Fields(token, "id", "from", "to");
                 int from = pointIds.Resolve(o["from"]), to = pointIds.Resolve(o["to"]);
                 if (from == to || roads.Any(r => r.From == from && r.To == to))
-                    throw new InvalidDataException($"Empty or duplicate road at {o.Path}");
+                    throw DraftProblem.Invalid(o.Path, $"Empty or duplicate road at {o.Path}");
                 roads.Add(new Road(roadIds.Add(o), from, to));
             }
             return roads;
@@ -131,24 +146,24 @@ namespace Hxls.Content
             bool legacy = Int(obj, "formatVersion") == 2;
             foreach (var token in Items(obj, "sites", RoadNetwork.MaxSites, 0))
             {
-                if (!(token is JObject o)) throw new InvalidDataException("Expected deployment site");
+                if (!(token is JObject o)) throw DraftProblem.Invalid(token.Path, "Expected deployment site");
                 string kind = Text(o, "kind");
                 bool platform = kind == "platform";
                 if (!platform && kind != (legacy ? "block" : "ground"))
-                    throw new InvalidDataException($"Unknown site type at {o.Path}");
+                    throw DraftProblem.Invalid(o["kind"].Path, $"Unknown site type at {o.Path}");
                 // v2 mixed combat stats into positions. Validate old input just
                 // as strictly, then keep only the anchors for the current model.
                 if (legacy)
                 {
                     string field = platform ? "range" : "holdTicks";
-                    StageDraft.InRange(Int(o, field), field, platform ? 800 : 300, platform ? 50 : 1);
+                    Bounded(o, field, platform ? 800 : 300, platform ? 50 : 1);
                     o.Remove(field);
                 }
                 if (!platform && o.ContainsKey("road"))
                 {
                     Fields(o, "id", "kind", "road", "along");
                     sites.Add(new DeploymentSite(siteIds.Add(o), -1, SiteKind.Ground, roadIds.Resolve(o["road"]),
-                        StageDraft.InRange(Int(o, "along"), "along", DeploymentSite.AlongScale - 1)));
+                        Bounded(o, "along", DeploymentSite.AlongScale - 1)));
                     continue;
                 }
                 Fields(o, "id", "kind", "point");
@@ -183,15 +198,23 @@ namespace Hxls.Content
                 used.UnionWith(flightEntries);
                 used.Add(core);
             }
-            foreach (var site in sites)
+            for (int i = 0; i < sites.Count; i++)
             {
+                var site = sites[i];
                 if (site.Kind == SiteKind.Platform)
                 {
-                    if (!used.Add(site.Point)) throw new InvalidDataException("A platform needs a separate point");
+                    if (!used.Add(site.Point))
+                        throw DraftProblem.Invalid(obj["sites"][i]["point"].Path, "A platform needs a separate point");
                 }
-                else if (!site.OnRoad && !used.Contains(site.Point)) throw new InvalidDataException("A ground site must be on a road");
+                else if (!site.OnRoad && !used.Contains(site.Point))
+                    throw DraftProblem.Invalid(obj["sites"][i]["point"].Path, "A ground site must be on a road");
             }
-            if (used.Count != points.Count) throw new InvalidDataException("Unused point");
+            if (used.Count != points.Count)
+            {
+                int unused = Enumerable.Range(0, points.Count).First(i => !used.Contains(i));
+                throw new DraftProblem(DraftProblemCode.InvalidData, pointId: points[unused].Id,
+                    fieldPath: obj["points"][unused].Path).Error("Unused point");
+            }
 
             var nodes = points.AsReadOnly();
             var network = new RoadNetwork(nodes, roads.AsReadOnly(), plan, sites.AsReadOnly(), core, entrances.AsReadOnly());
@@ -226,7 +249,7 @@ namespace Hxls.Content
             int version = Int(obj, "formatVersion");
             bool custom = entrances != null;
             if (custom && (core < 0 || entrances.Contains(core) || entrances.Distinct().Count() != entrances.Count))
-                throw new InvalidDataException("Invalid route entrances");
+                throw DraftProblem.Invalid(core < 0 ? "core" : "entrances", "Invalid route entrances");
             var routeIds = new Ids();
             var nodes = points.AsReadOnly();
             var routes = new List<RoadRoute>();
@@ -238,7 +261,7 @@ namespace Hxls.Content
                 string id = routeIds.Add(o);
                 string name = custom ? Text(o, "name") : id;
                 if (!RoadPlan.ValidName(name) || routes.Any(r => r.Name == name))
-                    throw new InvalidDataException($"Invalid route name at {o.Path}");
+                    throw DraftProblem.Invalid(o["name"]?.Path ?? o["id"].Path, $"Invalid route name at {o.Path}");
                 RoadRoute route;
                 if (air)
                 {
@@ -249,22 +272,38 @@ namespace Hxls.Content
                     {
                         var handle = Fields(item, "x", "y");
                         controls.Add(new MapPosition(
-                            StageDraft.InRange(Int(handle, "x"), "x", width * MapPosition.Scale - 50, 50),
-                            StageDraft.InRange(Int(handle, "y"), "y", height * MapPosition.Scale - 50, 50)));
+                            Bounded(handle, "x", width * MapPosition.Scale - 50, 50),
+                            Bounded(handle, "y", height * MapPosition.Scale - 50, 50)));
                     }
-                    route = new RoadRoute(id, name, entry, core, nodes, controls);
+                    try
+                    {
+                        route = new RoadRoute(id, name, entry, core, nodes, controls);
+                    }
+                    catch (InvalidDataException e)
+                    {
+                        throw DraftProblem.Invalid(flight["entry"].Path, e.Message);
+                    }
                 }
                 else
                 {
                     var path = Items(o, "roads", RoadNetwork.MaxSteps).Select(roadIds.Resolve).ToArray();
-                    route = new RoadRoute(id, Array.AsReadOnly(path), roads, nodes, core, name);
+                    try
+                    {
+                        route = new RoadRoute(id, Array.AsReadOnly(path), roads, nodes, core, name);
+                    }
+                    catch (InvalidDataException e) when (DraftProblem.From(e) is DraftProblem step)
+                    {
+                        throw new DraftProblem(step.Code, roadId: step.RoadId, fieldPath: $"{o.Path}.{step.FieldPath}")
+                            .Error(e.Message);
+                    }
                 }
                 if (custom && !entrances.Contains(route.Nodes[0]))
-                    throw new InvalidDataException($"Route {id} must start at an entrance");
+                    throw DraftProblem.Invalid(air ? o["air"]["entry"].Path : o["roads"][0].Path,
+                        $"Route {id} must start at an entrance");
                 routes.Add(route);
             }
             if (!custom && routes.SelectMany(r => r.Roads).Distinct().Count() != roads.Count)
-                throw new InvalidDataException("Every road must belong to a route");
+                throw DraftProblem.Invalid("roads", "Every road must belong to a route");
 
             var waves = new List<Wave>();
             foreach (var token in Items(obj, "waves", RoadPlan.MaxWaves))
@@ -273,7 +312,15 @@ namespace Hxls.Content
                 var groups = new List<SpawnGroup>();
                 foreach (var entry in Items(o, "groups", RoadNetwork.MaxGroups))
                     groups.Add(ReadGroup(entry, routeIds, routes, version));
-                waves.Add(new Wave(Int(o, "delay"), groups.AsReadOnly()));
+                int delay = Int(o, "delay");
+                try
+                {
+                    waves.Add(new Wave(delay, groups.AsReadOnly()));
+                }
+                catch (InvalidDataException e)
+                {
+                    throw Error(o, DraftProblemCode.InvalidGroup, e.Message, key: DraftProblem.From(e)?.FieldPath);
+                }
             }
 
             return new RoadPlan(routes.AsReadOnly(), waves.AsReadOnly(), custom);
@@ -287,7 +334,7 @@ namespace Hxls.Content
             if (version < 5) g = Fields(token, "route", "count", "interval", "delay");
             else
             {
-                if (!(token is JObject obj)) throw new InvalidDataException("Expected a group");
+                if (!(token is JObject obj)) throw Error(token, DraftProblemCode.InvalidGroup, "Expected a group");
                 pattern = Text(obj, "pattern") switch
                 {
                     "single" => SpawnPattern.Single,
@@ -313,7 +360,17 @@ namespace Hxls.Content
             if (enemy.Stats.IsAir != path.IsAir)
                 throw Error(g["enemy"], DraftProblemCode.EnemyRouteMismatch,
                     $"Enemy {enemy.Id} cannot use {(path.IsAir ? "air" : "ground")} route {path.Id} at {g.Path}", routeId: path.Id);
-            return new SpawnGroup(route, Int(g, "count"), Int(g, "interval"), Int(g, "delay"), enemy, pattern, seed);
+            int count = Int(g, "count"), interval = Int(g, "interval"), delay = Int(g, "delay");
+            try
+            {
+                return new SpawnGroup(route, count, interval, delay, enemy, pattern, seed);
+            }
+            catch (InvalidDataException e)
+            {
+                // Constructor checks own the ranges and the pattern-specific count rules.
+                throw Error(g, DraftProblemCode.InvalidData, e.Message, routeId: path.Id,
+                    key: DraftProblem.From(e)?.FieldPath);
+            }
         }
 
         public static JObject Write(StageDraft draft)
