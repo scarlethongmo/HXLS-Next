@@ -144,8 +144,17 @@
                     <ui:VisualElement name="plan-banner" class="plan-only section-head">
                         <ui:Label name="plan-active" class="spacer" />
                         <ui:Label name="plan-info" />
+                        <ui:Button name="show-route" />
                     </ui:VisualElement>
                     <ui:VisualElement name="map" />
+                    <ui:Label name="trace-guide" />
+                    <ui:VisualElement name="route-preview" class="section-head">
+                        <ui:Label name="preview-entry" />
+                        <ui:Slider name="route-progress" low-value="0" high-value="100" />
+                        <ui:Label name="preview-core" />
+                        <ui:Label name="preview-percent" />
+                        <ui:Button name="route-uses" />
+                    </ui:VisualElement>
                     <ui:VisualElement name="plan-timeline">
                         <ui:VisualElement class="section-head">
                             <ui:Label name="waves-title" />
@@ -311,7 +320,7 @@
                             <ui:Label name="network-state" />
                         </ui:VisualElement>
                         <ui:Label name="sketch-counts" />
-                        <ui:Label name="sketch-check" class="body" />
+                        <ui:Label name="sketch-check" enable-rich-text="false" class="body" />
                         <ui:VisualElement class="divider" />
                     </ui:VisualElement>
                     <ui:VisualElement name="wave-top" class="section-head">
@@ -349,7 +358,8 @@
                 </ui:ScrollView>
             </ui:VisualElement>
             <ui:VisualElement class="foot">
-                <ui:Label name="hint" />
+                <ui:Button name="check-map" />
+                <ui:Label name="hint" enable-rich-text="false" />
                 <ui:VisualElement class="spacer" />
                 <ui:Label name="shortcut" />
             </ui:VisualElement>

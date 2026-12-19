@@ -172,15 +172,9 @@ namespace Hxls.Player
             {
                 foreach (string name in filenames.Where(f => Includes(id, f)))
                 {
-                    try { AddMap(library.Read(name).Draft, name, index, pick); }
-                    catch (Exception e) when (StudioDialogs.FileError(e))
-                    {
-                        var error = new Label(T("无法读取  ", "Unreadable  ") + name) { enableRichText = false };
-                        error.AddToClassList("clip");
-                        error.AddToClassList("problem");
-                        error.AddToClassList("caption");
-                        cards.Add(error);
-                    }
+                    if (dialogs.TryOpen(name, out var file, out var error))
+                        AddMap(file.Draft, name, index, pick);
+                    else cards.Add(error);
                     index++;
                 }
             }
