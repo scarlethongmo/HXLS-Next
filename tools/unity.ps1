@@ -161,12 +161,19 @@ if ($Task -eq 'Test') {
                 throw "Requested ${StudioWidth}x${StudioHeight}, captured $($bitmap.Width)x$($bitmap.Height). Check the display size."
             }
             $colors = [Collections.Generic.HashSet[int]]::new()
+            # A blank road sketch has only grid dots. Its diagnostic is in the right inspector.
+            $left = 280
+            $right = [Math]::Min(800,$bitmap.Width)
+            if ($picture -eq 'studio-missing-core') {
+                $left = [Math]::Max(0,$bitmap.Width - 318)
+                $right = $bitmap.Width
+            }
             for ($y = 200; $y -lt [Math]::Min(480,$bitmap.Height); $y += 8) {
-                for ($x = 280; $x -lt [Math]::Min(800,$bitmap.Width); $x += 8) {
+                for ($x = $left; $x -lt $right; $x += 8) {
                     [void]$colors.Add($bitmap.GetPixel($x, $y).ToArgb())
                 }
             }
-            if ($colors.Count -lt 8) { throw 'Preview has no visible board. Check graphics support.' }
+            if ($colors.Count -lt 8) { throw "Preview $picture has too little visible detail. Check graphics support." }
         } finally {
             $bitmap.Dispose()
         }
