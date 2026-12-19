@@ -132,7 +132,8 @@ namespace Hxls.Player
             Label("sites-heading", auto ? T("自动推荐", "Suggested sites") : T("部署点", "Sites"));
             Label("site-count", $"{sites.Count} / {RoadNetwork.MaxSites}");
             root.Q("site-status").EnableInClassList("error", !d.IsPlayable);
-            Label("site-status", !d.IsPlayable ? (d.Sketch != null ? SketchStatus(d.Sketch) : MissingSites())
+            Label("site-status", !auto && sites.Count == 0 ? ProblemText.Advice(DraftProblemCode.NoSite)
+                : !d.IsPlayable ? (d.Sketch != null ? SketchStatus(d.Sketch) : MissingSites())
                 : auto ? T("站位随道路自动调整。采用推荐后可逐个移动。",
                     "Suggestions follow your roads. Use this layout to edit each site.")
                 : T("地编设位置，试玩时选单位。", "Choose units during playtest."));

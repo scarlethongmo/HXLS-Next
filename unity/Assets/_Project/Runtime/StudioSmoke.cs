@@ -275,8 +275,18 @@ namespace Hxls.Player
                 "merge into the middle of a road");
             for (int i = 0; i < 5; i++) Click("undo");
             Require(Editor.Current.Sketch.Points.Count == 0, "undo all starter edits");
-            Tap("place-core");
+            Tap("check-map");
+            yield return null;
+            Tap("issue-1");
+            yield return null;
+            Require(root.Q("place-core").ClassListContains("selected") &&
+                root.Q<Label>("sketch-check").text == ProblemText.Advice(DraftProblemCode.MissingCore) &&
+                Editor.CanRedo, "select missing core without losing history");
+            if (preview) yield return host.CapturePreview("studio-missing-core");
             Point(1050, 350);
+            Require(Editor.Current.Sketch.Issue == SketchIssue.MissingEntrance &&
+                root.Q<Label>("sketch-check").text != ProblemText.Advice(DraftProblemCode.MissingCore),
+                "placing the core clears the old selection");
             Tap("place-entry");
             Point(50, 150);
             Point(250, 150);

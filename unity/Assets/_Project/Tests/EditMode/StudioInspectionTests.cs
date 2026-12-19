@@ -51,6 +51,53 @@ namespace Hxls.Tests
         }
 
         [Test]
+        public void BlankMapKeepsTheSelectedIssueEvenWithoutAPoint()
+        {
+            var blank = StageDraft.BlankRoads("local:blank", "Blank", 8, 6);
+            var studio = new StageStudio(root.Q("studio"), blank, blank, blank, null, null, null);
+            var draft = studio.Editor.Current;
+            var issues = DraftDiagnostics.Inspect(draft);
+            Assert.AreEqual(2, issues.Count);
+            void Select(DraftProblemCode code, string tool)
+            {
+                studio.Locate(issues.Single(p => p.Code == code));
+                Assert.IsTrue(root.Q(tool).ClassListContains("selected"));
+                Assert.IsNull(studio.LocatedPoint);
+                StringAssert.Contains(ProblemText.Advice(code), root.Q<Label>("sketch-check").text);
+                Assert.AreSame(draft, studio.Editor.Current);
+                Assert.IsFalse(studio.Editor.CanUndo);
+            }
+            Select(DraftProblemCode.MissingCore, "place-core");
+            Select(DraftProblemCode.MissingEntrance, "place-entry");
+        }
+
+        [Test]
+        public void MixedIssuesSelectTheirOwnPointToolAndPage()
+        {
+            var edit = new DraftEditor(StageDraft.Parse(Example(ProjectBuild.PrismAsset)));
+            Assert.AreEqual(RouteIssue.None, edit.Connect(4, 3));
+            Assert.AreEqual(RouteIssue.None, edit.PlacePoint(PointKind.Waypoint, 150, 350, false, out int source));
+            Assert.AreEqual(RouteIssue.None, edit.Connect(source, 4));
+            Assert.AreEqual(RouteIssue.None, edit.PlacePoint(PointKind.Waypoint, 550, 350, false, out _));
+            Assert.AreEqual(RouteIssue.None, edit.StartManualSites(false));
+            var map = edit.Current;
+            var studio = new StageStudio(root.Q("studio"), map, map, map, null, null, null);
+            var issues = DraftDiagnostics.Inspect(studio.Editor.Current);
+            Assert.AreEqual(4, issues.Count);
+            foreach (var issue in issues)
+            {
+                studio.Locate(issue);
+                bool sites = issue.Code == DraftProblemCode.NoSite;
+                string tool = sites ? "edit-sites" : issue.Code == DraftProblemCode.Cycle ? "remove" : "link";
+                Assert.IsTrue(root.Q(tool).ClassListContains("selected"), issue.Code.ToString());
+                Assert.AreEqual(issue.PointId, studio.LocatedPoint);
+                StringAssert.Contains(ProblemText.Advice(issue.Code),
+                    root.Q<Label>(sites ? "site-status" : "sketch-check").text);
+            }
+            Assert.IsFalse(studio.Editor.CanUndo);
+        }
+
+        [Test]
         public void ReferenceButtonsFollowWaveReorderAndReassignment()
         {
             var edit = new DraftEditor(StageDraft.Parse(Example(ProjectBuild.BellportAsset)));

@@ -92,6 +92,7 @@ if ($Task -eq 'Test') {
     if ($Task -eq 'Studio') {
         $lines = Get-Content -LiteralPath $log -Encoding UTF8
         foreach ($expected in 'HXLS_TWINWAKE Passed speeds=1,2,4 shots=42 blocks=10 tick=665 noGate=665',
+            'HXLS_DIAGNOSTICS Passed',
             'HXLS_PLAN Passed waves=2 tick=805',
             'HXLS_PATTERN Passed formations=4 spawned=24 blocks=11 tick=1072',
             'HXLS_ENEMIES Passed types=4 groups=4 version=7',
@@ -136,6 +137,8 @@ if ($Task -eq 'Test') {
     if ($Task -eq 'Preview') { $pictures = @('tideway') }
     if ($Task -eq 'Studio' -and !$Headless) {
         $pictures = @('studio-home', 'studio-home-twinwake', 'studio-folders', 'studio', 'studio-import', 'studio-new', 'studio-error', 'studio-library', 'studio-trial',
+            'studio-check', 'studio-locate', 'studio-missing-core', 'studio-references', 'studio-reference-wave',
+            'studio-preview-ground', 'studio-preview-air', 'studio-import-home', 'studio-import-problem',
             'studio-large', 'lantern-bay', 'studio-twinwake', 'twinwake-deploy', 'twinwake',
             'studio-suggest', 'studio-gate-bend', 'studio-gate', 'studio-gate-slide', 'studio-clearance', 'studio-sites', 'deploy-ground', 'deploy-platform', 'deploy-full', 'tidegate',
             'studio-plan', 'studio-trace', 'studio-waves', 'bellport',

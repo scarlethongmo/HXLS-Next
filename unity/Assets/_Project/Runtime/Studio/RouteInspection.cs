@@ -44,7 +44,7 @@ namespace Hxls.Player
             Label("preview-core", T("核心", "Core"));
         }
 
-        private void Locate(DraftProblem problem)
+        internal void Locate(DraftProblem problem)
         {
             canvas.EndLink();
             if (problem.Code == DraftProblemCode.NoSite)
@@ -64,7 +64,8 @@ namespace Hxls.Player
                     DraftProblemCode.Cycle => SketchTool.Delete,
                     _ => SketchTool.Link
                 });
-                canvas.LocatedPoint = problem.PointId;
+                // Missing markers have no point ID. Keep the selected issue for this snapshot.
+                canvas.LocatedProblem = problem;
             }
             root.Q<ScrollView>("tool-rail").scrollOffset = Vector2.zero;
             root.Q<ScrollView>("inspector").scrollOffset = Vector2.zero;
@@ -98,7 +99,7 @@ namespace Hxls.Player
             check.text = T("检查", "Check") + (count > 0 ? $"  ·  {count}" : "");
             check.EnableInClassList("blocked", count > 0);
             check.SetEnabled(!canvas.Tracing);
-            if (draft != inspected || canvas.EditingPlan || canvas.EditingSites) canvas.LocatedPoint = null;
+            if (draft != inspected || canvas.EditingPlan || canvas.EditingSites) canvas.LocatedProblem = null;
             bool routes = canvas.EditingPlan && !wavePage && !canvas.Tracing && draft.Plan != null;
             // Keep the map transform stable when entering and leaving a trace.
             PlanShow("route-preview", routes);
@@ -131,7 +132,8 @@ namespace Hxls.Player
 
     internal sealed partial class RouteCanvas
     {
-        public string LocatedPoint { get; set; }
+        public DraftProblem LocatedProblem { get; set; }
+        public string LocatedPoint => LocatedProblem?.PointId;
         public int? PreviewDistance { get; set; }
         public MapPosition? PreviewPosition => PreviewDistance.HasValue && !Tracing && dragFlight == null
             ? SelectedRoute?.PositionAt(PreviewDistance.Value) : null;
