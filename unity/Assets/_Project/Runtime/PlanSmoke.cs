@@ -291,6 +291,7 @@ namespace Hxls.Player
 
             yield return OpenPlan(6);
             yield return CheckPatterns();
+            yield return CheckGroupEnemies();
             yield return OpenPlan(7);
             yield return CheckAir();
         }

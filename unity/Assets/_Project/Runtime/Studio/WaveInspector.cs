@@ -10,6 +10,7 @@ namespace Hxls.Player
     {
         private NumberControl waveWait, squadCount, squadGap, squadDelay;
         private WaveTimeline lanes;
+        private EnemyPicker enemyPicker;
         private readonly Button[] waveTabs = new Button[RoadPlan.MaxWaves];
         private Wave CurrentWave => Editor.Current.Plan.Waves[waveIndex];
         private SpawnGroup CurrentGroup => CurrentWave.Groups[groupIndex];
@@ -18,6 +19,8 @@ namespace Hxls.Player
         {
             Label("waves-title", T("波次", "Wave"));
             BindPatterns();
+            enemyPicker = new EnemyPicker(root.Q("enemy-picker"), id =>
+                PlanEdit(Editor.SetGroupEnemy(waveIndex, groupIndex, id)));
             for (int i = 0; i < waveTabs.Length; i++)
             {
                 int index = i;
@@ -37,8 +40,8 @@ namespace Hxls.Player
                 PlanEdit(result);
             });
             ButtonAction("wave-delete", T("删除", "Remove"), () => PlanEdit(Editor.DeleteWave(waveIndex)));
-            ButtonAction("wave-earlier", T("提前一波", "Move earlier"), () => ShiftWave(-1));
-            ButtonAction("wave-later", T("推后一波", "Move later"), () => ShiftWave(1));
+            BindOrder("wave-earlier", true, T("提前一波", "Move wave earlier"), () => ShiftWave(-1));
+            BindOrder("wave-later", false, T("推后一波", "Move wave later"), () => ShiftWave(1));
             waveWait = new NumberControl(root.Q("wave-delay-box"), "wave-wait", "", 0, RoadNetwork.MaxDelay,
                 () => PlanEdit(Editor.SetWaveDelay(waveIndex, waveWait.Value)));
 
@@ -49,8 +52,8 @@ namespace Hxls.Player
                 PlanEdit(result);
             });
             ButtonAction("squad-delete", T("删除", "Remove"), () => PlanEdit(Editor.DeleteGroup(waveIndex, groupIndex)));
-            ButtonAction("squad-up", T("上移编队", "Move up"), () => ShiftGroup(-1));
-            ButtonAction("squad-down", T("下移编队", "Move down"), () => ShiftGroup(1));
+            BindOrder("squad-up", true, T("上移编队", "Move group up"), () => ShiftGroup(-1));
+            BindOrder("squad-down", false, T("下移编队", "Move group down"), () => ShiftGroup(1));
             root.Q<Button>("path-prev").clicked += () => Assign(-1);
             root.Q<Button>("path-next").clicked += () => Assign(1);
             root.Q<Label>("path-assignment").enableRichText = false;
@@ -71,6 +74,25 @@ namespace Hxls.Player
                 var g = CurrentGroup;
                 PlanEdit(Editor.SetGroup(waveIndex, groupIndex, g.Route, g.Count, g.Interval, delayTicks));
             });
+        }
+
+        private void BindOrder(string id, bool up, string caption, System.Action action)
+        {
+            ButtonAction(id, "", action);
+            var button = root.Q<Button>(id);
+            button.tooltip = caption;
+            button.RegisterCallback<PointerEnterEvent>(_ => Hint(caption));
+            button.RegisterCallback<PointerLeaveEvent>(_ => Guide());
+            var glyph = new VisualElement { pickingMode = PickingMode.Ignore };
+            glyph.AddToClassList("order-arrow");
+            glyph.generateVisualContent += c =>
+            {
+                var color = button.resolvedStyle.color;
+                Vector2 V(float x, float y) => new Vector2(x, up ? y : 18 - y);
+                Line(c.painter2D, color, 2, V(4, 9), V(9, 4), V(14, 9));
+                Line(c.painter2D, color, 2, V(9, 4), V(9, 15));
+            };
+            button.Add(glyph);
         }
 
         private readonly Button[] patternButtons = new Button[4];
@@ -127,8 +149,8 @@ namespace Hxls.Player
             Label("squad-help", scatter
                 ? T("散列会错开出发时间和横向位置。\n点「换一组」重排，保存后可复现。",
                     "Scatter varies timing and position. Reroll to change the pattern. Saved runs repeat it.")
-                : T("切换波形保留路线和时间，重设人数。\n每秒 30 帧，延迟从本波开始算起。",
-                    "Changing formation resets size and keeps timing and route. Delays start at the wave. 30 ticks = 1 s."));
+                : T("换波形会重设人数，保留敌种和路线。\n每秒 30 帧，延迟从本波开始算起。",
+                    "Formations keep enemy, route and timing.\nSize resets. 30 ticks = 1 s."));
         }
 
         private void ShowGroupValues(SpawnGroup g, string prefix, NumberControl size,
@@ -162,7 +184,12 @@ namespace Hxls.Player
             var g = CurrentGroup;
             int n = Editor.Current.Plan.Routes.Count;
             int route = (g.Route + step + n) % n;
-            PlanEdit(Editor.SetGroup(waveIndex, groupIndex, route, g.Count, g.Interval, g.Delay));
+            var result = Editor.SetGroup(waveIndex, groupIndex, route, g.Count, g.Interval, g.Delay);
+            PlanEdit(result);
+            if (result != PlanIssue.None || g.Enemy == CurrentGroup.Enemy) return;
+            string before = EnemyPicker.Name(g.Enemy), after = EnemyPicker.Name(CurrentGroup.Enemy);
+            Hint(T($"地空类别已变，{before}已换为默认的{after}。撤销可同时还原路线和敌种。",
+                $"Route type changed. {before} switched to the default {after}. Undo restores both."));
         }
 
         private void SquadSettings() => PlanEdit(Editor.SetGroup(waveIndex, groupIndex,
@@ -199,6 +226,7 @@ namespace Hxls.Player
                 $"Wave {waveIndex + 1}   ·   {wave.Count} units   ·   Wait {Seconds(wave.Delay)}"));
             Label("wave-wait-caption", waveIndex == 0 ? T("开场等待 (帧)", "Initial wait") : T("清场后等待 (帧)", "After clear"));
             waveWait.Set(wave.Delay, Seconds(wave.Delay));
+            enemyPicker.Bind(g, plan.Routes[g.Route]);
             RefreshPatterns(g);
             ShowGroupValues(g, "squad-", squadCount, squadGap, squadDelay);
             lanes.Bind(plan, wave, groupIndex);
