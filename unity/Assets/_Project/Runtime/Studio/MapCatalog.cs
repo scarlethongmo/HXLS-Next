@@ -232,10 +232,10 @@ namespace Hxls.Player
             if (scope == Examples)
             {
                 if (index == 0) subtitle = T("分岔与独立交叉", "Forks & crossings");
-                if (index == 1) subtitle = T("双入口与阻挡位", "Shared defense");
+                if (index == 1) subtitle = T("双入口与地面位", "Shared defense");
                 if (index == 2) subtitle = T("方格绘制入门", "Grid basics");
                 if (index == 3) subtitle = T("弯道与射程", "Bends & range");
-                if (index == 4) subtitle = T("部署点练习", "Site placement");
+                if (index == 4) subtitle = T("选装练习", "Site placement");
             }
             else if (!d.IsPlayable) subtitle = T("未完成", "Incomplete");
             else if (folders != null && (scope == All || Destination != folders.Location(key)))
@@ -306,10 +306,10 @@ namespace Hxls.Player
             if (map.Sketch != null) Key(T("路口", "Junction"), p => StudioArt.Junction(p, center, 8));
             if (map.Sites.Count > 0)
             {
-                if (map.Sites.Any(s => s.Kind == SiteKind.Block))
-                    Key(T("阻挡位", "Block"), p => StudioArt.Post(p, center, 8, true));
+                if (map.Sites.Any(s => s.Kind == SiteKind.Ground))
+                    Key(T("地面位", "Ground"), p => StudioArt.Post(p, center, 8, true));
                 if (map.Sites.Any(s => s.Kind == SiteKind.Platform))
-                    Key(T("高台", "Tower"), p => StudioArt.Post(p, center, 8, false));
+                    Key(T("高台", "Platform"), p => StudioArt.Post(p, center, 8, false));
             }
             Key(T("核心", "Core"), p => StudioArt.Marker(p, center, 9, false));
         }

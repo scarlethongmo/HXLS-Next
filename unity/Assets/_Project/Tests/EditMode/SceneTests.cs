@@ -31,12 +31,17 @@ namespace Hxls.Tests
                 Assert.IsNotNull(hud.panelSettings.themeStyleSheet);
                 var tree = hud.visualTreeAsset.CloneTree();
                 foreach (var id in new[] { "start", "reset", "workshop", "pace", "draw", "erase", "clear",
-                    "undo", "redo", "save", "save-copy", "new", "open", "test", "exit", "snap", "ranges",
+                    "undo", "redo", "save", "save-copy", "new", "open", "test", "exit", "snap", "withdraw",
                     "prev-group", "next-group", "twinwake", "place-entry", "place-core", "link",
-                    "move-point", "remove", "sketch-snap", "edit-roads", "edit-sites", "site-block",
+                    "move-point", "remove", "sketch-snap", "edit-roads", "edit-sites", "site-ground",
                     "site-platform", "site-select", "site-keep", "site-empty", "site-auto", "site-delete" }) Assert.IsNotNull(tree.Q<Button>(id));
                 Assert.IsNotNull(tree.Q<TextField>("map-title"));
                 Assert.IsNotNull(tree.Q<ScrollView>("inspector"));
+                Assert.AreEqual(PanelScaleMode.ConstantPixelSize, hud.panelSettings.scaleMode);
+                Assert.IsNotNull(tree.Q<ScrollView>("tool-rail"));
+                Assert.IsNotNull(tree.Q<ScrollView>("loadout"));
+                Assert.IsNull(tree.Q("site-value"));
+                Assert.IsNull(tree.Q("ranges"));
                 Assert.IsNotNull(tree.Q("map"));
                 Assert.IsNotNull(tree.Q("site-list"));
                 Assert.IsNotNull(tree.Q("overlay"));
@@ -48,8 +53,8 @@ namespace Hxls.Tests
             }
         }
 
-        [TestCase(true, Phase.Victory, 592, 11, 3, 7)]
-        [TestCase(false, Phase.Defeat, 662, 8, 0, 0)]
+        [TestCase(true, Phase.Victory, 594, 11, 3, 7)]
+        [TestCase(false, Phase.Defeat, 663, 8, 0, 0)]
         public void TwinwakeUsesOneSharedGateAcrossBothApproaches(bool gate, Phase phase, int ticks, int stops, int health, int held)
         {
             var json = AssetDatabase.LoadAssetAtPath<TextAsset>(ProjectBuild.TwinwakeAsset).text;
@@ -57,9 +62,9 @@ namespace Hxls.Tests
             Assert.AreEqual(2, stage.Network.Routes.Count);
             CollectionAssert.AreEqual(stage.Network.Routes[0].Roads.Skip(3), stage.Network.Routes[1].Roads.Skip(3));
             var battle = new Battle(stage);
-            if (gate) Assert.IsTrue(battle.ToggleSite(0));
-            Assert.IsTrue(battle.ToggleSite(1));
-            Assert.IsTrue(battle.ToggleSite(2));
+            if (gate) Assert.IsTrue(battle.Deploy(0, Roster.Snare));
+            Assert.IsTrue(battle.Deploy(1, Roster.Beacon));
+            Assert.IsTrue(battle.Deploy(2, Roster.Beacon));
             battle.Start();
             for (int i = 0; i < ticks; i++) battle.Step();
             Assert.AreEqual(phase, battle.State);
@@ -75,12 +80,9 @@ namespace Hxls.Tests
         public void TidegateChecksHoldTimeAndInclusiveRange(int hold, int range, Phase result, int tick)
         {
             var json = AssetDatabase.LoadAssetAtPath<TextAsset>(ProjectBuild.TidegateAsset).text;
-            var editor = new Content.DraftEditor(Content.StageDraft.Parse(json));
-            Assert.AreEqual(Content.RouteIssue.None, editor.SetSiteValue(0, hold));
-            Assert.AreEqual(Content.RouteIssue.None, editor.SetSiteValue(1, range));
-            var battle = new Battle(new Content.Stage(editor.Current));
-            Assert.IsTrue(battle.ToggleSite(0));
-            Assert.IsTrue(battle.ToggleSite(1));
+            var battle = new Battle(Content.Stage.Parse(json));
+            Assert.IsTrue(battle.Deploy(0, Defender.Trap("test:snare", hold)));
+            Assert.IsTrue(battle.Deploy(1, Defender.Tower("test:beacon", range, 17)));
             battle.Start();
             for (int i = 0; i < tick; i++) battle.Step();
             Assert.AreEqual(result, battle.State);

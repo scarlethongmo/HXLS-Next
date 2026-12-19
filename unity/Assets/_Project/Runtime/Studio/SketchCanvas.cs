@@ -170,7 +170,6 @@ namespace Hxls.Player
             if (!mini)
             {
                 PaintGrid(p, grid, active.Snap);
-                if (active.EditingSites) PaintRanges(p, grid, points, sites, active.Ranges, active.Highlight);
             }
             Vector2 At(int i) => grid.At(graph.Points[i].Position);
             var origins = Origins(graph);
@@ -245,7 +244,7 @@ namespace Hxls.Player
             }
             foreach (var site in sites)
             {
-                if (site.Kind == SiteKind.Block && !mini && !active.preview && !active.EditingSites) continue;
+                if (site.Kind == SiteKind.Ground && !mini && !active.preview && !active.EditingSites) continue;
                 PaintPost(p, grid.At(site.Position(points, graph.Roads)), size, site.Kind, mini);
             }
         }

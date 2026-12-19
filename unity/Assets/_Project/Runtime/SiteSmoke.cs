@@ -24,8 +24,15 @@ namespace Hxls.Player
                 yield return null;
                 Require(root.Q("logo").worldBound.xMax < root.Q("heading").worldBound.xMin &&
                     root.Q("heading").worldBound.xMax < root.Q("edit-pages").worldBound.xMin &&
-                    root.Q("edit-pages").worldBound.xMax < root.Q("twinwake").worldBound.xMin &&
-                    root.Q("test").worldBound.xMax < root.worldBound.xMax, "editor header fits");
+                    root.Q("edit-pages").worldBound.xMax <= root.Q("twinwake").worldBound.xMin &&
+                    root.Q("test").worldBound.xMax < root.worldBound.xMax,
+                    $"editor header fits: {root.Q("edit-pages").worldBound.xMax} to " +
+                    $"{root.Q("twinwake").worldBound.xMin}, right edge {root.Q("test").worldBound.xMax} / {root.worldBound.xMax}");
+                Require(root.Q("platform-label").worldBound.xMax + 5 < root.Q("map-meta").worldBound.xMin &&
+                    root.Q("map-meta").worldBound.xMax <= root.Q("canvas-frame").worldBound.xMax &&
+                    root.Q("map-meta").worldBound.height <= 44, "site legend and map details fit");
+                Require(root.Q("range") == null && root.Q("hold") == null &&
+                    root.Q("ranges") == null, "no combat tuning in map tools");
                 Require(root.Q("site-panel").resolvedStyle.display == DisplayStyle.Flex &&
                     root.Q("settings").resolvedStyle.display == DisplayStyle.None, "switch to site tools");
             }
@@ -54,7 +61,7 @@ namespace Hxls.Player
             yield return Open(1);
             var twin = Editor.Current;
             Require(root.Q("site-auto").resolvedStyle.display == DisplayStyle.None, "authored routes have no auto mode");
-            Tap("site-block");
+            Tap("site-ground");
             Point(805, 450);
             Require(Editor.Current.Sites.Count == 4 && Editor.Current.Network.Routes.All(r => r.Roads.Count == 6) &&
                 Editor.Current.Network.Roads.SequenceEqual(twin.Network.Roads), "shared segment is never split by a block");
@@ -82,7 +89,7 @@ namespace Hxls.Player
             var original = Editor.Current;
             var gate = new MapPosition(450, 250);
             var pier = new MapPosition(450, 150);
-            Require(original.Sites.Count == 2 && original.Sites[1].Range == 100, "Tidegate sample");
+            Require(original.Sites.Count == 2 && original.Sites[1].Kind == SiteKind.Platform, "Tidegate sample");
             Click("site-auto");
             yield return null;
             var direct = Editor.Current.Sketch;
@@ -101,9 +108,7 @@ namespace Hxls.Player
             Tap("site-row-0");
             yield return null;
             if (preview) yield return host.CapturePreview("studio-gate");
-            Tap("hold-plus");
-            Require(Editor.Current.Sites[0].HoldTicks == 61, "increase hold by one tick");
-            Click("undo");
+            Require(root.Q<Label>("site-location").text.Contains("50%"), "road progress");
             MovePoint(gate, new MapPosition(550, 350));
             var sketch = Editor.Current.Sketch;
             Require(Editor.Current.SitePosition(0).Equals(new MapPosition(550, 250)) &&
@@ -123,7 +128,7 @@ namespace Hxls.Player
             Point(650, 150);
             Require(Editor.Current.Sites.Count == 3, "place a platform beside the road");
             Click("undo");
-            Tap("site-block");
+            Tap("site-ground");
             Point(125, 250);
             Require(Editor.Current == original && root.Q("hint").ClassListContains("error"), "gate too near an entrance");
             Point(250, 250);
@@ -147,53 +152,118 @@ namespace Hxls.Player
             yield return Open(0);
             Require(!Editor.Current.Sketch.AutomaticSites && !Editor.Current.IsPlayable, "no regenerated stations");
             Tap("snap");
-            Tap("site-block");
+            Tap("site-ground");
             Point(454, 261);
             Tap("site-platform");
             Point(461, 155);
             yield return null;
             Require(Editor.Current.Sites.Count == 2 && Editor.Current.Sketch.Points.Last().Position.Equals(pier),
                 "recreate both sites with snap");
-            var range = root.Q<FloatField>("range");
-            range.value = 0.99f;
-            Require(Editor.Current.Sites[1].Range == 99 && root.Q("test").enabledSelf, "hundredths in the inspector");
+            Require(root.Q("test").enabledSelf, "sites make the draft playable");
             Tap("save");
             Click("exit");
             yield return null;
             yield return Open(0);
-            Require(Editor.Current.Sites[1].Range == 99 && !Editor.Dirty, "manual range survived reopen");
+            var saved = files.Read(file).Source;
+            Require(!saved.Contains("range") && !saved.Contains("holdTicks") &&
+                Editor.Current.Sites[1].Kind == SiteKind.Platform && !Editor.Dirty, "positions survived reopen");
+            Point(pier.X, pier.Y);
+            yield return null;
+            if (preview) yield return host.CapturePreview("studio-sites");
 
-            IEnumerator Play(Phase phase, int tick)
+            IEnumerator Play(bool duel, int tick)
             {
+                var snapshot = Editor.Current;
                 Tap("test");
                 yield return null;
-                host.Advance(0, 0);
+                yield return null;
+                host.Advance(0);
                 var battle = host.ActiveBattle;
-                for (int i = 0; i < 2; i++)
-                    Require(host.PointAtBoard(host.ScreenPoint(i), true) == i, "pick manual site " + i);
-                Click("start");
-                if (preview && phase == Phase.Victory)
+                Require(battle.DeploymentOrder.Count == 0 && root.Q("loadout").resolvedStyle.display == DisplayStyle.Flex,
+                    "trial starts without units");
+                yield return null;
+                Tap("pin-1");
+                Require(root.Q("slot-1").ClassListContains("current") && battle.DeploymentOrder.Count == 0,
+                    "map number selects the matching platform without deploying");
+                Require(host.PointAtBoard(host.ScreenPoint(0), true) == 0 && battle.UnitAt(0) == null,
+                    "select ground without placing a unit");
+                yield return null;
+                Require(root.Q("unit-beacon").resolvedStyle.display == DisplayStyle.None, "ground choices only");
+                Tap("unit-snare");
+                Require(battle.UnitAt(0) == Roster.Snare, "selected snare");
+                Tap("unit-guard");
+                Require(battle.UnitAt(0) == Roster.Guard && battle.DeploymentOrder.Count == 1, "replace with a duelist");
+                Tap("withdraw");
+                Require(battle.UnitAt(0) == null, "withdraw");
+                Tap(duel ? "unit-guard" : "unit-snare");
+                if (preview && duel) yield return host.CapturePreview("deploy-ground");
+                Tap("slot-1");
+                yield return null;
+                Require(battle.UnitAt(1) == null && root.Q("unit-guard").resolvedStyle.display == DisplayStyle.None,
+                    "platform choices only");
+                Tap("unit-beacon");
+                Tap("unit-watch");
+                Require(battle.UnitAt(1) == Roster.Watch && battle.DeploymentOrder.Count == 2, "replace tower");
+                host.Advance(0);
+                yield return null;
+                if (preview && duel) yield return host.CapturePreview("deploy-platform");
+                Tap("start");
+                yield return null;
+                Require(root.Q("loadout").resolvedStyle.display == DisplayStyle.None &&
+                    root.Q("pin-0").resolvedStyle.display == DisplayStyle.None && !battle.Withdraw(1), "locked after launch");
+                if (preview && duel)
                 {
                     host.Advance(74);
                     yield return host.CapturePreview("tidegate");
                 }
                 host.Advance(600);
-                Require(battle.State == phase && battle.Tick == tick && battle.Blocks == 2, "manual site replay " + tick);
+                Require(battle.State == Phase.Victory && battle.Tick == tick && battle.Blocks == 2,
+                    "player loadout replay " + tick);
                 Click("workshop");
                 yield return null;
-                Require(root.Q("site-panel").resolvedStyle.display == DisplayStyle.Flex, "playtest restores site page");
+                Require(root.Q("site-panel").resolvedStyle.display == DisplayStyle.Flex &&
+                    Editor.Current == snapshot && !Editor.Dirty && files.Read(file).Source == saved,
+                    "trial keeps editor and saved sites intact");
             }
-            yield return Play(Phase.Defeat, 260);
-            Point(pier.X, pier.Y);
+            yield return Play(false, 220);
+            yield return Play(true, 160);
+            // Fill both rows of the picker from a real edit. Switching rows must
+            // change the choice list without placing a unit on the previous site.
+            var layout = Editor.Current;
+            var extra = new[] { 150, 250, 350, 550, 650, 750 };
+            foreach (int x in extra)
+            {
+                Tap("site-ground");
+                Point(x, 250);
+            }
+            Require(Editor.Current.Sites.Count == RoadNetwork.MaxSites, "full map");
             yield return null;
-            Tap("range-plus");
-            Require(Editor.Current.Sites[1].Range == 109, "range steps by a tenth");
-            root.Q<FloatField>("range").value = 1f;
+            Tap("test");
             yield return null;
-            Require(Editor.Current.Sites[1].Range == 100 && Editor.Dirty, "set exact inclusive radius");
-            if (preview) yield return host.CapturePreview("studio-sites");
-            yield return Play(Phase.Victory, 188);
-            Require(Editor.Dirty && Editor.CanUndo && files.Read(file).Draft.Sites[1].Range == 99, "trial preserves draft");
+            host.Advance(0);
+            yield return null;
+            var full = host.ActiveBattle;
+            Require(root.Q("slot-7").worldBound.yMin > root.Q("slot-0").worldBound.yMax, "second row");
+            for (int i = 0; i < RoadNetwork.MaxSites; i++)
+            {
+                Tap("slot-" + i);
+                yield return null;
+                Require(full.UnitAt(i) == null, "selecting another site does not deploy");
+                Tap(i == 1 ? "unit-beacon" : i % 2 == 0 ? "unit-snare" : "unit-guard");
+            }
+            Require(full.DeploymentOrder.Count == RoadNetwork.MaxSites &&
+                full.UnitAt(7) == Roster.Guard && full.UnitAt(1) == Roster.Beacon, "deploy on all eight sites");
+            host.Advance(0);
+            yield return null;
+            if (preview) yield return host.CapturePreview("deploy-full");
+            Tap("withdraw");
+            Require(full.UnitAt(7) == null && full.DeploymentOrder.Count == 7, "withdraw last unit");
+            Click("workshop");
+            yield return null;
+            foreach (int x in extra) Click("undo");
+            Require(Editor.Current == layout && !Editor.Dirty && files.Read(file).Source == saved,
+                "full test restored the two-site draft");
+            Debug.Log("HXLS_LOADOUT Passed snareWatch=220 guardWatch=160 sites=8");
             Tap("edit-roads");
             yield return null;
             Tap("link");

@@ -12,13 +12,35 @@ namespace Hxls.Simulation
         public int WaveStartTick { get; private set; }
         public int Blocks { get; private set; }
 
-        // The selected indices in v2 address authored sites, never row-major grid cells.
-        public bool ToggleSite(int site)
+        private readonly Defender[] defenders;
+        public Defender UnitAt(int site) =>
+            defenders != null && site >= 0 && site < defenders.Length ? defenders[site] : null;
+
+        // Replacing a unit keeps its slot in the deterministic attack order.
+        // Only explicitly withdrawing and redeploying changes that order.
+        public bool Deploy(int site, Defender unit)
         {
-            if (State != Phase.Planning || Map.Network == null || site < 0 || site >= occupied.Length)
+            if (State != Phase.Planning || defenders == null || site < 0 || site >= defenders.Length ||
+                unit == null || Map.Network.Sites[site].Kind != unit.Terrain || defenders[site] == unit)
                 return false;
-            if (!towers.Remove(site)) towers.Add(site);
+            if (defenders[site] == null) deploymentOrder.Add(site);
+            defenders[site] = unit;
             return true;
+        }
+
+        public bool Withdraw(int site)
+        {
+            if (State != Phase.Planning || UnitAt(site) == null) return false;
+            deploymentOrder.Remove(site);
+            defenders[site] = null;
+            return true;
+        }
+
+        private void Strike(int slot, Runner target)
+        {
+            ready[slot] = Tick + defenders[slot].Interval;
+            if (--target.Life == 0) Defeated++;
+            Shot?.Invoke(slot, target);
         }
 
         private void StepRoads(RoadNetwork n)
@@ -34,19 +56,23 @@ namespace Hxls.Simulation
                 waveSpawned++;
             }
 
-            foreach (int slot in towers)
+            foreach (int slot in deploymentOrder)
             {
-                var site = n.Sites[slot];
-                if (site.Kind != SiteKind.Platform || Tick < ready[slot]) continue;
-                var origin = n.Points[site.Point].Position;
+                var defender = defenders[slot];
+                if (defender.Role == DefenderRole.Trap || Tick < ready[slot]) continue;
+                if (defender.Role == DefenderRole.Duelist)
+                {
+                    var rival = occupied[slot];
+                    if (rival != null && rival.Life > 0) Strike(slot, rival);
+                    continue;
+                }
+                var origin = n.SitePosition(slot);
                 foreach (var target in runners)
                 {
                     if (target.Life == 0) continue;
                     var point = target.Route.PositionAt(target.RoadProgress / Map.TravelTicks);
-                    if (origin.DistanceSquared(point) > site.Range * site.Range) continue;
-                    ready[slot] = Tick + Cooldown;
-                    if (--target.Life == 0) Defeated++;
-                    Shot?.Invoke(slot, target);
+                    if (origin.DistanceSquared(point) > defender.Range * defender.Range) continue;
+                    Strike(slot, target);
                     break;
                 }
             }
@@ -62,7 +88,7 @@ namespace Hxls.Simulation
             foreach (var unit in runners)
             {
                 if (unit.Life == 0 || unit.HeldAt >= 0) continue;
-                AdvanceOnRoute(n, unit);
+                AdvanceOnRoute(unit);
                 if (unit.RoadProgress >= unit.Route.Length * Map.TravelTicks) Health--;
             }
             for (int i = runners.Count - 1; i >= 0; i--)
@@ -83,21 +109,28 @@ namespace Hxls.Simulation
             }
         }
 
-        private void AdvanceOnRoute(RoadNetwork network, Runner unit)
+        private void AdvanceOnRoute(Runner unit)
         {
             unit.RoadProgress += MapPosition.Scale;
             // Cross every stop in order, even when a fast runner skips over
-            // the exact position. A busy or undeployed block costs no time.
+            // the exact position. Pass occupied and empty sites without delay.
             while (unit.NextStop < unit.Stops.Count &&
                    unit.RoadProgress >= unit.Stops[unit.NextStop].Distance * Map.TravelTicks)
             {
                 var stop = unit.Stops[unit.NextStop++];
                 int slot = stop.Site;
-                if (occupied[slot] != null || !towers.Contains(slot)) continue;
+                var defender = defenders[slot];
+                if (occupied[slot] != null || defender == null) continue;
                 unit.RoadProgress = stop.Distance * Map.TravelTicks;
                 occupied[slot] = unit;
                 unit.HeldAt = slot;
-                unit.ReleaseTick = Tick + network.Sites[slot].HoldTicks + 1;
+                if (defender.Role == DefenderRole.Duelist)
+                {
+                    // Duel starts here. First hit follows one full attack interval.
+                    unit.ReleaseTick = int.MaxValue;
+                    ready[slot] = Tick + defender.Interval;
+                }
+                else unit.ReleaseTick = Tick + defender.HoldTicks + 1;
                 Blocks++;
                 break;
             }

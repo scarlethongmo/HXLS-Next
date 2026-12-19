@@ -6,7 +6,7 @@ using static Hxls.Player.StudioArt;
 
 namespace Hxls.Player
 {
-    internal enum SiteTool { Select, Block, Platform }
+    internal enum SiteTool { Select, Ground, Platform }
 
     internal sealed partial class RouteCanvas
     {
@@ -89,13 +89,13 @@ namespace Hxls.Player
             {
                 var points = draft.Sketch?.Points ?? draft.Network.Points;
                 previewPoint = points[hover].Position;
-                placement = editor.CheckBlock(hover);
+                placement = editor.CheckGround(hover);
                 return;
             }
 
             hoverRoad = PickRoad(cursor);
-            if (hoverRoad < 0) { placement = RouteIssue.BlockAnchor; return; }
-            placement = editor.CheckBlockOnRoad(hoverRoad, raw.X, raw.Y, Snap, out previewPoint);
+            if (hoverRoad < 0) { placement = RouteIssue.GroundAnchor; return; }
+            placement = editor.CheckGroundOnRoad(hoverRoad, raw.X, raw.Y, Snap, out previewPoint);
         }
 
         private void SiteDown(PointerDownEvent e)
@@ -131,11 +131,11 @@ namespace Hxls.Player
             if (issue == RouteIssue.None)
             {
                 if (PlacementTool == SiteTool.Platform) issue = editor.PlacePlatform(at.X, at.Y, false);
-                else if (hover >= 0) issue = editor.PlaceBlock(hover);
+                else if (hover >= 0) issue = editor.PlaceGround(hover);
                 else
                 {
                     var raw = Coordinates(press);
-                    issue = editor.PlaceBlockOnRoad(hoverRoad, raw.X, raw.Y, Snap);
+                    issue = editor.PlaceGroundOnRoad(hoverRoad, raw.X, raw.Y, Snap);
                 }
             }
             if (issue == RouteIssue.None) SelectSite(editor.Current.Sites.Count - 1);
@@ -152,29 +152,14 @@ namespace Hxls.Player
             p.Stroke();
         }
 
-        private static void PaintRanges(Painter2D p, Grid grid, IReadOnlyList<Waypoint> points,
-            IReadOnlyList<DeploymentSite> sites, bool ranges, int highlight)
-        {
-            if (!ranges) return;
-            foreach (var site in sites)
-            {
-                if (site.Kind != SiteKind.Platform) continue;
-                float radius = site.Range * grid.Pitch / MapPosition.Scale;
-                var center = grid.At(points[site.Point].Position);
-                bool selected = highlight == site.Point;
-                Dot(p, new Color(1f, .78f, .43f, selected ? .14f : .055f), center, radius);
-                Ring(p, center, radius, selected ? Gold : new Color(1, .81f, .49f, .48f), selected ? 2 : 1.4f);
-            }
-        }
-
         private static void PaintPost(Painter2D p, Vector2 at, float size, SiteKind kind, bool mini)
         {
             if (mini) { Dot(p, Gold, at, 2.2f); return; }
             Dot(p, Ink, at, size * .34f);
-            Post(p, at, size * .25f, kind == SiteKind.Block);
+            Post(p, at, size * .25f, kind == SiteKind.Ground);
         }
 
-        // Keep the traffic arrow separate from a gate's two drag handles.
+        // Keep the traffic arrow separate from a ground site's two drag handles.
         // On a crowded short section the line still shows through uninterrupted.
         private static bool FitRoadArrow(Grid grid, Vector2 a, Vector2 b, float size, IReadOnlyList<Waypoint> points,
             IReadOnlyList<Road> roads, IReadOnlyList<DeploymentSite> sites, ref Vector2 at)
@@ -185,7 +170,7 @@ namespace Hxls.Player
                 for (int i = 0; i < sites.Count; i++)
                 {
                     var site = sites[i];
-                    if (site.Kind == SiteKind.Block &&
+                    if (site.Kind == SiteKind.Ground &&
                         (grid.At(site.Position(points, roads)) - location).sqrMagnitude < gap * gap) return false;
                 }
                 return true;
@@ -232,7 +217,7 @@ namespace Hxls.Player
             {
                 var center = grid.At(draft.SitePosition(index));
                 Ring(p, center, size * .41f, Mint, 2.5f);
-                if (draft.Sites[index].Kind == SiteKind.Block)
+                if (draft.Sites[index].Kind == SiteKind.Ground)
                     SlideHandles(p, grid, draft, index, center, size);
             }
             if (!inside || pointer >= 0 || PlacementTool == SiteTool.Select || hoverSite >= 0) return;

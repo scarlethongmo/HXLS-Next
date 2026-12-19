@@ -88,12 +88,12 @@ namespace Hxls.Player
                         "No room for a test site. Leave a tile beside a road or add a waypoint.");
                 default:
                     var net = graph.Preview;
-                    int gates = net.Sites.Count(s => s.Kind == SiteKind.Block);
-                    int platforms = net.Sites.Count - gates;
+                    int ground = net.Sites.Count(s => s.Kind == SiteKind.Ground);
+                    int platforms = net.Sites.Count - ground;
                     string waves = net.Waves.Count == 1 ? "1 wave" : $"{net.Waves.Count} waves";
                     string sites = graph.AutomaticSites ? T("自动推荐", "Suggested") : T("手动布设", "Custom");
-                    return T($"试玩自动安排 {net.Waves.Count} 波，共 {net.UnitCount} 个目标。\n{sites} · 阻挡位 {gates} 个，高台 {platforms} 座。",
-                        $"Playtest · {net.UnitCount} units in {waves}\n{sites} · Gates {gates}  ·  Platforms {platforms}");
+                    return T($"试玩自动安排 {net.Waves.Count} 波，共 {net.UnitCount} 个目标。\n{sites} · 地面位 {ground} 个，高台 {platforms} 座。",
+                        $"Playtest · {net.UnitCount} units in {waves}\n{sites} · Ground {ground}  ·  Platforms {platforms}");
             }
         }
 

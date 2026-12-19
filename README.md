@@ -8,15 +8,15 @@
 
 画到一半可以按 Ctrl + S 保存。右侧的路网检查会标出待修位置。连通后按 F5 即可试玩，默认自动推荐站位并安排编队。[折光湾练习](docs/creator-guide.md#折光湾练习) 演示如何画出双入口、分岔、跨线和合流，还可导入[示例草稿](examples/prism-bay.json)对照。
 
-## 亲手布设阻挡位和高台
+## 地编设位置，战前选单位
 
-运行 `builds/Windows/HxlsNext.exe`，点 **关卡工坊 → 示例关卡 → 潮闸 → 编辑副本 → 部署点**。选中高台，观察 1.00 格的射程恰好覆盖阻挡位。按 F5 试玩，点亮两个金色位置后开始波次。按 Esc 返回，把射程调成 0.99 格再试一次。详见[潮闸练习](docs/creator-guide.md#潮闸练习)。
+运行 `builds/Windows/HxlsNext.exe`，点 **关卡工坊 → 示例关卡 → 潮闸 → 直接试玩**。点战场标记或右侧编号，在地面位选 **迟滞陷阱**，在高台选 **瞭望塔**，再开始波次。按 R 重置，改用 **决斗员** 和同一座瞭望塔，比较通关时间。详见[潮闸练习](docs/creator-guide.md#潮闸练习)。
 
-自己的自由路网也能在顶部切换到 **部署点**，选择 **采用推荐** 或 **自行布设**。一条直路也可以在中点获得推荐阻挡位。你可以在同一路段放置多个阻挡位，在路旁放置高台。拖动金色盾牌，它会沿着原路滑动，路形和长度保持不变。点选标记可调整阻挡时长和射程。按 Ctrl + S 保存布局。
+在自由路网编辑页切换到 **部署点**，选择 **采用推荐** 或 **自行布设**。一条直路也能在中点获得推荐地面位。地面位可沿路滑动，高台可在路旁移动。按 Ctrl + S 保存布局。左右工具面板保持固定宽度，调整窗口时中央画布随之变化。
 
 ## 试玩双汐汇流
 
-运行 `builds/Windows/HxlsNext.exe`，点击 **关卡工坊 → 双汐汇流 → 编辑副本 → 试玩**。在两个金色高台和合流点各点一下部署，开始波次。第一波从上路出发，第二波上下两路错时进入同一段栈桥。按 R 重置后试试只放两座高台，观察防线的变化。
+运行 `builds/Windows/HxlsNext.exe`，点击 **关卡工坊 → 双汐汇流 → 编辑副本 → 试玩**。在两个高台各放一座信标塔，合流点布置迟滞陷阱，开始波次。第一波从上路出发，第二波上下两路错时进入同一段栈桥。按 R 重置后试试只放两座信标塔，观察防线的变化。
 
 按 Esc 返回工坊。在 **部署点** 页把盾牌从合流点滑到薄荷色共用路段，再试试滑向上方的支路。前者能拦截两路来敌，后者只拦上路。切回 **路网** 可拖动真正的合流点改变路形，用右侧箭头切换三组出兵设置。详见[双汐汇流练习](docs/creator-guide.md#双汐汇流)和[关卡数据](content/base/stages/twinwake.json)。
 
@@ -57,12 +57,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity.ps1 Studio -Head
 # 在有图形设备的 Windows 会话中生成战斗和工坊截图，支持追加 -English
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity.ps1 Preview
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity.ps1 Studio
+# 可指定工坊窗口尺寸，检查窄窗口下的工具栏、滚动条和第二排部署编号
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity.ps1 Studio -English -StudioWidth 1024 -StudioHeight 768
 
 # 从已验证的 Windows 构建生成离线试玩包
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/package.ps1
 ```
 
-也可在 Unity 菜单 **HXLS** 中检查工程、构建 Windows x64。完整回归会验证标准回放在独立 .NET、Unity 编辑器和 Windows Player 的结果。工坊回归使用临时草稿目录，覆盖首页直达、文件夹拖动、地图归档、导入、3D 选格部署、新建、画线、撤销、保存、重载、试玩、返回原关卡和 32 × 32 地图。截图在 `local/`，打包输出在 `builds/HXLS-Next-Windows.zip`。不要把 `local/` 或 `builds/` 加入版本控制。
+也可在 Unity 菜单 **HXLS** 中检查工程、构建 Windows x64。完整回归会验证标准回放在独立 .NET、Unity 编辑器和 Windows Player 的结果。工坊回归使用临时草稿目录，覆盖工作区缩放、战前选位与单位替换、八点满员部署、首页直达、文件夹拖动、地图归档、导入、3D 选格部署、新建、画线、撤销、保存、重载、试玩、返回原关卡和 32 × 32 地图。截图在 `local/`，打包输出在 `builds/HXLS-Next-Windows.zip`。不要把 `local/` 或 `builds/` 加入版本控制。
 
 ## 目录与指南
 
@@ -81,4 +83,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/package.ps1
 - [开发里程碑与验收](docs/roadmap.md)
 - [协作、依赖升级与提交检查](AGENTS.md)
 
-本工程只包含自主示例和 Unity 模板设置。v1 支持从空白方格图创作单路单波关卡。v2 支持从空白图画路、布设防守位置并试玩，也支持基于已有完整关卡调整路点、站位和多波编队。动态内容包、玩家进度存档与脚本系统留待后续。
+本工程只包含自主示例和 Unity 模板设置。v1 方格地图保留单路单波和空地部署。路网地图使用 v3，地面位和高台只记录位置，出战单位由玩家选择。读取 v2 时会验证原有参数，首次覆盖保存时备份原文件并升级。动态内容包、玩家进度存档与脚本系统留待后续。

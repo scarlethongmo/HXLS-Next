@@ -50,13 +50,12 @@ namespace Hxls.Tests
             Assert.That(e.Current, Is.SameAs(before));
             Assert.That(e.CanUndo || e.Dirty, Is.False);
             e.Redo();
-            Ok(e.SetSiteValue(0, 77));
             var json = JObject.Parse(e.Current.ToJson());
             Assert.That(json["sites"][0]["point"], Is.Null);
             Assert.That((string)json["sites"][0]["road"], Is.EqualTo("channel"));
             var read = StageDraft.Parse(json.ToString());
             SameRoads(before, read);
-            Assert.That(read.Sites[0].HoldTicks, Is.EqualTo(77));
+            Assert.That(read.Sites[0].Kind, Is.EqualTo(SiteKind.Ground));
             Assert.That(read.SitePosition(0), Is.EqualTo(moved.SitePosition(0)));
             Assert.That(new Stage(read).Network.StopsOn(0).Single().Distance, Is.EqualTo(600));
         }
@@ -89,8 +88,8 @@ namespace Hxls.Tests
             Ok(e.PlacePoint(PointKind.Entrance, 50, 100, false, out int start));
             Ok(e.PlacePoint(PointKind.Core, 850, 500, false, out _, start));
             var road = e.Current.Sketch;
-            Ok(e.CheckBlockOnRoad(0, 325, 316, true, out var preview));
-            Ok(e.PlaceBlockOnRoad(0, 325, 316, true));
+            Ok(e.CheckGroundOnRoad(0, 325, 316, true, out var preview));
+            Ok(e.PlaceGroundOnRoad(0, 325, 316, true));
             var n = new Stage(e.Current).Network;
             Assert.That(n.SitePosition(0), Is.EqualTo(preview));
             Assert.That(preview.DistanceSquared(new MapPosition(390, 270)), Is.LessThanOrEqualTo(2));
@@ -111,12 +110,12 @@ namespace Hxls.Tests
             var e = new DraftEditor(StageDraft.BlankRoads("local:offset", "Offset", 9, 6));
             Ok(e.PlacePoint(PointKind.Entrance, 50, 100, false, out int start));
             Ok(e.PlacePoint(PointKind.Core, 850, 500, false, out _, start));
-            Ok(e.PlaceBlockOnRoad(0, 310, 310, false));
+            Ok(e.PlaceGroundOnRoad(0, 310, 310, false));
             var before = e.Current;
             var origin = before.SitePosition(0);
             Assert.That(before.Sites[0].Along, Is.EqualTo(3650));
             e = new DraftEditor(before);
-            Ok(e.SetSiteValue(0, 7));
+            Ok(e.RemoveSite(0));
             e.Undo();
             e.BeginSiteMove(0);
             Ok(e.MoveTo(635, 400, false));
@@ -125,7 +124,7 @@ namespace Hxls.Tests
             Assert.That(e.Current, Is.SameAs(before));
             Assert.That(e.CanUndo || e.Dirty, Is.False);
             e.Redo();
-            Assert.That(e.Current.Sites[0].HoldTicks, Is.EqualTo(7));
+            Assert.That(e.Current.Sites, Is.Empty);
         }
 
         [TestCase("tidegate")]
@@ -143,15 +142,13 @@ namespace Hxls.Tests
             Ok(e.MoveTo(x, y, false));
             Assert.That(e.Current, Is.SameAs(first));
             e.EndStroke();
-            Ok(e.SetSiteValue(0, 85));
             var after = new Stage(e.Current).Network;
             Assert.That(after.Points, Is.SameAs(before.Points));
             Assert.That(after.Roads, Is.SameAs(before.Roads));
             Assert.That(after.Routes, Is.SameAs(before.Routes));
             Assert.That(after.Waves, Is.SameAs(before.Waves));
             Assert.That(after.SitePosition(0), Is.EqualTo(new MapPosition(x, y)));
-            Assert.That(after.Sites[0].HoldTicks, Is.EqualTo(85));
-            Assert.That(before.Sites[0].HoldTicks, Is.EqualTo(60));
+            Assert.That(after.Sites[0].Id, Is.EqualTo(before.Sites[0].Id));
             Assert.That(before.SitePosition(0), Is.Not.EqualTo(after.SitePosition(0)));
         }
 
@@ -163,7 +160,7 @@ namespace Hxls.Tests
             Ok(e.PlacePoint(PointKind.Core, 850, 250, false, out _, start));
             var before = e.Current;
             var preview = before.Sketch.Preview;
-            Assert.That(preview.Sites[0].Kind, Is.EqualTo(SiteKind.Block));
+            Assert.That(preview.Sites[0].Kind, Is.EqualTo(SiteKind.Ground));
             Assert.That(preview.SitePosition(0), Is.EqualTo(new MapPosition(450, 250)));
             Assert.That(before.Sites, Is.Empty);
             Ok(e.StartManualSites(true));
@@ -181,7 +178,7 @@ namespace Hxls.Tests
         {
             var e = new DraftEditor(Load("prism-bay"));
             Ok(e.StartManualSites(false));
-            Ok(e.PlaceBlockOnRoad(1, 350, 250, false));
+            Ok(e.PlaceGroundOnRoad(1, 350, 250, false));
             var initial = e.Current;
             e.BeginSiteMove(0);
             Ok(e.MoveTo(450, 350, false));
@@ -231,7 +228,7 @@ namespace Hxls.Tests
                 previous = next;
             }
             Ok(e.Connect(2, 5));
-            Ok(e.PlaceBlockOnRoad(0, 150, 50, false));
+            Ok(e.PlaceGroundOnRoad(0, 150, 50, false));
             Assert.That(e.Current.Sketch.Points.Count, Is.EqualTo(48));
             Assert.That(e.Current.Sketch.Roads.Count, Is.EqualTo(48));
             Assert.That(e.Current.IsPlayable);
@@ -275,7 +272,7 @@ namespace Hxls.Tests
             int FirstHold(Stage stage)
             {
                 var battle = new Battle(stage);
-                Assert.That(battle.ToggleSite(0));
+                Assert.That(battle.Deploy(0, Roster.Snare));
                 battle.Start();
                 while (battle.Blocks == 0 && battle.Tick < 150) battle.Step();
                 var stopped = battle.Runners.Single(r => r.HeldAt == 0);
@@ -306,15 +303,15 @@ namespace Hxls.Tests
         {
             var e = new DraftEditor(Load("tidegate"));
             Ok(e.RemoveSite(1));
-            Ok(e.PlaceBlockOnRoad(0, 630, 250, false));
-            Ok(e.PlaceBlockOnRoad(0, 280, 250, false));
-            for (int slot = 0; slot < 3; slot++) Ok(e.SetSiteValue(slot, 1));
+            Ok(e.PlaceGroundOnRoad(0, 630, 250, false));
+            Ok(e.PlaceGroundOnRoad(0, 280, 250, false));
+            var trap = Defender.Trap("test:brief", 1);
             e.SketchSettings("Fast", 1, 2);
             var stage = Stage.Parse(e.Current.ToJson());
             Assert.That(stage.Network.StopsOn(0).Select(s => s.Site), Is.EqualTo(new[] { 2, 0, 1 }));
             Assert.That(stage.Network.StopsOn(0).Select(s => s.Distance), Is.EqualTo(new[] { 230, 400, 580 }));
             var battle = new Battle(stage);
-            for (int slot = 0; slot < 3; slot++) Assert.That(battle.ToggleSite(slot));
+            for (int slot = 0; slot < 3; slot++) Assert.That(battle.Deploy(slot, trap));
             battle.Start();
             int count = 0;
             while (battle.State == Phase.Running && battle.Tick < 200)
@@ -340,7 +337,7 @@ namespace Hxls.Tests
         public void ExplicitSplitAndCollapsePreserveExistingBlock(int splitX)
         {
             var e = new DraftEditor(Load("twinwake"));
-            Ok(e.PlaceBlockOnRoad(6, 805, 450, false));
+            Ok(e.PlaceGroundOnRoad(6, 805, 450, false));
             var initial = e.Current;
             Ok(e.InsertBend(6, splitX, 450, false));
             Assert.That(e.Current.SitePosition(3), Is.EqualTo(initial.SitePosition(3)));
@@ -356,7 +353,7 @@ namespace Hxls.Tests
         {
             var e = new DraftEditor(Load("prism-bay"));
             Ok(e.StartManualSites(false));
-            Ok(e.PlaceBlockOnRoad(3, 950, 350, false));
+            Ok(e.PlaceGroundOnRoad(3, 950, 350, false));
             var position = e.Current.SitePosition(0);
             Ok(e.PlacePoint(PointKind.Waypoint, 900, 350, false, out int bend, split: new[] { 3 }));
             Assert.That(e.Current.Sites[0].Road, Is.EqualTo(9));
@@ -386,7 +383,7 @@ namespace Hxls.Tests
             }
             var before = StageDraft.Parse(doc.ToString());
             var e = new DraftEditor(before);
-            Ok(e.PlaceBlockOnRoad(0, 200, 150, false));
+            Ok(e.PlaceGroundOnRoad(0, 200, 150, false));
             SameRoads(before, e.Current);
             var stops = Stage.Parse(e.Current.ToJson()).Network.StopsOn(0);
             Assert.That(stops.Count(s => s.Site == 3), Is.EqualTo(22));

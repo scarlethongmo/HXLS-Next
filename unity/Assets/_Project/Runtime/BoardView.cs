@@ -18,7 +18,8 @@ namespace Hxls.Player
         private readonly Material source;
         private readonly Dictionary<string, Material> palette = new Dictionary<string, Material>();
         private readonly Dictionary<int, Transform> units = new Dictionary<int, Transform>();
-        private readonly Dictionary<int, Transform> towers = new Dictionary<int, Transform>();
+        private readonly Dictionary<int, Transform> deployedModels = new Dictionary<int, Transform>();
+        private readonly Dictionary<int, Defender> displayed = new Dictionary<int, Defender>();
         private readonly HashSet<int> active = new HashSet<int>();
         private readonly Transform highlight;
         private const string Teal = "56F5D3", Gold = "FFC776", Coral = "FF795D";
@@ -87,6 +88,7 @@ namespace Hxls.Player
             return Vector3.Lerp(Center(map.Route[index]), Center(map.Route[index+1]), t) + Vector3.up*.36f;
         }
 
+        public float PixelsPerTile => camera.pixelHeight / (2 * camera.orthographicSize);
         public Vector2 ScreenPoint(int cell) => camera.WorldToScreenPoint(Placement(cell));
 
         public int Pick(Vector2 cursor)
@@ -108,11 +110,20 @@ namespace Hxls.Player
             Object.Destroy(beam.gameObject, .09f);
         }
 
-        public void Draw(int hover, float alpha)
+        public void Draw(int hover, float alpha, Defender preview = null)
         {
-            camera.orthographicSize = Mathf.Max((.96f*map.Height + .31f*map.Width + 1)*.59f,
-                (.96f*map.Width + .31f*map.Height + 1)*.55f / camera.aspect);
-            if (map.Network != null) ShowSite(hover);
+            // Reserve the deployment dock in screen pixels. Project and pick
+            // through the same camera, including after a live window resize.
+            float width = Mathf.Max(1, camera.pixelWidth);
+            float height = Mathf.Max(1, camera.pixelHeight);
+            float dock = map.Network != null && battle.State == Phase.Planning ? 288 : 0;
+            float across = .96f * map.Width + .31f * map.Height + 1;
+            float down = .96f * map.Height + .31f * map.Width + 1;
+            camera.orthographicSize = Mathf.Max(down * .46f * height / Mathf.Max(1, height - 164),
+                across * .54f * height / Mathf.Max(1, width - dock));
+            camera.transform.position = -camera.transform.forward * 25 +
+                camera.transform.right * (dock * camera.orthographicSize / height);
+            if (map.Network != null) ShowSite(hover, preview);
             else
             {
                 highlight.gameObject.SetActive(hover >= 0 && !map.Route.Contains(hover));
@@ -121,29 +132,38 @@ namespace Hxls.Player
             DrawRunners(alpha);
         }
 
-        public void SyncTowers()
+        public void SyncDeployments()
         {
-            foreach (var cell in towers.Keys.Where(i => !battle.Towers.Contains(i)).ToArray())
+            foreach (var cell in deployedModels.Keys.Where(i => !battle.DeploymentOrder.Contains(i) ||
+                displayed[i] != battle.UnitAt(i)).ToArray())
             {
-                Object.Destroy(towers[cell].gameObject);
-                towers.Remove(cell);
+                deployedModels[cell].gameObject.SetActive(false);
+                Object.Destroy(deployedModels[cell].gameObject);
+                displayed.Remove(cell);
+                deployedModels.Remove(cell);
             }
-            foreach (int cell in battle.Towers)
+            foreach (int cell in battle.DeploymentOrder)
             {
-                if (towers.ContainsKey(cell)) continue;
+                if (deployedModels.ContainsKey(cell)) continue;
                 var c = Placement(cell);
-                if (map.Network != null && map.Network.Sites[cell].Kind == SiteKind.Block)
+                var unit = displayed[cell] = battle.UnitAt(cell);
+                if (unit != null && unit.Role != DefenderRole.Tower)
                 {
-                    towers.Add(cell, BuildBarrier(c));
+                    deployedModels.Add(cell, unit.Role == DefenderRole.Duelist ? BuildGuard(c) : BuildBarrier(c));
+                    continue;
+                }
+                if (unit == Roster.Watch)
+                {
+                    deployedModels.Add(cell, BuildWatchtower(c));
                     continue;
                 }
                 var stand = Shape("Beacon", PrimitiveType.Cylinder, c+Vector3.up*.28f, new Vector3(.57f,.28f,.57f), "143147");
                 Shape("Lens", PrimitiveType.Cylinder, c+Vector3.up*.62f, new Vector3(.68f,.08f,.68f), Gold).SetParent(stand, true);
                 Shape("Light", PrimitiveType.Sphere, c+Vector3.up*.93f, Vector3.one*.4f, "FFF1BB").SetParent(stand, true);
-                towers.Add(cell, stand);
+                deployedModels.Add(cell, stand);
             }
             if (map.Network != null)
-                for (int i = 0; i < vacant.Length; i++) vacant[i].gameObject.SetActive(!towers.ContainsKey(i));
+                for (int i = 0; i < vacant.Length; i++) vacant[i].gameObject.SetActive(!deployedModels.ContainsKey(i));
         }
 
         private void DrawRunners(float alpha)

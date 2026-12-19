@@ -21,16 +21,18 @@ namespace Hxls.Tests
             ((JArray)d["points"]).Insert(1, new JObject { ["id"] = "lock", ["x"] = 450, ["y"] = 250 });
             d["roads"][0]["to"] = "lock";
             ((JArray)d["roads"]).Add(new JObject { ["id"] = "out", ["from"] = "lock", ["to"] = "east" });
-            d["sites"][0] = new JObject { ["id"] = "gate", ["kind"] = "block", ["point"] = "lock", ["holdTicks"] = 60 };
+            d["sites"][0] = new JObject { ["id"] = "gate", ["kind"] = "ground", ["point"] = "lock" };
             return StageDraft.Parse(d.ToString());
         }
 
         private static void Ok(RouteIssue result) => Assert.That(result, Is.EqualTo(RouteIssue.None));
 
-        private static Battle Play(StageDraft draft)
+        private static Battle Play(StageDraft draft, int hold = 60, int range = 360)
         {
             var battle = new Battle(Stage.Parse(draft.ToJson()));
-            for (int i = 0; i < draft.Sites.Count; i++) Assert.That(battle.ToggleSite(i));
+            for (int i = 0; i < draft.Sites.Count; i++) Assert.That(battle.Deploy(i,
+                draft.Sites[i].Kind == SiteKind.Ground ? Defender.Trap("test:trap", hold) :
+                Defender.Tower("test:tower", range, 17)));
             battle.Start();
             while (battle.State == Phase.Running && battle.Tick < 2000) battle.Step();
             Assert.That(battle.State, Is.Not.EqualTo(Phase.Running));
@@ -43,9 +45,7 @@ namespace Hxls.Tests
         public void TidegateDependsOnRadiusAndHold(int hold, int range, Phase phase, int tick, int life)
         {
             var e = new DraftEditor(Load("tidegate"));
-            Ok(e.SetSiteValue(0, hold));
-            Ok(e.SetSiteValue(1, range));
-            var b = Play(e.Current);
+            var b = Play(e.Current, hold, range);
             Assert.That((b.State, b.Tick, b.Blocks, b.Health), Is.EqualTo((phase, tick, 2, life)));
             Assert.That(b.Defeated, Is.EqualTo(life));
         }
@@ -64,15 +64,10 @@ namespace Hxls.Tests
             Assert.That(frozen.Sketch.AutomaticSites, Is.False);
             Assert.That(Play(frozen).Tick, Is.EqualTo(314));
             Assert.Throws<NotSupportedException>(() => ((IList<DeploymentSite>)frozen.Sites).Clear());
-            Ok(e.SetSiteValue(0, 140));
-            Ok(e.SetSiteValue(2, 220));
             e.UseAutomaticSites();
             Assert.That(e.Current.ToJson(), Is.EqualTo(source.ToJson()));
             e.Undo();
-            Assert.That(e.Current.Sites[2].Range, Is.EqualTo(220));
-            Assert.That(e.Current.Sites[0].HoldTicks, Is.EqualTo(140));
-            e.Undo();
-            e.Undo();
+            Assert.That(e.Current.Sites, Is.EqualTo(frozen.Sites));
             e.Undo();
             Assert.That(e.Dirty || e.CanUndo, Is.False);
             Ok(e.StartManualSites(false));
@@ -94,10 +89,10 @@ namespace Hxls.Tests
             Assert.That(reopened.Sites, Is.Empty);
             Assert.Throws<InvalidDataException>(() => Stage.Parse(json));
             var restored = new DraftEditor(reopened);
-            if (n.Sites[0].OnRoad) Ok(restored.PlaceBlockOnRoad(n.Sites[0].Road, 450, 250, false));
-            else Ok(restored.PlaceBlock(n.Sites[0].Point));
+            if (n.Sites[0].OnRoad) Ok(restored.PlaceGroundOnRoad(n.Sites[0].Road, 450, 250, false));
+            else Ok(restored.PlaceGround(n.Sites[0].Point));
             var ready = Stage.Parse(restored.Current.ToJson()).Network;
-            Assert.That(ready.Sites.Single().Kind, Is.EqualTo(SiteKind.Block));
+            Assert.That(ready.Sites.Single().Kind, Is.EqualTo(SiteKind.Ground));
             Assert.That(ready.Roads, Is.EqualTo(n.Roads));
             Assert.That(ready.Routes.Select(r => r.Length), Is.EqualTo(n.Routes.Select(r => r.Length)));
             Assert.That(ready.UnitCount, Is.EqualTo(n.UnitCount));
@@ -135,10 +130,10 @@ namespace Hxls.Tests
         {
             var e = new DraftEditor(Load(file));
             var before = e.Current;
-            Ok(e.CheckBlockOnRoad(road, x, y, false));
+            Ok(e.CheckGroundOnRoad(road, x, y, false));
             Assert.That(e.Current, Is.SameAs(before));
             Assert.That(e.CanUndo, Is.False);
-            Ok(e.PlaceBlockOnRoad(road, x, y, false));
+            Ok(e.PlaceGroundOnRoad(road, x, y, false));
             var n = Stage.Parse(e.Current.ToJson()).Network;
             var site = n.Sites.Last();
             Assert.That(site.OnRoad);
@@ -148,14 +143,14 @@ namespace Hxls.Tests
             Assert.That(n.SitePosition(n.Sites.Count - 1), Is.EqualTo(new MapPosition(x, y)));
             Assert.That(n.Roads, Is.EqualTo(before.Network?.Roads ?? before.Sketch.Roads));
             Assert.That(n.Points, Is.EqualTo(before.Network?.Points ?? before.Sketch.Points));
-            Assert.That(site.HoldTicks, Is.EqualTo(60));
+            Assert.That(site.Kind, Is.EqualTo(SiteKind.Ground));
             e.Undo();
             Assert.That(e.Current, Is.SameAs(before));
             // Test spacing against an endpoint or an existing gate, never a plain bend.
             int blockedX = file == "prism-bay" ? 1020 : x - 90;
-            var rejected = e.CheckBlockOnRoad(road, blockedX, y, false);
+            var rejected = e.CheckGroundOnRoad(road, blockedX, y, false);
             Assert.That(rejected, Is.Not.EqualTo(RouteIssue.None));
-            Assert.That(e.PlaceBlockOnRoad(road, blockedX, y, false), Is.EqualTo(rejected));
+            Assert.That(e.PlaceGroundOnRoad(road, blockedX, y, false), Is.EqualTo(rejected));
             Assert.That(e.Current, Is.SameAs(before));
             e.Redo();
             Assert.That(new Stage(e.Current).Network.Sites.Last(), Is.EqualTo(site));
@@ -170,12 +165,12 @@ namespace Hxls.Tests
             Assert.That(e.Current.Sketch.Issue, Is.EqualTo(SketchIssue.MissingEntrance));
             Ok(e.PlacePoint(PointKind.Entrance, 50, 250, false, out int a));
             Ok(e.PlacePoint(PointKind.Waypoint, 450, 250, false, out int m, a));
-            Assert.That(e.PlaceBlock(m), Is.EqualTo(RouteIssue.BlockAnchor));
+            Assert.That(e.PlaceGround(m), Is.EqualTo(RouteIssue.GroundAnchor));
             Ok(e.PlacePoint(PointKind.Core, 850, 250, false, out int c, m));
-            Ok(e.PlaceBlock(m));
-            Assert.That(e.PlaceBlock(a), Is.EqualTo(RouteIssue.BlockAnchor));
-            Assert.That(e.PlaceBlock(c), Is.EqualTo(RouteIssue.BlockAnchor));
-            Assert.That(e.PlaceBlock(m), Is.EqualTo(RouteIssue.SiteOccupied));
+            Ok(e.PlaceGround(m));
+            Assert.That(e.PlaceGround(a), Is.EqualTo(RouteIssue.GroundAnchor));
+            Assert.That(e.PlaceGround(c), Is.EqualTo(RouteIssue.GroundAnchor));
+            Assert.That(e.PlaceGround(m), Is.EqualTo(RouteIssue.SiteOccupied));
             Assert.That(e.Connect(m, 0), Is.EqualTo(RouteIssue.PlatformLinked));
             Assert.That(e.SetPointKind(0, PointKind.Entrance), Is.EqualTo(RouteIssue.PlatformLinked));
             e.MarkSaved();
@@ -204,7 +199,7 @@ namespace Hxls.Tests
         {
             var e = new DraftEditor(Load("prism-bay"));
             Ok(e.StartManualSites(false));
-            Ok(e.PlaceBlockOnRoad(1, 450, 350, false));
+            Ok(e.PlaceGroundOnRoad(1, 450, 350, false));
             var graph = e.Current.Sketch;
             Assert.That(graph.Roads.Count, Is.EqualTo(9));
             Assert.That(graph.Points.Count, Is.EqualTo(9));
@@ -220,14 +215,14 @@ namespace Hxls.Tests
         {
             var e = new DraftEditor(VertexGate());
             var initial = e.Current;
-            Assert.That(e.CheckBlock(0), Is.EqualTo(RouteIssue.BlockAnchor));
-            Assert.That(e.CheckBlock(1), Is.EqualTo(RouteIssue.SiteOccupied));
-            Assert.That(e.CheckBlockOnRoad(0, 149, 250, false), Is.EqualTo(RouteIssue.MarkerSpacing));
-            Ok(e.CheckBlockOnRoad(0, 150, 250, false));
+            Assert.That(e.CheckGround(0), Is.EqualTo(RouteIssue.GroundAnchor));
+            Assert.That(e.CheckGround(1), Is.EqualTo(RouteIssue.SiteOccupied));
+            Assert.That(e.CheckGroundOnRoad(0, 149, 250, false), Is.EqualTo(RouteIssue.MarkerSpacing));
+            Ok(e.CheckGroundOnRoad(0, 150, 250, false));
             Ok(e.RemoveSite(0));
             e.BeginMove(1);
             Ok(e.MoveTo(550, 250, false));
-            Ok(e.CheckBlock(1));
+            Ok(e.CheckGround(1));
             Ok(e.CheckPlatform(250, 150, false));
             Ok(e.MoveTo(600, 250, false));
             e.EndStroke();
@@ -265,28 +260,21 @@ namespace Hxls.Tests
         }
 
         [Test]
-        public void CapacityAndValueChecksNeverPolluteHistory()
+        public void CapacityAndInvalidRemovalsNeverPolluteHistory()
         {
             var e = new DraftEditor(Load("tidegate"));
             foreach (int x in new[] { 50, 150, 250, 350, 450, 550 }) Ok(e.PlacePlatform(x, 50, false));
             Assert.That(e.Current.Sites.Count, Is.EqualTo(8));
             e.MarkSaved();
-            Assert.That(e.CheckBlockOnRoad(0, 650, 250, false), Is.EqualTo(RouteIssue.SiteLimit));
-            Assert.That(e.CheckBlock(1), Is.EqualTo(RouteIssue.SiteLimit));
+            Assert.That(e.CheckGroundOnRoad(0, 650, 250, false), Is.EqualTo(RouteIssue.SiteLimit));
+            Assert.That(e.CheckGround(1), Is.EqualTo(RouteIssue.SiteLimit));
             Assert.That(e.CheckPlatform(650, 50, false), Is.EqualTo(RouteIssue.SiteLimit));
             Assert.That(e.PlacePlatform(650, 50, false), Is.EqualTo(RouteIssue.SiteLimit));
-            Assert.That(e.PlaceBlockOnRoad(0, 650, 250, false), Is.EqualTo(RouteIssue.SiteLimit));
-            Assert.That(e.SetSiteValue(0, 0), Is.EqualTo(RouteIssue.InvalidSetting));
-            Assert.That(e.SetSiteValue(0, 301), Is.EqualTo(RouteIssue.InvalidSetting));
-            Assert.That(e.SetSiteValue(1, 49), Is.EqualTo(RouteIssue.InvalidSetting));
-            Assert.That(e.SetSiteValue(1, 801), Is.EqualTo(RouteIssue.InvalidSetting));
+            Assert.That(e.PlaceGroundOnRoad(0, 650, 250, false), Is.EqualTo(RouteIssue.SiteLimit));
             Assert.That(e.RemoveSite(-1), Is.EqualTo(RouteIssue.Outside));
-            Ok(e.SetSiteValue(1, 100));
             Assert.That(e.Dirty, Is.False);
-            Ok(e.SetSiteValue(0, 300));
-            Ok(e.SetSiteValue(1, 800));
             var n = Stage.Parse(e.Current.ToJson()).Network;
-            Assert.That((n.Sites[0].HoldTicks, n.Sites[1].Range), Is.EqualTo((300, 800)));
+            Assert.That(n.Sites.Count, Is.EqualTo(8));
             Assert.That(n.Sites.Select(s => s.Id).Distinct().Count(), Is.EqualTo(8));
         }
 

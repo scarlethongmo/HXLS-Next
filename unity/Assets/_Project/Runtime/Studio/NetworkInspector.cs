@@ -13,11 +13,10 @@ namespace Hxls.Player
 
         private void BindNetworkTools()
         {
-            Bind("snap", T("方格吸附", "Snap to grid"), () => { canvas.Snap = !canvas.Snap; Refresh(); Guide(); });
-            Bind("ranges", T("高台射程", "Ranges"), () => { canvas.Ranges = !canvas.Ranges; Refresh(); });
-            Label("gate-label", T("阻挡", "Gate"));
+            Bind("snap", T("吸附", "Snap"), () => { canvas.Snap = !canvas.Snap; Refresh(); Guide(); });
+            Label("ground-label", T("地面", "Ground"));
             Label("platform-label", T("高台", "Platform"));
-            root.Q("gate-symbol").generateVisualContent += c => Post(c.painter2D, new Vector2(11,11), 9, true);
+            root.Q("ground-symbol").generateVisualContent += c => Post(c.painter2D, new Vector2(11,11), 9, true);
             root.Q("platform-symbol").generateVisualContent += c => Post(c.painter2D, new Vector2(11,11), 10, false);
             root.Q<Button>("prev-group").clicked += () => SelectGroup(-1);
             root.Q<Button>("next-group").clicked += () => SelectGroup(1);
@@ -48,7 +47,6 @@ namespace Hxls.Player
             var wave = net.Waves[waveIndex];
             var group = wave.Groups[groupIndex];
             root.Q("snap").EnableInClassList("selected", canvas.Snap);
-            root.Q("ranges").EnableInClassList("selected", canvas.Ranges);
             Label("tool-mode", canvas.Snap ? T("吸附格心", "Snap on") : T("自由移动", "Free move"));
             var route = (char)('A' + group.Route);
             int n = waveIndex + 1;
@@ -61,8 +59,8 @@ namespace Hxls.Player
             count.Set(group.Count, T($"本波共 {wave.Count} 个", $"{wave.Count} this wave"), RoadNetwork.MaxGroupSize);
             gap.Set(group.Interval, Seconds(group.Interval) + T(" / 次", " / unit"));
             delay.Set(group.Delay, Seconds(group.Delay));
-            Label("length", T($"{net.Routes.Count} 路   ·   {net.Waves.Count} 波   ·   {d.UnitCount} 个目标",
-                $"{net.Routes.Count} routes   ·   {net.Waves.Count} waves   ·   {d.UnitCount} units"));
+            Label("length", T($"{net.Routes.Count} 路 · {net.Waves.Count} 波 · {d.UnitCount} 个目标",
+                $"{net.Routes.Count} routes · {net.Waves.Count} waves · {d.UnitCount} units"));
             Label("timing-label", T($"第 {n} 波时间轴   ·   等待 {Seconds(wave.Delay)}",
                 $"WAVE {n}   ·   Wait {Seconds(wave.Delay)}"));
             Label("travel-value", Seconds(wave.Delay + wave.Groups.Min(g =>

@@ -175,22 +175,22 @@ namespace Hxls.Content
                 sites.All(s => p.DistanceSquared(s.Position(points, Roads)) >= spacing2);
 
             // Prefer a shared junction, breaking ties by distance to the core then point order.
-            var gate = Enumerable.Range(0, Points.Count).Where(i => FreeMarker(Points[i].Position))
+            var anchor = Enumerable.Range(0, Points.Count).Where(i => FreeMarker(Points[i].Position))
                 .OrderByDescending(i => routes.Count(r => r.Nodes.Contains(i)))
                 .ThenBy(i => Points[i].Position.DistanceSquared(objective)).DefaultIfEmpty(-1).First();
-            var block = new DeploymentSite("gate", gate, SiteKind.Block, 0, DeploymentSite.DefaultHold);
-            if (gate >= 0) sites.Add(block);
+            var ground = new DeploymentSite("gate", anchor, SiteKind.Ground);
+            if (anchor >= 0) sites.Add(ground);
             else
             {
                 // A direct entrance-to-core road has no intermediate vertices.
                 // Suggest a legal midpoint without editing the author's drawing.
                 int road = Enumerable.Range(0, Roads.Count)
-                    .Where(i => FreeMarker(block.On(i, DeploymentSite.AlongScale / 2).Position(points, Roads)))
+                    .Where(i => FreeMarker(ground.On(i, DeploymentSite.AlongScale / 2).Position(points, Roads)))
                     .OrderByDescending(i => routes.Count(r => r.Roads.Contains(i)))
                     .DefaultIfEmpty(-1).First();
-                if (road >= 0) sites.Add(block.On(road, DeploymentSite.AlongScale / 2));
+                if (road >= 0) sites.Add(ground.On(road, DeploymentSite.AlongScale / 2));
             }
-            MapPosition? gatePosition = sites.Count == 0 ? null : sites[0].Position(points, Roads);
+            MapPosition? groundPosition = sites.Count == 0 ? null : sites[0].Position(points, Roads);
 
             // Pick up to two nearby off-road stands, in row-major order on equal scores.
             // The grid is only a search aid. No authored position is quantised here.
@@ -203,7 +203,7 @@ namespace Hxls.Content
                     {
                         var p = new MapPosition(x, y);
                         int score = p.DistanceSquared(objective);
-                        if (gatePosition.HasValue) score += p.DistanceSquared(gatePosition.Value);
+                        if (groundPosition.HasValue) score += p.DistanceSquared(groundPosition.Value);
                         if (score >= best || !FreeMarker(p)) continue;
                         if (Roads.Any(r => RoadNetwork.NearRoad(p, Points[r.From].Position, Points[r.To].Position))) continue;
                         stand = p;
@@ -212,7 +212,7 @@ namespace Hxls.Content
                 if (best == int.MaxValue) break;
                 int at = points.Count;
                 points.Add(new Waypoint(RoadNetwork.FreshId("stand", points.Select(p => p.Id)), stand));
-                sites.Add(new DeploymentSite("tower" + slot, at, SiteKind.Platform, DeploymentSite.DefaultRange, 0));
+                sites.Add(new DeploymentSite("tower" + slot, at, SiteKind.Platform));
             }
         }
     }

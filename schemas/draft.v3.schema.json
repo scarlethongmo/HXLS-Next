@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HXLS Next · editable road network",
+  "description": "An authored network may be saved without sites. A sketch may also have unfinished roads. The C# validator checks references and spacing.",
+  "type": "object",
+  "unevaluatedProperties": false,
+  "required": ["formatVersion", "id", "title", "width", "height", "health", "travelTicks", "core", "points", "roads"],
+  "properties": {
+    "formatVersion": { "const": 3 },
+    "id": { "$ref": "stage.v3.schema.json#/properties/id" },
+    "title": { "$ref": "stage.v3.schema.json#/properties/title" },
+    "width": { "$ref": "stage.v3.schema.json#/properties/width" },
+    "height": { "$ref": "stage.v3.schema.json#/properties/height" },
+    "health": { "$ref": "stage.v3.schema.json#/properties/health" },
+    "travelTicks": { "$ref": "stage.v3.schema.json#/properties/travelTicks" },
+    "sites": {
+      "description": "Omission on sketches enables automatic placement. An empty list means manual placement with no sites, which cannot be played.",
+      "type": "array", "maxItems": 8,
+      "items": { "$ref": "stage.v3.schema.json#/$defs/site" }
+    }
+  },
+  "oneOf": [
+    {
+      "required": ["routes", "sites", "waves"],
+      "properties": {
+        "core": { "$ref": "stage.v3.schema.json#/properties/core" },
+        "points": { "$ref": "stage.v3.schema.json#/properties/points" },
+        "roads": { "$ref": "stage.v3.schema.json#/properties/roads" },
+        "routes": { "$ref": "stage.v3.schema.json#/properties/routes" },
+        "waves": { "$ref": "stage.v3.schema.json#/properties/waves" }
+      }
+    },
+    {
+      "required": ["draftType", "entrances"],
+      "properties": {
+        "draftType": { "const": "sketch" },
+        "core": { "oneOf": [{ "type": "null" }, { "$ref": "stage.v3.schema.json#/$defs/key" }] },
+        "entrances": {
+          "type": "array", "maxItems": 8, "uniqueItems": true,
+          "items": { "$ref": "stage.v3.schema.json#/$defs/key" }
+        },
+        "points": {
+          "type": "array", "maxItems": 48,
+          "items": { "$ref": "stage.v3.schema.json#/$defs/point" }
+        },
+        "roads": {
+          "type": "array", "maxItems": 48,
+          "items": { "$ref": "stage.v3.schema.json#/$defs/road" }
+        }
+      }
+    }
+  ]
+}

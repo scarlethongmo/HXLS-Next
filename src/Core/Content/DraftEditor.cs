@@ -75,7 +75,7 @@ namespace Hxls.Content
         // Recompute from the start snapshot. A rejected drop or a return to the start creates no history.
         public RouteIssue MoveTo(int x, int y, bool snap)
         {
-            if (movingBlock >= 0) return SlideBlock(x, y, snap);
+            if (movingGround >= 0) return SlideGround(x, y, snap);
             if (moving < 0) throw new InvalidOperationException("Begin a waypoint or deployment move first");
             var d = strokeStart;
             if (!TryPosition(x, y, snap, out var to))
@@ -141,7 +141,7 @@ namespace Hxls.Content
 
         public RouteIssue DragTo(int cell)
         {
-            if (!Drawing || moving >= 0 || movingBlock >= 0) throw new InvalidOperationException("Begin a grid stroke first");
+            if (!Drawing || moving >= 0 || movingGround >= 0) throw new InvalidOperationException("Begin a grid stroke first");
             RejectedCell = -1;
             var path = new List<int>(Current.Route);
             if (cell < 0 || cell >= Current.Width * Current.Height) return RouteIssue.Outside;
@@ -188,7 +188,7 @@ namespace Hxls.Content
             if (!Drawing) return;
             if (Current != strokeStart) Record(strokeStart);
             strokeStart = null;
-            moving = movingBlock = -1;
+            moving = movingGround = -1;
         }
 
         private void Record(StageDraft previous)

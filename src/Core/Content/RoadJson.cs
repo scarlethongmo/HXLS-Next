@@ -109,26 +109,32 @@ namespace Hxls.Content
         {
             var sites = new List<DeploymentSite>();
             var siteIds = new Ids();
+            bool legacy = Int(obj, "formatVersion") == 2;
             foreach (var token in Items(obj, "sites", RoadNetwork.MaxSites, 0))
             {
                 if (!(token is JObject o)) throw new InvalidDataException("Expected deployment site");
                 string kind = Text(o, "kind");
                 bool platform = kind == "platform";
-                if (!platform && kind != "block") throw new InvalidDataException($"Unknown site type at {o.Path}");
+                if (!platform && kind != (legacy ? "block" : "ground"))
+                    throw new InvalidDataException($"Unknown site type at {o.Path}");
+                // v2 mixed combat stats into positions. Validate old input just
+                // as strictly, then keep only the anchors for the current model.
+                if (legacy)
+                {
+                    string field = platform ? "range" : "holdTicks";
+                    StageDraft.InRange(Int(o, field), field, platform ? 800 : 300, platform ? 50 : 1);
+                    o.Remove(field);
+                }
                 if (!platform && o.ContainsKey("road"))
                 {
-                    Fields(o, "id", "kind", "road", "along", "holdTicks");
-                    sites.Add(new DeploymentSite(siteIds.Add(o), -1, SiteKind.Block, 0,
-                        StageDraft.InRange(Int(o, "holdTicks"), "holdTicks", DeploymentSite.MaxHold),
-                        roadIds.Resolve(o["road"]),
+                    Fields(o, "id", "kind", "road", "along");
+                    sites.Add(new DeploymentSite(siteIds.Add(o), -1, SiteKind.Ground, roadIds.Resolve(o["road"]),
                         StageDraft.InRange(Int(o, "along"), "along", DeploymentSite.AlongScale - 1)));
                     continue;
                 }
-                Fields(o, "id", "kind", "point", platform ? "range" : "holdTicks");
-                int at = pointIds.Resolve(o["point"]);
-                sites.Add(new DeploymentSite(siteIds.Add(o), at, platform ? SiteKind.Platform : SiteKind.Block,
-                    platform ? StageDraft.InRange(Int(o, "range"), "range", DeploymentSite.MaxRange, DeploymentSite.MinRange) : 0,
-                    platform ? 0 : StageDraft.InRange(Int(o, "holdTicks"), "holdTicks", DeploymentSite.MaxHold)));
+                Fields(o, "id", "kind", "point");
+                sites.Add(new DeploymentSite(siteIds.Add(o), pointIds.Resolve(o["point"]),
+                    platform ? SiteKind.Platform : SiteKind.Ground));
             }
             return sites;
         }
@@ -162,7 +168,7 @@ namespace Hxls.Content
                 {
                     if (!used.Add(site.Point)) throw new InvalidDataException("A platform needs a separate point");
                 }
-                else if (!site.OnRoad && !used.Contains(site.Point)) throw new InvalidDataException("A block must be on a route");
+                else if (!site.OnRoad && !used.Contains(site.Point)) throw new InvalidDataException("A ground site must be on a route");
             }
             if (used.Count != points.Count) throw new InvalidDataException("Unused point");
 
@@ -198,20 +204,19 @@ namespace Hxls.Content
                 if (s.OnRoad)
                     return new JObject
                     {
-                        ["id"] = s.Id, ["kind"] = "block", ["road"] = roads[s.Road].Id,
-                        ["along"] = s.Along, ["holdTicks"] = s.HoldTicks
+                        ["id"] = s.Id, ["kind"] = "ground", ["road"] = roads[s.Road].Id,
+                        ["along"] = s.Along
                     };
                 bool platform = s.Kind == SiteKind.Platform;
                 return new JObject
                 {
-                    ["id"] = s.Id, ["kind"] = platform ? "platform" : "block", ["point"] = Point(s.Point),
-                    [platform ? "range" : "holdTicks"] = platform ? s.Range : s.HoldTicks
+                    ["id"] = s.Id, ["kind"] = platform ? "platform" : "ground", ["point"] = Point(s.Point)
                 };
             }
             int core = n?.Core ?? sketch.Core;
             var doc = new JObject
             {
-                ["formatVersion"] = 2, ["id"] = draft.Id, ["title"] = draft.Title,
+                ["formatVersion"] = 3, ["id"] = draft.Id, ["title"] = draft.Title,
                 ["width"] = draft.Width, ["height"] = draft.Height, ["health"] = draft.Health,
                 ["travelTicks"] = draft.TravelTicks, ["core"] = core < 0 ? null : Point(core),
                 ["points"] = new JArray(points.Select(p => new JObject

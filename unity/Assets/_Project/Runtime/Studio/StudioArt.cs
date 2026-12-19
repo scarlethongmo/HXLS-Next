@@ -22,9 +22,9 @@ namespace Hxls.Player
             Dot(p, Mint, at, size * .4f);
         }
 
-        public static void Post(Painter2D p, Vector2 at, float size, bool gate)
+        public static void Post(Painter2D p, Vector2 at, float size, bool ground)
         {
-            if (!gate)
+            if (!ground)
             {
                 Dot(p, Gold, at, size);
                 Dot(p, Ink, at, size * .75f);
@@ -122,7 +122,7 @@ namespace Hxls.Player
                 case "link":
                     Draw(V(3,17), V(11,5), V(19,13));
                     Dot(p,c,V(3,17),3); Dot(p,c,V(11,5),3); Dot(p,c,V(19,13),3); break;
-                case "site-block": Post(p, V(11,11), 9, true); break;
+                case "site-ground": Post(p, V(11,11), 9, true); break;
                 case "site-platform": Post(p, V(11,11), 10, false); break;
                 case "site-select": case "move-point":
                     Draw(V(11,2),V(11,20)); Draw(V(2,11),V(20,11));
@@ -131,9 +131,6 @@ namespace Hxls.Player
                 case "sketch-snap": case "snap":
                     Draw(V(7,2), V(7,20)); Draw(V(15,2), V(15,20));
                     Draw(V(2,7), V(20,7)); Draw(V(2,15), V(20,15)); break;
-                case "ranges":
-                    Dot(p,c,V(11,11),3); p.BeginPath(); p.Arc(V(11,11),9,Angle.Degrees(0),Angle.Degrees(360));
-                    p.strokeColor = c; p.lineWidth = 1.8f; p.Stroke(); break;
                 case "open":
                     Draw(V(2,18), V(2,4), V(9,4), V(11,7), V(19,7), V(19,10));
                     Draw(V(2,18), V(5,10), V(21,10), V(18,18), V(2,18)); break;

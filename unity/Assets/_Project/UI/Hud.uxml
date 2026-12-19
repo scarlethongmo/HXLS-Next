@@ -11,6 +11,17 @@
             <ui:Label name="readout" class="counter" />
             <ui:Button name="workshop" text="Workshop" class="workshop-button" />
         </ui:VisualElement>
+        <ui:ScrollView name="loadout" mode="Vertical" horizontal-scroller-visibility="Hidden" style="display: none;">
+            <ui:VisualElement class="row">
+                <ui:Label name="loadout-title" />
+                <ui:Label name="loadout-count" />
+            </ui:VisualElement>
+            <ui:VisualElement name="slot-list" />
+            <ui:Label name="selected-slot" />
+            <ui:VisualElement name="unit-options" />
+            <ui:Button name="withdraw" />
+            <ui:Label name="choice-help" />
+        </ui:ScrollView>
         <ui:VisualElement class="row bottom">
             <ui:Label name="prompt" class="prompt" />
             <ui:VisualElement class="buttons">
@@ -42,10 +53,6 @@
                     <ui:ScrollView name="directory" horizontal-scroller-visibility="Hidden" />
                     <ui:Button name="folder-edit" />
                 </ui:VisualElement>
-                <ui:VisualElement name="shelf">
-                    <ui:Label name="shelf-title" class="subtle clip" enable-rich-text="false" />
-                    <ui:ScrollView name="home-list" horizontal-scroller-visibility="Hidden" />
-                </ui:VisualElement>
                 <ui:VisualElement name="detail" class="sheet">
                     <ui:VisualElement class="tools">
                         <ui:Label name="home-title" class="clip section-title" enable-rich-text="false" />
@@ -69,6 +76,10 @@
                         <ui:Button name="empty-copy" />
                         <ui:Button name="empty-new" class="accent" />
                     </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement name="shelf">
+                    <ui:Label name="shelf-title" class="subtle clip" enable-rich-text="false" />
+                    <ui:ScrollView name="home-list" horizontal-scroller-visibility="Hidden" />
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement class="foot">
@@ -98,41 +109,36 @@
                 <ui:Button name="test" class="accent" />
             </ui:VisualElement>
             <ui:VisualElement class="desk">
-                <ui:VisualElement class="sheet">
-                    <ui:VisualElement class="tools">
-                        <ui:VisualElement name="site-tools" class="site-only">
-                            <ui:Label name="site-auto-title" />
-                            <ui:Button name="site-select" />
-                            <ui:Button name="site-block" />
-                            <ui:Button name="site-platform" />
-                            <ui:VisualElement class="spacer" />
-                        </ui:VisualElement>
-                        <ui:Button name="draw" />
-                        <ui:Button name="erase" />
-                        <ui:Button name="place-entry" class="sketch-only" />
-                        <ui:Button name="place-core" class="sketch-only" />
-                        <ui:Button name="link" class="sketch-only" />
-                        <ui:Button name="move-point" class="sketch-only" />
-                        <ui:Button name="remove" class="sketch-only" />
-                        <ui:VisualElement class="spacer sketch-only" />
-                        <ui:Button name="sketch-snap" class="sketch-only" />
-                        <ui:Button name="snap" class="network-only" />
-                        <ui:Button name="ranges" class="network-only" />
-                        <ui:VisualElement class="separator" />
-                        <ui:Button name="undo" />
-                        <ui:Button name="redo" />
-                        <ui:VisualElement class="spacer" />
-                        <ui:Button name="clear" />
-                        <ui:Label name="tool-mode" class="network-only caption" />
+                <ui:ScrollView name="tool-rail" mode="Vertical" horizontal-scroller-visibility="Hidden">
+                    <ui:VisualElement name="site-tools" class="site-only">
+                        <ui:Label name="site-auto-title" />
+                        <ui:Button name="site-select" />
+                        <ui:Button name="site-ground" />
+                        <ui:Button name="site-platform" />
                     </ui:VisualElement>
+                    <ui:Button name="draw" />
+                    <ui:Button name="erase" />
+                    <ui:Button name="clear" />
+                    <ui:Button name="place-entry" class="sketch-only" />
+                    <ui:Button name="place-core" class="sketch-only" />
+                    <ui:Button name="link" class="sketch-only" />
+                    <ui:Button name="move-point" class="sketch-only" />
+                    <ui:Button name="remove" class="sketch-only" />
+                    <ui:VisualElement class="rail-divider" />
+                    <ui:Button name="sketch-snap" class="sketch-only" />
+                    <ui:Button name="snap" class="network-only" />
+                    <ui:Button name="undo" />
+                    <ui:Button name="redo" />
+                </ui:ScrollView>
+                <ui:VisualElement name="canvas-frame" class="sheet">
                     <ui:VisualElement name="map" />
                     <ui:VisualElement class="map-footer">
                         <ui:VisualElement name="inlet-symbol" class="symbol" />
                         <ui:Label name="inlet" />
                         <ui:VisualElement name="core-symbol" class="symbol" />
                         <ui:Label name="core" />
-                        <ui:VisualElement name="gate-symbol" class="network-only symbol" />
-                        <ui:Label name="gate-label" class="network-only" />
+                        <ui:VisualElement name="ground-symbol" class="network-only symbol" />
+                        <ui:Label name="ground-label" class="network-only" />
                         <ui:VisualElement name="platform-symbol" class="network-only symbol" />
                         <ui:Label name="platform-label" class="network-only" />
                         <ui:VisualElement name="junction-symbol" class="sketch-only symbol" />
@@ -140,9 +146,14 @@
                         <ui:VisualElement name="crossing-symbol" class="sketch-only symbol" />
                         <ui:Label name="crossing-label" class="sketch-only" />
                         <ui:VisualElement class="spacer" />
-                        <ui:Label name="dimensions" />
-                        <ui:VisualElement class="separator" />
-                        <ui:Label name="length" />
+                        <ui:VisualElement name="map-meta">
+                            <ui:VisualElement name="map-size">
+                                <ui:Label name="tool-mode" class="network-only caption" />
+                                <ui:Label name="dimensions" />
+                            </ui:VisualElement>
+                            <ui:VisualElement class="separator" />
+                            <ui:Label name="length" />
+                        </ui:VisualElement>
                     </ui:VisualElement>
                 </ui:VisualElement>
                 <ui:ScrollView name="inspector" mode="Vertical" horizontal-scroller-visibility="Hidden">
@@ -169,8 +180,7 @@
                                 <ui:Label name="site-name" class="spacer" />
                                 <ui:Button name="site-delete" class="negative" />
                             </ui:VisualElement>
-                            <ui:VisualElement name="site-value" />
-                            <ui:Label name="site-effect" class="body" />
+                            <ui:Label name="site-location" class="body" />
                         </ui:VisualElement>
                         <ui:VisualElement name="site-list" />
                         <ui:Button name="site-auto" />

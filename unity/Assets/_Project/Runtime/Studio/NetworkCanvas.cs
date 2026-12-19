@@ -11,7 +11,6 @@ namespace Hxls.Player
         private Vector2 press;
         private bool dragged;
         public bool Snap { get; set; }
-        public bool Ranges { get; set; }
         internal Vector2 PanelPoint(MapPosition at) => canvas.LocalToWorld(Layout.At(at));
 
         private int PickPoint(Vector2 cursor)
@@ -148,15 +147,14 @@ namespace Hxls.Player
             }
         }
 
-        private static void PaintNetwork(Painter2D p, Grid grid, RoadNetwork net, bool snap, bool ranges,
-            int highlight, bool mini, bool showBlocks = true)
+        private static void PaintNetwork(Painter2D p, Grid grid, RoadNetwork net, bool snap,
+            int highlight, bool mini, bool showGroundSites = true)
         {
             float size = grid.Pitch;
             Vector2 At(int point) => grid.At(net.Points[point].Position);
             if (!mini)
             {
                 PaintGrid(p, grid, snap);
-                PaintRanges(p, grid, net.Points, net.Sites, ranges, highlight);
             }
 
             // Each physical road is drawn once even when several routes use it.
@@ -180,7 +178,7 @@ namespace Hxls.Player
                     Line(p, color, mini ? 2 : Mathf.Max(2, size * .075f), a, b);
                     if (mini || (b - a).magnitude < size * 1.2f) continue;
                     var mid = (a + b) * .5f;
-                    if (showBlocks && !FitRoadArrow(grid, a, b, size, net.Points, net.Roads, net.Sites, ref mid)) continue;
+                    if (showGroundSites && !FitRoadArrow(grid, a, b, size, net.Points, net.Roads, net.Sites, ref mid)) continue;
                     var dir = (b - a).normalized * (size * .13f);
                     var side = new Vector2(dir.y, -dir.x);
                     Line(p, color, Mathf.Max(2, size * .056f), mid-dir+side, mid+dir*.3f, mid-dir-side);
@@ -209,9 +207,9 @@ namespace Hxls.Player
                     Dot(p, new Color32(197, 233, 243, 255), at, size * .103f);
                 }
             }
-            if (!showBlocks) return;
+            if (!showGroundSites) return;
             foreach (var site in net.Sites)
-                if (site.Kind == SiteKind.Block)
+                if (site.Kind == SiteKind.Ground)
                     PaintPost(p, grid.At(site.Position(net.Points, net.Roads)), size, site.Kind, mini);
         }
     }

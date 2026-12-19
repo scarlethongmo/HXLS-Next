@@ -68,6 +68,33 @@ namespace Hxls.Tests
             Assert.Throws<DraftConflictException>(() => library.Save(source, fresh));
         }
 
+        [Test]
+        public void OpeningVersionTwoIsReadOnlyAndFirstSaveKeepsTheOldBytes()
+        {
+            string id = DraftLibrary.NewId();
+            string old = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.TextAsset>(
+                Hxls.Editor.ProjectBuild.TidegateAsset).text.Replace("examples:tidegate", id)
+                .Replace("\"formatVersion\": 3", "\"formatVersion\": 2")
+                .Replace("\"ground\"", "\"block\", \"holdTicks\": 75")
+                .Replace("\"platform\"", "\"platform\", \"range\": 224");
+            Directory.CreateDirectory(library.Folder);
+            string name = DraftLibrary.FileName(id);
+            string path = Path.Combine(library.Folder, name);
+            File.WriteAllText(path, old);
+            var bytes = File.ReadAllBytes(path);
+            var handle = library.Read(name);
+            Assert.IsTrue(handle.LegacySites);
+            CollectionAssert.AreEqual(bytes, File.ReadAllBytes(path));
+            Assert.IsEmpty(Directory.GetFiles(library.Folder, "*.bak"));
+            var upgraded = library.Save(handle.Draft, handle);
+            Assert.IsFalse(upgraded.LegacySites);
+            StringAssert.DoesNotContain("holdTicks", upgraded.Source);
+            library.Save(upgraded.Draft, upgraded);
+            var backups = Directory.GetFiles(library.Folder, "*.v2.bak");
+            Assert.AreEqual(1, backups.Length);
+            CollectionAssert.AreEqual(bytes, File.ReadAllBytes(backups[0]));
+        }
+
         [TestCase(true)]
         [TestCase(false)]
         public void LibraryPreservesManualSitesAndAnExplicitEmptyLayout(bool sketch)
@@ -75,14 +102,16 @@ namespace Hxls.Tests
             var path = sketch ? Hxls.Editor.ProjectBuild.TidegateAsset : Hxls.Editor.ProjectBuild.TwinwakeAsset;
             var json = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.TextAsset>(path).text;
             var e = new DraftEditor(StageDraft.Parse(json).CopyAs(DraftLibrary.NewId()));
-            Assert.AreEqual(RouteIssue.None, e.SetSiteValue(0, 93));
-            Assert.AreEqual(RouteIssue.None, e.SetSiteValue(1, 257));
+            e.BeginSiteMove(0);
+            Assert.AreEqual(RouteIssue.None, e.MoveTo(sketch ? 550 : 805, sketch ? 250 : 450, false));
+            e.EndStroke();
             var file = library.Save(e.Current, null);
             var restored = library.Read(file.Name);
             Assert.AreEqual(e.Current.ToJson(), restored.Draft.ToJson());
             var stage = Stage.Parse(restored.Source);
-            Assert.AreEqual(93, stage.Network.Sites[0].HoldTicks);
-            Assert.AreEqual(257, stage.Network.Sites[1].Range);
+            Assert.AreEqual(e.Current.SitePosition(0), stage.Network.SitePosition(0));
+            StringAssert.DoesNotContain("range", restored.Source);
+            StringAssert.DoesNotContain("holdTicks", restored.Source);
             while (e.Current.Sites.Count > 0)
                 Assert.AreEqual(RouteIssue.None, e.RemoveSite(0));
             library.Save(e.Current, restored);
@@ -91,8 +120,12 @@ namespace Hxls.Tests
             Assert.IsEmpty(empty.Draft.Sites);
             if (sketch) Assert.IsFalse(empty.Draft.Sketch.AutomaticSites);
             Assert.Throws<InvalidDataException>(() => Stage.Parse(empty.Source));
-            Assert.AreEqual(RouteIssue.None, sketch
-                ? e.PlaceBlockOnRoad(0, 450, 250, false) : e.PlaceBlock(stage.Network.Sites[0].Point));
+            // Both moves end inside a road, including the move off the Twinwake junction.
+            var original = stage.Network.Sites[0];
+            var position = stage.Network.SitePosition(0);
+            Assert.IsTrue(original.OnRoad);
+            Assert.AreEqual(RouteIssue.None, e.PlaceGroundOnRoad(original.Road, position.X, position.Y, false));
+            Assert.AreEqual(position, e.Current.SitePosition(0));
             Assert.IsTrue(library.Save(e.Current, empty).Draft.IsPlayable);
         }
 

@@ -7,7 +7,7 @@ using Newtonsoft.Json;
 
 if (args.Length == 0)
 {
-    Console.Error.WriteLine("Usage: Sim <stage.json> [--validate | cell ... | site-id ...]");
+    Console.Error.WriteLine("Usage: Sim <stage.json> [--validate | cell ... | site-id[=unit-id] ...]");
     return 2;
 }
 try
@@ -22,9 +22,18 @@ try
     var battle = new Battle(stage);
     for (int i = 1; i < args.Length; i++)
     {
-        bool valid = network == null
-            ? int.TryParse(args[i], out int cell) && battle.ToggleTower(cell)
-            : battle.ToggleSite(network.Sites.Select(s => s.Id).ToList().IndexOf(args[i]));
+        bool valid;
+        if (network == null) valid = int.TryParse(args[i], out int cell) && battle.ToggleTower(cell);
+        else
+        {
+            var spec = args[i].Split('=');
+            int slot = network.Sites.Select(s => s.Id).ToList().IndexOf(spec[0]);
+            if (slot < 0 || spec.Length > 2) throw new InvalidDataException($"Unknown deployment: {args[i]}");
+            var allowed = Roster.For(network.Sites[slot].Kind);
+            var unit = spec.Length == 1 ? allowed[0] : allowed.FirstOrDefault(u => u.Id == spec[1]);
+            valid = battle.UnitAt(slot) == null && battle.Deploy(slot, unit);
+            if (valid) Console.WriteLine($"  {spec[0]} = {unit.Id}");
+        }
         if (!valid) throw new InvalidDataException($"Invalid deployment: {args[i]}");
     }
     battle.Start();

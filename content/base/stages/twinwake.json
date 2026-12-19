@@ -1,5 +1,5 @@
 {
-  "formatVersion": 2,
+  "formatVersion": 3,
   "id": "base:twinwake",
   "title": "Twinwake",
   "width": 14,
@@ -37,9 +37,9 @@
     { "id": "south", "roads": ["s1", "s2", "s3", "channel", "rise", "quay"] }
   ],
   "sites": [
-    { "id": "gate", "kind": "block", "point": "junction", "holdTicks": 60 },
-    { "id": "west", "kind": "platform", "point": "ridge", "range": 205 },
-    { "id": "east", "kind": "platform", "point": "bank", "range": 215 }
+    { "id": "gate", "kind": "ground", "point": "junction" },
+    { "id": "west", "kind": "platform", "point": "ridge" },
+    { "id": "east", "kind": "platform", "point": "bank" }
   ],
   "waves": [
     {

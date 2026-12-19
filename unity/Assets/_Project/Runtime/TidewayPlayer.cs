@@ -21,6 +21,7 @@ namespace Hxls.Player
         [SerializeField] private Camera view;
         private Battle battle, suspended;
         private BoardView board;
+        private LoadoutPanel loadout;
         private Label readout, prompt;
         private Button play, workshop, pace;
         private int multiplier = 1;
@@ -58,6 +59,7 @@ namespace Hxls.Player
             var root = document.rootVisualElement;
             interfaceFont = PlayerText.Configure(root, args.Contains("-hxlsEnglish"));
             hud = root.Q("battle");
+            loadout = new LoadoutPanel(hud, () => { board.SyncDeployments(); Refresh(); });
             readout = hud.Q<Label>("readout");
             prompt = hud.Q<Label>("prompt");
             play = hud.Q<Button>("start");
@@ -88,7 +90,7 @@ namespace Hxls.Player
             {
                 battle.ToggleTower(21);
                 battle.ToggleTower(24);
-                board.SyncTowers();
+                board.SyncDeployments();
                 StartOrPause();
             }
             else if (!Application.isEditor) Application.wantsToQuit += WantsToQuit;
@@ -152,7 +154,7 @@ namespace Hxls.Player
             }
             battle = game;
             board = new BoardView(battle, surface, view);
-            board.SyncTowers();
+            board.SyncDeployments();
             battle.Shot += board.Fire;
             paused = isPaused;
             debt = remainder;
@@ -169,6 +171,7 @@ namespace Hxls.Player
 
         private void Refresh()
         {
+            loadout.Refresh(battle);
             hud.Q<Label>("title").text = battle.Map.Title;
             hud.Q<Label>("mode").text = InTrial ? T("关卡工坊    /    试玩", "STAGE STUDIO   /   PLAYTEST") : "HXLS   /   NEXT      +      01";
             workshop.text = !InTrial ? T("关卡工坊", "Stage Studio") : Studio.InCatalog
@@ -186,30 +189,30 @@ namespace Hxls.Player
             var net = battle.Map.Network;
             if (net != null)
             {
-                int gates = net.Sites.Count(s => s.Kind == SiteKind.Block);
-                int held = battle.Towers.Count(slot => net.Sites[slot].Kind == SiteKind.Block);
-                int built = battle.Towers.Count - held, platforms = net.Sites.Count - gates;
+                int groundCount = net.Sites.Count(s => s.Kind == SiteKind.Ground);
+                int groundUnits = battle.DeploymentOrder.Count(slot => net.Sites[slot].Kind == SiteKind.Ground);
+                int built = battle.DeploymentOrder.Count - groundUnits, platforms = net.Sites.Count - groundCount;
                 string wave = $"{battle.WaveIndex+1} / {net.Waves.Count}";
                 hud.Q<Label>("mode").text = T($"关卡工坊    /    试玩      ·      波次  {wave}", $"PLAYTEST    /    WAVE  {wave}");
                 prompt.text = battle.State switch
                 {
-                    Phase.Planning => T($"点击金色标记部署或撤回     ·     阻挡  {held}/{gates}    高台  {built}/{platforms}",
-                        $"Click gold sites to deploy or remove   ·   Gates  {held}/{gates}    Beacons  {built}/{platforms}"),
+                    Phase.Planning => T($"选点后在右侧部署     ·     地面  {groundUnits}/{groundCount}    高台  {built}/{platforms}",
+                        $"Select a site   ·   Ground  {groundUnits}/{groundCount}    Platforms  {built}/{platforms}"),
                     Phase.Running => paused ? T("已暂停", "Paused") :
                         battle.Tick < battle.WaveStartTick ? T("正在集结下一波…", "The next wave is gathering…") :
                         T($"已出发  {battle.Spawned}      ·      拦截  {battle.Blocks} 次",
                             $"Launched  {battle.Spawned}      ·      Interceptions  {battle.Blocks}"),
                     Phase.Victory => T($"防守成功      ·      拦截 {battle.Blocks} 次", $"Victory      ·      Interceptions  {battle.Blocks}"),
                     _ when platforms == 0 => T("核心失守     /     试着在路边留出高台空间。", "Core offline    /    Leave space for a beacon beside a road."),
-                    _ when gates == 0 => T("核心失守     /     尝试延长高台射程内的路线。", "Core offline    /    Extend the path inside beacon range."),
-                    _ => T("核心失守     /     让高台覆盖阻挡位。", "Core offline    /    Cover the gate with beacons.")
+                    _ when groundCount == 0 => T("核心失守     /     尝试延长高台射程内的路线。", "Core offline    /    Extend the path inside beacon range."),
+                    _ => T("核心失守     /     试试另一种防守组合。", "Core offline    /    Try a different lineup.")
                 };
                 return;
             }
             prompt.text = battle.State switch
             {
-                Phase.Planning => T($"信标  {battle.Towers.Count} / {Battle.TowerLimit}     ·     点击空地部署，再次点击撤回。",
-                    $"Beacons  {battle.Towers.Count} / {Battle.TowerLimit}     •     Click open tiles to place or remove."),
+                Phase.Planning => T($"信标  {battle.DeploymentOrder.Count} / {Battle.TowerLimit}     ·     点击空地部署，再次点击撤回。",
+                    $"Beacons  {battle.DeploymentOrder.Count} / {Battle.TowerLimit}     •     Click open tiles to place or remove."),
                 Phase.Running => paused ? T("已暂停", "Paused") :
                     T($"波次进行中     ·     已出发 {battle.Spawned} 个目标", $"Wave in motion     •     {battle.Spawned} deployed"),
                 Phase.Victory => T("防守成功     /     胜利", "Route secured    /    Victory"),
@@ -260,12 +263,14 @@ namespace Hxls.Player
         internal int PointAtBoard(Vector2 cursor, bool deploy)
         {
             var point = RuntimePanelUtils.ScreenToPanel(hud.panel, new Vector2(cursor.x, Screen.height - cursor.y));
+            if (loadout.Contains(point)) return -1;
             var hit = hud.panel.Pick(point);
             if (hit is Button || hit?.GetFirstAncestorOfType<Button>() != null) return -1;
             int cell = board.Pick(cursor);
-            if (deploy && (battle.Map.Network == null ? battle.ToggleTower(cell) : battle.ToggleSite(cell)))
+            if (deploy && battle.Map.Network != null) loadout.Select(cell);
+            else if (deploy && battle.ToggleTower(cell))
             {
-                board.SyncTowers();
+                board.SyncDeployments();
                 Refresh();
             }
             return cell;
@@ -287,7 +292,9 @@ namespace Hxls.Player
                     oldKills != battle.Defeated || oldSpawned != battle.Spawned ||
                     oldBlocks != battle.Blocks || oldWave != battle.WaveIndex) Refresh();
             }
-            board.Draw(hover, (float)Math.Min(1, debt));
+            int target = loadout.Visible && hover < 0 ? loadout.Selected : hover;
+            board.Draw(target, (float)Math.Min(1, debt), target == loadout.Selected ? loadout.Preview : null);
+            loadout.ProjectSites(board);
         }
 
         internal IEnumerator CapturePreview(string name)

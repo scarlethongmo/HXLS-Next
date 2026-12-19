@@ -1,21 +1,21 @@
 #catalog { min-height: 0; }
 #catalog .catalog-body { flex-direction: row; flex-grow: 1; flex-basis: 0; min-height: 0; }
 #catalog #home-logo { width: 36px; height: 36px; margin: 0 14px 0 22px; }
-#catalog .subtle { color: #aec6d6; font-size: 17px; }
-#catalog Button.quiet { color: #78e6cf; background-color: rgba(0,0,0,0); padding: 0 10px; font-size: 17px; }
+#catalog .subtle { color: #aec6d6; font-size: 14px; }
+#catalog Button.quiet { color: #78e6cf; background-color: rgba(0,0,0,0); padding: 0 10px; font-size: 14px; }
 #catalog Button.quiet:hover { background-color: #234253; }
-#catalog #sidebar { width: 21%; min-width: 252px; max-width: 360px; background-color: #122333; padding: 12px 12px 18px; border-right-width: 1px; border-right-color: #294155; }
-#sidebar .section-head { margin: 0 0 10px 12px; }
-#catalog #shelf { width: 24%; min-width: 265px; max-width: 410px; padding: 20px 12px 12px 16px; }
+#catalog #sidebar { width: 226px; flex-shrink: 0; background-color: #122333; padding: 12px 12px 18px; border-right-width: 1px; border-right-color: #294155; }
+#sidebar .section-head { margin: 0 0 8px 5px; }
+#catalog #shelf { width: 260px; flex-shrink: 0; padding: 12px 10px; background-color: #122333; border-left-width: 1px; border-left-color: #294155; }
 #catalog #shelf-title { margin: 5px 6px 14px; }
 #catalog #directory, #catalog #home-list { flex-grow: 1; min-height: 0; }
-#catalog .branch { flex-direction: row; align-items: center; flex-shrink: 0; height: 47px; border-radius: 7px; border-width: 2px; border-color: rgba(0,0,0,0); }
-#catalog .branch Button { background-color: rgba(0,0,0,0); height: 42px; margin: 0; padding: 0 6px; font-size: 17px; }
+#catalog .branch { flex-direction: row; align-items: center; flex-shrink: 0; height: 40px; border-radius: 7px; border-width: 2px; border-color: rgba(0,0,0,0); }
+#catalog .branch Button { background-color: rgba(0,0,0,0); height: 35px; margin: 0; padding: 0 6px; font-size: 14px; }
 #catalog .branch Button:hover { background-color: rgba(113,190,202,0.12); }
 #catalog .branch .arrow { width: 29px; font-size: 20px; color: #9dbbcc; }
 #catalog .branch .branch-name { flex-grow: 1; flex-basis: 0; min-width: 0; justify-content: flex-start; }
 #catalog .branch .branch-name Label { flex-shrink: 1; }
-#catalog .branch .branch-count { color: #a8c3d3; font-size: 15px; margin: 0 10px 0 3px; }
+#catalog .branch .branch-count { color: #a8c3d3; font-size: 14px; margin: 0 10px 0 3px; }
 #catalog .branch.chosen { background-color: #184541; border-left-color: #67edcb; }
 #catalog .chosen .branch-name, #catalog .chosen .branch-count { color: #7cefd3; -unity-font-style: bold; }
 #catalog .root-drop { margin: 12px 0 4px; border-top-color: #2b4254; padding-left: 10px; }
@@ -25,7 +25,7 @@
     position: absolute;
     max-width: 380px;
     height: 40px;
-    padding: 0 13px;
+    padding: 0 8px;
     border-radius: 7px;
     background-color: #64eaca;
     color: #0d2530;
@@ -36,20 +36,20 @@
 #catalog .branch.before { border-top-width: 4px; border-top-color: #62eaca; }
 #catalog .branch.after { border-bottom-width: 4px; border-bottom-color: #62eaca; }
 #catalog .branch.blocked { border-color: #ff9979; }
-#catalog .card { height: 96px; background-color: #152b3d; border-color: #253e52; padding: 10px 12px; margin: 4px; }
+#catalog .card { height: 80px; background-color: #152b3d; border-color: #253e52; padding: 8px; margin: 3px 0; }
 #catalog .card:hover { background-color: #1c3648; }
 #catalog .card.chosen { border-color: #64eace; border-left-width: 4px; background-color: #193447; }
-#catalog .card .mini { width: 30%; height: 64px; margin-right: 12px; }
-#catalog .card .caption { color: #aecada; font-size: 15px; }
-#catalog .card .name { font-size: 18px; }
-#catalog .sheet { margin: 24px 24px 10px 4px; }
+#catalog .card .mini { width: 72px; height: 54px; margin-right: 10px; }
+#catalog .card .caption { color: #aecada; font-size: 14px; }
+#catalog .card .name { font-size: 16px; }
+#catalog .sheet { margin: 12px 12px 0; min-width: 0; }
 #catalog #home-map { flex-grow: 1; flex-basis: 0; background-color: #0f2030; overflow: hidden; }
 #catalog #map-key { background-color: #0f2030; flex-direction: row; height: 38px; align-items: center; justify-content: center; padding-bottom: 8px; }
-#catalog #map-key Label { font-size: 15px; color: #a9c4d4; margin: 0 14px 0 5px; }
-#catalog #map-key .swatch { width: 18px; height: 18px; margin-left: 10px; }
+#catalog #map-key Label { font-size: 14px; color: #a9c4d4; margin: 0 6px 0 4px; }
+#catalog #map-key .swatch { width: 18px; height: 18px; margin-left: 3px; }
 #catalog .route-badge { color: #102a3d; -unity-font-style: bold; }
-#catalog #home-stats { color: #bbd4e1; font-size: 17px; padding: 10px 20px; white-space: normal; }
-#catalog .map-footer { padding: 0 13px; height: 75px; }
+#catalog #home-stats { color: #bbd4e1; font-size: 14px; padding: 10px 20px; white-space: normal; }
+#catalog .map-footer { padding: 0 8px; height: 54px; }
 #catalog .map-footer Button { padding: 0 13px; }
 #catalog #home-dim { flex-shrink: 0; margin-left: 10px; color: #77ebce; }
 #catalog #home-empty { justify-content: center; align-items: center; }
@@ -61,3 +61,25 @@
 .studio .window .picker Button.selected { color: #79f1d6; background-color: #19463f; }
 .studio .window .picker Label { flex-shrink: 1; }
 .studio .window .validation { color: #ffb28d; margin-top: 8px; white-space: normal; }
+
+#catalog .tools { height: 54px; }
+#catalog .map-footer Button { padding: 0 9px; min-width: 0; }
+#catalog #shelf-title { height: 36px; margin: 0 6px 8px; }
+#catalog #map-key Label { font-size: 13px; }
+#catalog #map-key { flex-wrap: wrap; flex-shrink: 0; }
+#catalog #detail .section-title { min-width: 0; flex-shrink: 1; }
+#catalog #home-list .card { background-color: #192f43; }
+#catalog #home-list .chosen { background-color: #194340; }
+#catalog #home-map { min-height: 0; }
+#catalog #home-stats { font-size: 14px; }
+#catalog .foot #home-note { flex-shrink: 1; min-width: 0; }
+#catalog #folder-add { padding: 0 4px; }
+/* Use the dock padding for the scroll thumb. Cards keep their width when it appears. */
+#catalog #home-list Scroller, #catalog #directory Scroller {
+    width: 6px;
+    min-width: 6px;
+    margin-left: 2px;
+    margin-right: -8px;
+}
+#catalog #home-list Scroller .unity-base-slider__dragger,
+#catalog #directory Scroller .unity-base-slider__dragger { min-width: 0; width: 6px; }

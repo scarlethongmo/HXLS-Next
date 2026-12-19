@@ -8,9 +8,9 @@ using Newtonsoft.Json.Linq;
 namespace Hxls.Content
 {
     public enum RouteIssue { None, Outside, Repeated, Gap, NoSpace, Overlap, Protected, HasCore, Direction,
-        BlockAnchor, PlatformLinked, SiteLimit, SiteOccupied, Clearance, MarkerSpacing, InvalidSetting }
+        GroundAnchor, PlatformLinked, SiteLimit, SiteOccupied, Clearance, MarkerSpacing }
 
-    // A draft can be a grid path, a fully authored v2 stage, or a work-in-progress road sketch.
+    // A draft can be a grid path, a fully authored road stage, or a work-in-progress road sketch.
     // Each edit creates a new value, so a running game can safely share an older one.
     public sealed class StageDraft
     {
@@ -97,11 +97,11 @@ namespace Hxls.Content
         }
 
         public StageDraft WithRoute(IEnumerable<int> route) =>
-            !IsGrid ? throw new InvalidOperationException("Use waypoint editing for v2") :
+            !IsGrid ? throw new InvalidOperationException("Use waypoint editing for road maps") :
             new StageDraft(Id, Title, Width, Height, route, WaveSize, SpawnInterval, TravelTicks, Health);
 
         public StageDraft WithSettings(string title, int waveSize, int spawnInterval, int travelTicks, int health) =>
-            !IsGrid ? throw new InvalidOperationException("Use road settings for v2") :
+            !IsGrid ? throw new InvalidOperationException("Use road settings for road maps") :
             new StageDraft(Id, title, Width, Height, Route, waveSize, spawnInterval, travelTicks, health);
 
         internal StageDraft WithNetwork(RoadNetwork network, string title, int travelTicks, int health) =>
@@ -123,21 +123,26 @@ namespace Hxls.Content
             ["spawnInterval"] = SpawnInterval, ["travelTicks"] = TravelTicks, ["health"] = Health
         }.ToString(Formatting.Indented);
 
-        public static bool TryParse(string json, out StageDraft draft)
+        public static bool TryParse(string json, out StageDraft draft) => TryParse(json, out draft, out _);
+
+        public static bool TryParse(string json, out StageDraft draft, out int sourceVersion)
         {
             try
             {
-                draft = Parse(json);
+                draft = Parse(json, out sourceVersion);
                 return true;
             }
             catch (Exception e) when (e is JsonException || e is InvalidDataException)
             {
                 draft = null;
+                sourceVersion = 0;
                 return false;
             }
         }
 
-        public static StageDraft Parse(string json)
+        public static StageDraft Parse(string json) => Parse(json, out _);
+
+        private static StageDraft Parse(string json, out int sourceVersion)
         {
             using var reader = new JsonTextReader(new StringReader(json))
             {
@@ -156,7 +161,8 @@ namespace Hxls.Content
             }
             string Text(string key) => obj[key]?.Type == JTokenType.String ? (string)obj[key] : "";
             int version = Number("formatVersion");
-            if (version == 2)
+            sourceVersion = version;
+            if (version == 2 || version == 3)
             {
                 int width = InRange(Number("width"), "width", MaxSize, MinSize);
                 int height = InRange(Number("height"), "height", MaxSize, MinSize);

@@ -100,7 +100,7 @@ namespace Hxls.Content
         }
     }
 
-    public enum SiteKind { Block, Platform }
+    public enum SiteKind { Ground, Platform }
 
     public readonly struct SpawnGroup
     {
@@ -130,7 +130,7 @@ namespace Hxls.Content
         }
     }
 
-    // Immutable v2 snapshots. References are resolved once to indices within this document.
+    // Immutable route snapshots. References are resolved once to indices within this document.
     public sealed partial class RoadNetwork
     {
         public const int MaxGroupSize = 25, MaxDelay = 900, MaxPoints = 48, MaxRoads = 48, MaxSteps = 48;
@@ -193,14 +193,14 @@ namespace Hxls.Content
             {
                 if (site.OnRoad)
                 {
-                    if (site.Kind != SiteKind.Block || site.Road >= roads.Count ||
-                        site.Along <= 0 || site.Along >= DeploymentSite.AlongScale) return RouteIssue.BlockAnchor;
+                    if (site.Kind != SiteKind.Ground || site.Road >= roads.Count ||
+                        site.Along <= 0 || site.Along >= DeploymentSite.AlongScale) return RouteIssue.GroundAnchor;
                     continue;
                 }
                 if (markers[site.Point]) return RouteIssue.SiteOccupied;
                 markers[site.Point] = true;
                 bool platform = site.Kind == SiteKind.Platform;
-                if (endpoint(site.Point)) return platform ? RouteIssue.PlatformLinked : RouteIssue.BlockAnchor;
+                if (endpoint(site.Point)) return platform ? RouteIssue.PlatformLinked : RouteIssue.GroundAnchor;
             }
             for (int i = 0; i < points.Count; i++)
             {

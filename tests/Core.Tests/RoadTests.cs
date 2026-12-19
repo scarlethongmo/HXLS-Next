@@ -31,7 +31,7 @@ namespace Hxls.Tests
             Assert.That(net.Roads.Count, Is.EqualTo(9));
             Assert.That(net.Sites[0].Point, Is.EqualTo(north.Nodes[3]));
             Assert.That(net.Sites[0].Point, Is.EqualTo(south.Nodes[3]));
-            Assert.That(net.Sites[0].Kind, Is.EqualTo(SiteKind.Block));
+            Assert.That(net.Sites[0].Kind, Is.EqualTo(SiteKind.Ground));
             Assert.That(net.Sites.Skip(1).All(s => !net.Routes.Any(r => r.Nodes.Contains(s.Point))));
             Assert.That(north.Offsets, Is.EqualTo(new[] { 0, 240, 449, 691, 941, 1167, 1377 }));
             Assert.That(south.Length, Is.EqualTo(1388));
@@ -43,7 +43,7 @@ namespace Hxls.Tests
             Assert.Throws<InvalidOperationException>(() => copy.WithRoute(new[] { 1, 2 }));
         }
 
-        [TestCase("formatVersion", "3")]
+        [TestCase("formatVersion", "4")]
         [TestCase("formatVersion", "1")]
         [TestCase("points[0].x", "49")]
         [TestCase("points[0].y", "851")]
@@ -61,8 +61,8 @@ namespace Hxls.Tests
         [TestCase("sites[0].point", "'north'")]
         [TestCase("sites[0].kind", "'platform'")]
         [TestCase("sites[1].point", "'shoal'")]
-        [TestCase("sites[1].range", "0")]
-        [TestCase("sites[0].holdTicks", "301")]
+        [TestCase("sites[0].kind", "'block'")]
+        [TestCase("sites[1].kind", "'tower'")]
         [TestCase("sites[2].point", "'ridge'")]
         [TestCase("waves", "[]")]
         [TestCase("waves[0].groups[0].route", "'bad'")]
@@ -193,6 +193,11 @@ namespace Hxls.Tests
             Assert.That(Stage.Parse(e.Current.ToJson()).Network.Routes[0].Roads.Count, Is.EqualTo(10));
         }
 
+        // Keep the original Twinwake reference replay as an independent unit
+        // loadout. The map itself cannot pick these two historical ranges.
+        private static Defender Original(int slot) => slot == 0 ? Roster.Snare :
+            Defender.Tower("test:original" + slot, slot == 1 ? 205 : 215, 17);
+
         [TestCase("", Phase.Defeat, 307, 0, 0, 0)]
         [TestCase("0", Phase.Defeat, 367, 0, 0, 2)]
         [TestCase("12", Phase.Defeat, 662, 8, 0, 0)]
@@ -202,11 +207,11 @@ namespace Hxls.Tests
         {
             var battle = new Battle(new Stage(Sample));
             Assert.That(battle.ToggleTower(0), Is.False);
-            Assert.That(battle.ToggleSite(3), Is.False);
-            Assert.That(battle.ToggleSite(-1), Is.False);
-            Assert.That(battle.ToggleSite(0));
-            Assert.That(battle.ToggleSite(0));
-            foreach (char slot in slots) Assert.That(battle.ToggleSite(slot - '0'));
+            Assert.That(battle.Deploy(3, Roster.Snare), Is.False);
+            Assert.That(battle.Withdraw(-1), Is.False);
+            Assert.That(battle.Deploy(0, Roster.Snare));
+            Assert.That(battle.Withdraw(0));
+            foreach (char slot in slots) Assert.That(battle.Deploy(slot - '0', Original(slot - '0')));
             int shots = 0;
             battle.Shot += (site, runner) =>
             {
@@ -214,11 +219,11 @@ namespace Hxls.Tests
                 var net = battle.Map.Network;
                 var post = net.Sites[site];
                 var pos = runner.Route.PositionAt(runner.RoadProgress / battle.Map.TravelTicks);
-                Assert.That(pos.DistanceSquared(net.Points[post.Point].Position), Is.LessThanOrEqualTo(post.Range * post.Range));
+                Assert.That(pos.DistanceSquared(net.Points[post.Point].Position), Is.LessThanOrEqualTo(battle.UnitAt(site).Range * battle.UnitAt(site).Range));
                 shots++;
             };
             battle.Start();
-            Assert.That(battle.ToggleSite(0), Is.False);
+            Assert.That(battle.Withdraw(0), Is.False);
             for (int i = 0; i < tick - 1; i++) battle.Step();
             Assert.That(battle.State, Is.EqualTo(Phase.Running));
             battle.Step();
@@ -235,7 +240,7 @@ namespace Hxls.Tests
         public void SecondWaveWaitsForClearThenStaggersBothRoutes()
         {
             var battle = new Battle(new Stage(Sample));
-            for (int i = 0; i < 3; i++) battle.ToggleSite(i);
+            for (int i = 0; i < 3; i++) battle.Deploy(i, Original(i));
             battle.Start();
             var spawns = new List<string>();
             var held = new HashSet<string>();
@@ -266,7 +271,7 @@ namespace Hxls.Tests
             foreach (var group in groups) group["count"] = 1;
             doc["waves"] = new JArray(new JObject { ["delay"] = 0, ["groups"] = groups });
             var b = new Battle(Stage.Parse(doc.ToString()));
-            b.ToggleSite(0);
+            b.Deploy(0, Roster.Snare);
             b.Start();
             for (int i = 0; i < 106; i++) b.Step();
             Assert.That(b.Runners[0].Route.Id, Is.EqualTo("south"));

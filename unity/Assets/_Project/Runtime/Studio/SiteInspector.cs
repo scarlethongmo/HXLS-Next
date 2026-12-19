@@ -9,9 +9,8 @@ namespace Hxls.Player
 {
     internal sealed partial class StageStudio
     {
-        private NumberControl hold, range;
         private readonly Button[] siteRows = new Button[RoadNetwork.MaxSites];
-        private readonly bool[] gateIcons = new bool[RoadNetwork.MaxSites];
+        private readonly bool[] groundIcons = new bool[RoadNetwork.MaxSites];
 
         private void BindSiteTools()
         {
@@ -27,7 +26,7 @@ namespace Hxls.Player
             ButtonAction("edit-roads", T("路网", "Roads"), () => SitePage(false));
             ButtonAction("edit-sites", T("部署点", "Sites"), () => SitePage(true));
             ToolButton("site-select", T("选择", "Select"), SiteTool.Select);
-            ToolButton("site-block", T("阻挡位", "Gate"), SiteTool.Block);
+            ToolButton("site-ground", T("地面位", "Ground"), SiteTool.Ground);
             ToolButton("site-platform", T("高台", "Platform"), SiteTool.Platform);
             ButtonAction("site-keep", T("采用推荐", "Use layout"), () => OnPaint(Editor.StartManualSites(true)));
             ButtonAction("site-empty", T("自行布设", "Start empty"), () => OnPaint(Editor.StartManualSites(false)));
@@ -38,14 +37,7 @@ namespace Hxls.Player
                 OnPaint(RouteIssue.None);
             });
             ButtonAction("site-delete", T("移除", "Remove"), DeleteSite);
-            Label("site-auto-title", T("自动推荐预览", "Suggested layout"));
-            var detail = root.Q("site-value");
-            hold = new NumberControl(detail, "hold", T("阻挡时长 (帧)", "Hold (ticks)"), 1, DeploymentSite.MaxHold,
-                () => ChangeSiteValue(SiteKind.Block, hold.Value));
-            range = new NumberControl(detail, "range", T("射程 (格)", "Range (tiles)"),
-                DeploymentSite.MinRange, DeploymentSite.MaxRange,
-                () => ChangeSiteValue(SiteKind.Platform, range.Value), scale: MapPosition.Scale, step: 10);
-
+            Label("site-auto-title", T("自动推荐", "Auto"));
             var list = root.Q("site-list");
             for (int i = 0; i < siteRows.Length; i++)
             {
@@ -60,7 +52,7 @@ namespace Hxls.Player
                 var icon = new VisualElement { pickingMode = PickingMode.Ignore };
                 icon.AddToClassList("glyph");
                 icon.AddToClassList("with-text");
-                icon.generateVisualContent += ctx => Post(ctx.painter2D, new Vector2(11, 11), 9, gateIcons[index]);
+                icon.generateVisualContent += ctx => Post(ctx.painter2D, new Vector2(11, 11), 9, groundIcons[index]);
                 row.Add(icon);
                 var name = new Label { pickingMode = PickingMode.Ignore };
                 name.AddToClassList("spacer");
@@ -80,13 +72,6 @@ namespace Hxls.Player
             OnPaint(RouteIssue.None);
         }
 
-        private void ChangeSiteValue(SiteKind kind, int value)
-        {
-            int index = canvas.SelectedSite;
-            if (index < 0 || Editor.Current.Sites[index].Kind != kind) return;
-            OnPaint(Editor.SetSiteValue(index, value));
-        }
-
         private void DeleteSite()
         {
             int index = canvas.SelectedSite;
@@ -97,38 +82,28 @@ namespace Hxls.Player
             OnPaint(issue);
         }
 
-        private static string MissingSites() => T("请在「部署点」放置至少一个阻挡位或高台，即可试玩。",
-            "Add a gate or platform in Sites to playtest.");
+        private static string MissingSites() => T("请在「部署点」放置至少一个地面位或高台，即可试玩。",
+            "Add a ground site or platform in Sites to playtest.");
 
-        private static string SiteName(int index, bool block) => block
-            ? T($"阻挡位  {index + 1}", $"Gate  {index + 1}")
+        private static string SiteName(int index, bool ground) => ground
+            ? T($"地面位  {index + 1}", $"Ground  {index + 1}")
             : T($"高台  {index + 1}", $"Platform  {index + 1}");
 
-        private static string Coverage(StageDraft draft, DeploymentSite selected)
+        private static string Location(StageDraft draft, DeploymentSite site)
         {
             var points = draft.Network?.Points ?? draft.Sketch.Points;
             var roads = draft.Network?.Roads ?? draft.Sketch.Roads;
-            var pos = selected.Position(points, roads);
-            int total = 0, covered = 0;
-            bool gate = selected.Kind == SiteKind.Block;
-            foreach (var other in draft.Sites)
+            if (site.OnRoad)
             {
-                if (selected.Kind == other.Kind) continue;
-                total++;
-                int radius = gate ? other.Range : selected.Range;
-                if (pos.DistanceSquared(other.Position(points, roads)) <= radius * radius) covered++;
+                float progress = site.Along * 100f / DeploymentSite.AlongScale;
+                var road = roads[site.Road];
+                return T($"路段 {road.Id}  ·  进度 {progress:0.##}%\n沿相连道路拖动，路形保持不变。",
+                    $"Road {road.Id}  ·  {progress:0.##}%\nDrag along connected roads.");
             }
-            if (gate)
-            {
-                float fraction = selected.Along * 100f / DeploymentSite.AlongScale;
-                string location = selected.OnRoad
-                    ? T($"路段进度  {fraction:0.##}%", $"Along segment  {fraction:0.##}%")
-                    : T("位于路点", "At a waypoint");
-                return T($"{location}  ·  可沿路拖动\n有 {covered} / {total} 座高台能打到这里。",
-                    $"{location}\nPlatforms in range · {covered}/{total}");
-            }
-            return T($"圆形射程覆盖 {covered} / {total} 个阻挡位，圆周上的目标也能被击中。",
-                $"Gates in range · {covered}/{total}\nIncludes targets on the circle.");
+            if (site.Kind == SiteKind.Ground)
+                return T($"路点 {points[site.Point].Id}\n拖向任意相连的路段。",
+                    $"Node {points[site.Point].Id}\nDrag onto a connected road.");
+            return T("路旁独立位置，离道路至少 0.75 格。", "Off-road position. Leave 0.75 tiles from roads.");
         }
 
         private void RefreshSites()
@@ -147,13 +122,12 @@ namespace Hxls.Player
             void Show(string name, bool enabled) => root.Q(name).style.display = enabled ? DisplayStyle.Flex : DisplayStyle.None;
             void Active(string name, bool enabled) => root.Q(name).EnableInClassList("selected", enabled);
             Active("snap", canvas.Snap);
-            Active("ranges", canvas.Ranges);
             Active("site-select", canvas.PlacementTool == SiteTool.Select);
-            Active("site-block", canvas.PlacementTool == SiteTool.Block);
+            Active("site-ground", canvas.PlacementTool == SiteTool.Ground);
             Active("site-platform", canvas.PlacementTool == SiteTool.Platform);
             Show("site-auto-title", auto);
             Show("site-select", !auto);
-            Show("site-block", !auto);
+            Show("site-ground", !auto);
             Show("site-platform", !auto);
             Show("site-start", auto);
             Show("site-auto", !auto && d.Sketch != null);
@@ -163,9 +137,9 @@ namespace Hxls.Player
             Label("site-count", $"{sites.Count} / {RoadNetwork.MaxSites}");
             root.Q("site-status").EnableInClassList("error", !d.IsPlayable);
             Label("site-status", !d.IsPlayable ? (d.Sketch != null ? SketchStatus(d.Sketch) : MissingSites())
-                : auto ? T("站位会随路网自动调整。采用推荐后，就能逐个修改位置和参数。",
+                : auto ? T("站位随道路自动调整。采用推荐后可逐个移动。",
                     "Suggestions follow your roads. Use this layout to edit each site.")
-                : T("选择地图或列表中的部署点来调整参数。", "Select a marker or a row to edit a site."));
+                : T("地编设位置，试玩时选单位。", "Choose units during playtest."));
 
             for (int i = 0; i < siteRows.Length; i++)
             {
@@ -173,25 +147,20 @@ namespace Hxls.Player
                 row.style.display = i < sites.Count ? DisplayStyle.Flex : DisplayStyle.None;
                 if (i >= sites.Count) continue;
                 var site = sites[i];
-                bool block = site.Kind == SiteKind.Block;
-                gateIcons[i] = block;
+                bool ground = site.Kind == SiteKind.Ground;
+                groundIcons[i] = ground;
                 row[0].MarkDirtyRepaint();
-                ((Label)row[1]).text = SiteName(i, block);
-                float tiles = (float)site.Range / MapPosition.Scale;
-                ((Label)row[2]).text = block ? T($"{site.HoldTicks} 帧", $"{site.HoldTicks} ticks")
-                    : T($"{tiles:0.00} 格", $"{tiles:0.00} tiles");
+                ((Label)row[1]).text = SiteName(i, ground);
+                var pos = auto ? d.Sketch.Preview.SitePosition(i) : d.SitePosition(i);
+                ((Label)row[2]).text = $"{pos.X / 100f:0.##}, {pos.Y / 100f:0.##}";
                 row.SetEnabled(!auto);
                 row.EnableInClassList("selected", i == selected);
             }
             if (selected < 0) return;
             var current = sites[selected];
-            bool gate = current.Kind == SiteKind.Block;
-            Label("site-name", SiteName(selected, gate));
-            Show("hold-row", gate);
-            Show("range-row", !gate);
-            if (gate) hold.Set(current.HoldTicks, Seconds(current.HoldTicks));
-            else range.Set(current.Range);
-            Label("site-effect", Coverage(d, current));
+            bool isGround = current.Kind == SiteKind.Ground;
+            Label("site-name", SiteName(selected, isGround));
+            Label("site-location", Location(d, current));
         }
 
         private void SiteGuide()
@@ -203,12 +172,12 @@ namespace Hxls.Player
             }
             Hint(canvas.PlacementTool switch
             {
-                SiteTool.Block => T("点击道路放置阻挡位。拖动盾牌沿路滑动，右键取消放置。",
-                    "Click a road to place a gate. Drag along the road to slide it. Right-click to cancel."),
+                SiteTool.Ground => T("点击道路放置地面位。沿路线拖动地面位，右键取消放置。",
+                    "Click a road to place a ground site. Drag along the road to slide it. Right-click to cancel."),
                 SiteTool.Platform => T("在路旁放置高台，离道路至少 0.75 格，距入口、核心和其他部署点至少 1 格。",
                     "Leave 0.75 tiles from roads and 1 tile from entries, the core and sites."),
-                _ => T("阻挡位沿路滑动，高台可自由拖动。点击部署点调整参数。",
-                    "Gates slide along roads. Drag platforms freely. Click a site to edit it.")
+                _ => T("地面位沿路滑动，高台可自由拖动。试玩时选择单位。",
+                    "Ground sites slide along roads. Move platforms freely. Choose units in playtest.")
             });
         }
     }

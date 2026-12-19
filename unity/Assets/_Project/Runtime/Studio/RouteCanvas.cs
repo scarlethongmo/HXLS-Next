@@ -61,7 +61,7 @@ namespace Hxls.Player
                 if (editor.Current.Sketch != null)
                     PaintSketch(context.painter2D, Layout, editor.Current.Sketch, this);
                 else if (editor.Current.Network != null)
-                    PaintNetwork(context.painter2D, Layout, editor.Current.Network, Snap, Ranges, Highlight, false, EditingSites || preview);
+                    PaintNetwork(context.painter2D, Layout, editor.Current.Network, Snap, Highlight, false, EditingSites || preview);
                 else Paint(context.painter2D, Layout, editor.Current, hover, rejected, eraser);
                 if (EditingSites) PaintSiteOverlay(context.painter2D, Layout);
             };
@@ -92,7 +92,6 @@ namespace Hxls.Player
             Finish();
             editor = next;
             Snap = false;
-            Ranges = true;
             hover = rejected = -1;
             SetSiteMode(false);
             Tool = next.Current.Sketch?.Entrances.Count == 0 ? SketchTool.Entrance : SketchTool.Link;
@@ -260,7 +259,7 @@ namespace Hxls.Player
                 }
                 if (draft.Network != null)
                 {
-                    PaintNetwork(p, grid, draft.Network, false, false, -1, true);
+                    PaintNetwork(p, grid, draft.Network, false, -1, true);
                     return;
                 }
                 for (int i = 0; i < draft.Width * draft.Height; i++)

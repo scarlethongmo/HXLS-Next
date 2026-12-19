@@ -12,13 +12,15 @@ namespace Hxls.Player
     {
         public readonly string Name, Source;
         public readonly StageDraft Draft;
+        public readonly bool LegacySites;
         public bool Owned => DraftLibrary.FileName(Draft.Id) == Name;
 
-        public DraftFile(string name, string source, StageDraft draft)
+        public DraftFile(string name, string source, StageDraft draft, bool legacySites = false)
         {
             Name = name;
             Source = source;
             Draft = draft;
+            LegacySites = legacySites;
         }
     }
 
@@ -80,9 +82,9 @@ namespace Hxls.Player
             if (stream.Length > MaxBytes) throw new InvalidDataException("Draft exceeds 64 KiB.");
             using var reader = new StreamReader(stream, Utf8, false);
             string source = reader.ReadToEnd().TrimStart('\uFEFF');
-            if (!StageDraft.TryParse(source, out var draft))
+            if (!StageDraft.TryParse(source, out var draft, out int version))
                 throw new InvalidDataException("Invalid draft.");
-            return new DraftFile(name, source, draft);
+            return new DraftFile(name, source, draft, version == 2);
         }
 
         public DraftFile Save(StageDraft draft, DraftFile previous)
@@ -112,7 +114,9 @@ namespace Hxls.Player
                 {
                     if (!File.Exists(target) || Read(name).Source != previous.Source)
                         throw new DraftConflictException();
-                    File.Replace(temp, target, null);
+                    // Keep the original bytes (including old tuning) on the first v2 save.
+                    string backup = previous.LegacySites ? target + "." + Guid.NewGuid().ToString("N") + ".v2.bak" : null;
+                    File.Replace(temp, target, backup);
                 }
             }
             finally

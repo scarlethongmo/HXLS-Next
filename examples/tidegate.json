@@ -1,5 +1,5 @@
 {
-  "formatVersion": 2,
+  "formatVersion": 3,
   "draftType": "sketch",
   "id": "examples:tidegate",
   "title": "潮闸 · Tidegate",
@@ -18,7 +18,7 @@
     { "id": "channel", "from": "west", "to": "east" }
   ],
   "sites": [
-    { "id": "gate", "kind": "block", "road": "channel", "along": 5000, "holdTicks": 60 },
-    { "id": "tower", "kind": "platform", "point": "pier", "range": 100 }
+    { "id": "gate", "kind": "ground", "road": "channel", "along": 5000 },
+    { "id": "tower", "kind": "platform", "point": "pier" }
   ]
 }

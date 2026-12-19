@@ -34,11 +34,6 @@ namespace Hxls.Player
             Action exit, Action<Stage> trial)
         {
             this.root = root;
-            root.RegisterCallback<GeometryChangedEvent>(e =>
-            {
-                root.EnableInClassList("compact", e.newRect.height < 875);
-                root.EnableInClassList("narrow", e.newRect.width < 1430);
-            });
             samples = new[] { sample, twinwake };
             this.library = library;
             this.exit = exit;
@@ -46,6 +41,10 @@ namespace Hxls.Player
             dialogs = new StudioDialogs(root, library);
             hint = root.Q<Label>("hint");
             canvas = new RouteCanvas(root.Q("map"), OnPaint);
+            // Only the central map legend reflows. Its outer height stays constant.
+            var frame = root.Q("canvas-frame");
+            frame.RegisterCallback<GeometryChangedEvent>(e =>
+                frame.EnableInClassList("stacked", e.newRect.width < 700));
             title = root.Q<TextField>("map-title");
             title.maxLength = StageDraft.MaxTitle;
             title.isDelayed = true;
@@ -58,14 +57,14 @@ namespace Hxls.Player
             speed = new NumberControl(values, "speed", T("每格耗时 (帧)", "Tile time (ticks)"), 1, StageDraft.MaxTravel, Settings);
             health = new NumberControl(values, "health", T("核心生命", "Core health"), 1, StageDraft.MaxHealth, Settings);
 
-            Label("heading", T("关卡工坊", "Stage Studio"));
+            Label("heading", T("关卡工坊", "Studio"));
             Label("properties", T("关卡名称", "Stage name"));
             Label("wave-heading", T("波次设置", "Wave settings"));
             Label("clock", T($"{Battle.TickRate} 帧 = 1 秒", $"{Battle.TickRate} ticks = 1 s"));
             Label("timing-label", T("波次时间轴", "WAVE TIMELINE"));
             Label("travel-label", T("无阻挡首次抵达", "First arrival"));
             Label("spawn-label", T("最后一个出发", "Last spawn"));
-            Label("inlet", T("入口", "Entrance"));
+            Label("inlet", T("入口", "Entry"));
             Label("core", T("核心", "Core"));
             Label("shortcut", T("Ctrl + S  保存     /     F5  试玩", "Ctrl + S  Save     /     F5  Playtest"));
             root.Q("logo").generateVisualContent += c => StudioArt.Logo(c.painter2D);
@@ -199,6 +198,7 @@ namespace Hxls.Player
             try
             {
                 var draft = Editor.Current;
+                bool upgrading = !copy && file?.LegacySites == true;
                 var saved = copy
                     ? library.Save(draft.CopyAs(DraftLibrary.NewId()), null)
                     : library.Save(draft, file);
@@ -217,6 +217,7 @@ namespace Hxls.Player
                     return true;
                 }
                 Hint(copy ? T("已另存并打开副本。", "Saved and opened a copy.")
+                    : upgrading ? T("已升级为纯点位地图，原文件已在草稿目录备份。", "Sites upgraded. Original backed up in Drafts.")
                     : T("已保存到草稿箱。", "Saved to drafts."), success: true);
                 return true;
             }
@@ -272,15 +273,14 @@ namespace Hxls.Player
             if (issue == RouteIssue.None) { Guide(); return; }
             Hint(issue switch
             {
-                RouteIssue.BlockAnchor => T("阻挡位需放在道路中段，不能占用入口、核心或断头路。",
-                    "Place a gate on a through road, away from entrances, the core and dead ends."),
+                RouteIssue.GroundAnchor => T("地面位需放在道路中段，不能占用入口、核心或断头路。",
+                    "Place a ground site on a through road, away from entrances, the core and dead ends."),
                 RouteIssue.PlatformLinked => T("高台是独立部署点，不能连接道路或用作入口、核心。",
                     "A platform cannot be a waypoint, entrance or core."),
                 RouteIssue.SiteLimit => T("最多布设 8 个部署点。请先移除一个。", "Remove a site before adding another. Limit 8."),
                 RouteIssue.SiteOccupied => T("这里已经有部署点了。", "This point already has a site."),
                 RouteIssue.Clearance => T("高台与道路的净空不足，请至少留出 0.75 格。", "Leave at least 0.75 tiles between platforms and roads."),
                 RouteIssue.MarkerSpacing => T("部署点与入口、核心和其他部署点至少相距 1 格。", "Keep sites one tile from entries, the core and each other."),
-                RouteIssue.InvalidSetting => T("阻挡时长为 1 至 300 帧，射程为 0.50 至 8.00 格。", "Hold 1–300 ticks, range 0.50–8.00 tiles."),
                 RouteIssue.Overlap => T("点之间至少留半格，入口和核心之间至少留一格。", "Leave half a tile between points, one tile between entrances and the core."),
                 RouteIssue.Direction => T("道路不能通向入口，也不能从核心出发。", "Roads cannot lead into an entrance or out of the core."),
                 RouteIssue.HasCore => T("已有一个核心。用移动工具拖动它，或先取消原标记。", "Use Move to drag the core, or unmark it first."),
@@ -311,8 +311,8 @@ namespace Hxls.Player
             if (Editor.Current.Network != null && !Editor.Current.IsPlayable) { Hint(MissingSites(), true); return; }
             if (Editor.Current.Network != null)
             {
-                Hint(T("拖动路点调整路线，双击加拐点，右键删拐点。切到「部署点」移动阻挡位。",
-                    "Drag points. Double-click to add a bend, right-click to remove. Move gates in Sites."));
+                Hint(T("拖动路点调整路线，双击加拐点，右键删拐点。切到「部署点」调整站位。",
+                    "Drag points. Double-click to add a bend, right-click to remove. Move ground sites in Sites."));
                 return;
             }
             int length = Editor.Current.Route.Count;
@@ -413,8 +413,8 @@ namespace Hxls.Player
             }
             var focus = root.panel.focusController.focusedElement as VisualElement;
             bool typing = focus?.GetFirstAncestorOfType<TextField>() != null ||
-                focus?.GetFirstAncestorOfType<IntegerField>() != null || focus?.GetFirstAncestorOfType<FloatField>() != null ||
-                focus is TextField || focus is IntegerField || focus is FloatField;
+                focus?.GetFirstAncestorOfType<IntegerField>() != null ||
+                focus is TextField || focus is IntegerField;
             if (keys.escapeKey.wasPressedThisFrame)
             {
                 if (typing) CommitFields();

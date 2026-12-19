@@ -166,15 +166,19 @@ namespace Hxls.Player
                 host.Advance(0);
                 var shots = new List<string>();
                 b.Shot += (slot, target) => shots.Add($"{b.Tick}/{slot}/{target.Id}/{target.Life}/{b.Blocks}/{b.Spawned}");
-                Require(host.PointAtBoard(host.ScreenPoint(1), false) == 1 && b.Towers.Count == 0, "hover, no purchase");
+                Require(host.PointAtBoard(host.ScreenPoint(1), false) == 1 && b.DeploymentOrder.Count == 0, "hover, no purchase");
                 if (preview && speed == 1)
                 {
-                    host.Advance(0, 1);
+                    host.Advance(0);
                     yield return host.CapturePreview("twinwake-deploy");
                 }
-                foreach (int slot in new[] { 0, 1, 1, 1, 2 })
+                foreach (int slot in new[] { 0, 1, 2 })
+                {
                     Require(host.PointAtBoard(host.ScreenPoint(slot), true) == slot, "pick authored station");
-                Require(b.Towers.SequenceEqual(new[] { 0, 1, 2 }), "gate and both platforms");
+                    yield return null;
+                    Tap(slot == 0 ? "unit-snare" : "unit-beacon");
+                }
+                Require(b.DeploymentOrder.SequenceEqual(new[] { 0, 1, 2 }), "gate and both platforms");
                 Click("start");
                 host.Advance(1);
                 Require(b.Tick == speed, "playtest speed");
@@ -186,17 +190,22 @@ namespace Hxls.Player
                     yield return host.CapturePreview("twinwake");
                 }
                 host.Advance(800);
-                Require(b.State == Phase.Victory && b.Tick == 592 && b.Defeated == 11 && b.Health == 3 &&
-                    b.Blocks == 7 && b.WaveStartTick == 247 && shots.Count == 44, "Twinwake replay");
+                Require(b.State == Phase.Victory && b.Tick == 594 && b.Defeated == 11 && b.Health == 3 &&
+                    b.Blocks == 7 && b.WaveStartTick == 248 && shots.Count == 44, "Twinwake replay");
                 if (reference == null) reference = shots;
                 else Require(reference.SequenceEqual(shots), "identical shot frames at all speeds");
             }
             Click("reset");
             host.Advance(0);
-            foreach (int slot in new[] { 1, 2 }) host.PointAtBoard(host.ScreenPoint(slot), true);
+            foreach (int slot in new[] { 1, 2 })
+            {
+                host.PointAtBoard(host.ScreenPoint(slot), true);
+                yield return null;
+                Tap("unit-beacon");
+            }
             Click("start");
             host.Advance(200);
-            Require(host.ActiveBattle.State == Phase.Defeat && host.ActiveBattle.Tick == 662 &&
+            Require(host.ActiveBattle.State == Phase.Defeat && host.ActiveBattle.Tick == 663 &&
                 host.ActiveBattle.Defeated == 8, "undefended junction");
             Click("workshop");
             yield return null;
@@ -223,7 +232,7 @@ namespace Hxls.Player
             Click("template");
             yield return null;
             File.Delete(Path.Combine(files.Folder, saved));
-            Debug.Log("HXLS_TWINWAKE Passed speeds=1,2,4 shots=44 blocks=7 tick=592 noGate=662");
+            Debug.Log("HXLS_TWINWAKE Passed speeds=1,2,4 shots=44 blocks=7 tick=594 noGate=663");
         }
 
         private void Point(int x, int y, bool right = false)
@@ -362,12 +371,16 @@ namespace Hxls.Player
             var b = host.ActiveBattle;
             Require(b.Map.Network.Sites.Count == 3 && b.Map.Network.Routes.Count == 3, "derived playtest");
             for (int i = 0; i < 3; i++)
+            {
                 Require(host.PointAtBoard(host.ScreenPoint(i), true) == i, "automatic site picking");
+                yield return null;
+                Tap(i == 0 ? "unit-snare" : "unit-beacon");
+            }
             Click("start");
             for (int i = 0; i < 26; i++) { host.Advance(5); if (preview) yield return null; }
             if (preview) yield return host.CapturePreview("prism-bay");
             host.Advance(800);
-            Require(b.State == Phase.Victory && b.Tick == 314 && b.Blocks == 2 && b.Defeated == 6 && b.Health == 3,
+            Require(b.State == Phase.Victory && b.Tick == 334 && b.Blocks == 5 && b.Defeated == 5 && b.Health == 2,
                 "Prism Bay replay");
             Click("workshop");
             yield return null;
@@ -405,7 +418,7 @@ namespace Hxls.Player
                 File.Delete(path);
                 Debug.Log("HXLS_PRISM_IMPORT Passed");
             }
-            Debug.Log("HXLS_SKETCH Passed paths=3 joined=5 units=6 blocks=2 tick=314");
+            Debug.Log("HXLS_SKETCH Passed paths=3 joined=5 units=6 blocks=5 tick=334");
         }
 
         private IEnumerator ImportExample()
@@ -428,7 +441,7 @@ namespace Hxls.Player
             host.Advance(0);
             foreach (int cell in new[] { 18, 29 })
                 Require(host.PointAtBoard(host.ScreenPoint(cell), true) == cell, "3D board picking");
-            Require(host.ActiveBattle.Towers.SequenceEqual(new[] { 18, 29 }), "trial deployment");
+            Require(host.ActiveBattle.DeploymentOrder.SequenceEqual(new[] { 18, 29 }), "trial deployment");
             Click("start");
             for (int i = 0; i < 30; i++)
             {
@@ -491,6 +504,7 @@ namespace Hxls.Player
         private IEnumerator Catalog()
         {
             Require(host.Studio.InCatalog && root.Q("home-map").contentRect.width > 100, "map library landing");
+            yield return CheckWorkbench("sidebar", "shelf", "home-map", "home-new", 226, 260);
             Tap("home-play");
             Require(host.ActiveBattle.Map.Id == "examples:prism-bay", "built-in Prism Bay");
             Click("workshop");
@@ -625,6 +639,7 @@ namespace Hxls.Player
             yield return Catalog();
             Require(host.Studio.Visible && Editor.Current.Id != original.Map.Id, "independent template");
             Require(root.Q("map").contentRect.width > 100, "map layout");
+            yield return CheckWorkbench("tool-rail", "inspector", "map", "draw", 84, 318);
             if (preview) yield return host.CapturePreview("studio");
 
             if (File.Exists("examples/lantern-bay.json")) yield return ImportExample();

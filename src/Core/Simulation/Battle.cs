@@ -33,7 +33,7 @@ namespace Hxls.Simulation
         public const int TickRate = 30;
         public const int TowerLimit = 2;
         public const int Cooldown = 17;
-        private readonly List<int> towers = new List<int>();
+        private readonly List<int> deploymentOrder = new List<int>();
         private readonly List<Runner> runners = new List<Runner>();
         private readonly int[] ready;
         public Stage Map { get; }
@@ -42,7 +42,9 @@ namespace Hxls.Simulation
         public int Health { get; private set; }
         public int Spawned { get; private set; }
         public int Defeated { get; private set; }
-        public IReadOnlyList<int> Towers { get; }
+        // Grid cell numbers in v1, site indices on a road network.
+        public IReadOnlyList<int> DeploymentOrder { get; }
+        public IReadOnlyList<int> Towers => DeploymentOrder; // Original grid API.
         public IReadOnlyList<Runner> Runners { get; }
         public event Action<int, Runner> Shot;
 
@@ -53,12 +55,13 @@ namespace Hxls.Simulation
             ready = new int[map.Network?.Sites.Count ?? TowerLimit];
             if (map.Network != null)
             {
+                defenders = new Defender[map.Network.Sites.Count];
                 occupied = new Runner[map.Network.Sites.Count];
                 routeStops = new IReadOnlyList<RoadStop>[map.Network.Routes.Count];
                 for (int i = 0; i < routeStops.Length; i++) routeStops[i] = map.Network.StopsOn(i);
                 WaveStartTick = map.Network.Waves[0].Delay;
             }
-            Towers = towers.AsReadOnly();
+            DeploymentOrder = deploymentOrder.AsReadOnly();
             Runners = runners.AsReadOnly();
         }
 
@@ -66,9 +69,9 @@ namespace Hxls.Simulation
         {
             if (Map.Network != null || State != Phase.Planning || cell < 0 || cell >= Map.Width * Map.Height
                 || Map.Route.Contains(cell)) return false;
-            if (towers.Remove(cell)) return true;
-            if (towers.Count >= TowerLimit) return false;
-            towers.Add(cell);
+            if (deploymentOrder.Remove(cell)) return true;
+            if (deploymentOrder.Count >= TowerLimit) return false;
+            deploymentOrder.Add(cell);
             return true;
         }
 
@@ -85,18 +88,18 @@ namespace Hxls.Simulation
             if (Spawned < Map.WaveSize && Tick % Map.SpawnInterval == 0)
                 runners.Add(new Runner(++Spawned));
 
-            for (int i = 0; i < towers.Count; i++)
+            for (int i = 0; i < deploymentOrder.Count; i++)
             {
                 if (Tick < ready[i]) continue;
                 // Oldest living enemy in range wins ties. Each cell covers its eight neighbours.
                 foreach (var target in runners)
                 {
                     int cell = Map.Route[target.Progress / Map.TravelTicks];
-                    if (target.Life == 0 || Math.Abs(towers[i] % Map.Width - cell % Map.Width) > 1
-                        || Math.Abs(towers[i] / Map.Width - cell / Map.Width) > 1) continue;
+                    if (target.Life == 0 || Math.Abs(deploymentOrder[i] % Map.Width - cell % Map.Width) > 1
+                        || Math.Abs(deploymentOrder[i] / Map.Width - cell / Map.Width) > 1) continue;
                     ready[i] = Tick + Cooldown;
                     if (--target.Life == 0) Defeated++;
-                    Shot?.Invoke(towers[i], target);
+                    Shot?.Invoke(deploymentOrder[i], target);
                     break;
                 }
             }

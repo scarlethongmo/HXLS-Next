@@ -19,7 +19,7 @@ try {
     $junction = dotnet run -c Release --project tools/Sim --no-build -- content/base/stages/twinwake.json gate west east
     $junction
     if ($LASTEXITCODE -or $junction[-2] -ne 'wave=2  spawned=11  blocked=7' -or
-        $junction[-1] -ne 'Victory  tick=592  defeated=11  health=3') { throw 'Twinwake replay changed.' }
+        $junction[-1] -ne 'Victory  tick=594  defeated=11  health=3') { throw 'Twinwake replay changed.' }
     $example = dotnet run -c Release --project tools/Sim --no-build -- examples/lantern-bay.json 18 29
     $example
     if ($LASTEXITCODE -or $example[-1] -ne 'Victory  tick=551  defeated=10  health=2') {
@@ -27,12 +27,15 @@ try {
     }
     $sketch = dotnet run -c Release --project tools/Sim --no-build -- examples/prism-bay.json gate tower1 tower2
     $sketch
-    if ($LASTEXITCODE -or $sketch[-2] -ne 'wave=1  spawned=6  blocked=2' -or
-        $sketch[-1] -ne 'Victory  tick=314  defeated=6  health=3') { throw 'Prism Bay preview changed.' }
+    if ($LASTEXITCODE -or $sketch[-2] -ne 'wave=1  spawned=6  blocked=5' -or
+        $sketch[-1] -ne 'Victory  tick=334  defeated=5  health=2') { throw 'Prism Bay preview changed.' }
     $gate = dotnet run -c Release --project tools/Sim --no-build -- examples/tidegate.json gate tower
     $gate
     if ($LASTEXITCODE -or $gate[-2] -ne 'wave=1  spawned=2  blocked=2' -or
-        $gate[-1] -ne 'Victory  tick=188  defeated=2  health=2') { throw 'Tidegate deployment changed.' }
+        $gate[-1] -ne 'Victory  tick=160  defeated=2  health=2') { throw 'Tidegate deployment changed.' }
+    $duel = dotnet run -c Release --project tools/Sim --no-build -- examples/tidegate.json gate=base:guard tower=base:watch
+    $duel
+    if ($LASTEXITCODE -or $duel[-1] -ne 'Victory  tick=160  defeated=2  health=2') { throw 'Alternate roster failed.' }
 } finally {
     Pop-Location
 }

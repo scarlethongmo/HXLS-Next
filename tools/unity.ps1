@@ -4,7 +4,9 @@ param(
     [string] $Task = 'Validate',
     [string] $Editor = $env:UNITY_EDITOR,
     [switch] $English,
-    [switch] $Headless
+    [switch] $Headless,
+    [int] $StudioWidth = 1440,
+    [int] $StudioHeight = 900
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -21,7 +23,8 @@ if ($Task -in 'Smoke','Preview','Studio') {
     if ($Task -eq 'Preview') {
         $arguments = @('-force-d3d11','-screen-width','1080','-screen-height','675','-screen-fullscreen','0','-hxlsSmoke','-hxlsPreview')
     } elseif ($Task -eq 'Studio') {
-        $arguments = @('-force-d3d11','-screen-width','1440','-screen-height','900','-screen-fullscreen','0','-hxlsStudioSmoke','-hxlsPreview')
+        if ($StudioWidth -lt 1 -or $StudioHeight -lt 1) { throw 'Window dimensions must be positive.' }
+        $arguments = @('-force-d3d11','-screen-width',$StudioWidth,'-screen-height',$StudioHeight,'-screen-fullscreen','0','-hxlsStudioSmoke','-hxlsPreview')
     }
     if ($Task -eq 'Studio' -and $Headless) { $arguments = @('-batchmode','-nographics','-hxlsStudioSmoke') }
     if ($English) { $arguments += '-hxlsEnglish' }
@@ -85,12 +88,16 @@ if ($Task -eq 'Test') {
     if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_PRISM_IMPORT Passed' -SimpleMatch -Quiet)) {
         throw "Free road example does not match the studio. Check examples/prism-bay.json and $log"
     }
+    if ($Task -eq 'Studio' -and (!(Select-String -Path $log -Pattern 'HXLS_LOADOUT Passed' -SimpleMatch -Quiet) -or
+        @(Select-String -Path $log -Pattern 'HXLS_DOCKS Passed' -SimpleMatch).Count -lt 2)) {
+        throw "Missing deployment or workbench checks. See $log"
+    }
     $pictures = @()
     if ($Task -eq 'Preview') { $pictures = @('tideway') }
     if ($Task -eq 'Studio' -and !$Headless) {
         $pictures = @('studio-home', 'studio-home-twinwake', 'studio-folders', 'studio', 'studio-import', 'studio-new', 'studio-error', 'studio-library', 'studio-trial',
             'studio-large', 'lantern-bay', 'studio-twinwake', 'twinwake-deploy', 'twinwake',
-            'studio-suggest', 'studio-gate-bend', 'studio-gate', 'studio-gate-slide', 'studio-clearance', 'studio-sites', 'tidegate',
+            'studio-suggest', 'studio-gate-bend', 'studio-gate', 'studio-gate-slide', 'studio-clearance', 'studio-sites', 'deploy-ground', 'deploy-platform', 'deploy-full', 'tidegate',
             'studio-roads', 'studio-unfinished', 'studio-sketch', 'studio-junction', 'prism-bay')
     }
     foreach ($picture in $pictures) {
@@ -99,9 +106,12 @@ if ($Task -eq 'Test') {
         Add-Type -AssemblyName System.Drawing
         $bitmap = [Drawing.Bitmap]::FromFile($file.FullName)
         try {
+            if ($Task -eq 'Studio' -and ($bitmap.Width -ne $StudioWidth -or $bitmap.Height -ne $StudioHeight)) {
+                throw "Requested ${StudioWidth}x${StudioHeight}, captured $($bitmap.Width)x$($bitmap.Height). Check the display size."
+            }
             $colors = [Collections.Generic.HashSet[int]]::new()
-            for ($y = 200; $y -lt 480; $y += 8) {
-                for ($x = 280; $x -lt 800; $x += 8) {
+            for ($y = 200; $y -lt [Math]::Min(480,$bitmap.Height); $y += 8) {
+                for ($x = 280; $x -lt [Math]::Min(800,$bitmap.Width); $x += 8) {
                     [void]$colors.Add($bitmap.GetPixel($x, $y).ToArgb())
                 }
             }

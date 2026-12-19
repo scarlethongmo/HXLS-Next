@@ -1,0 +1,296 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HXLS Next · road stage with placement sites",
+  "description": "Coordinates in hundredths of a tile. The validator checks references, geometry and connectivity. The player chooses defenders in battle.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "formatVersion",
+    "id",
+    "title",
+    "width",
+    "height",
+    "health",
+    "travelTicks",
+    "core",
+    "points",
+    "roads",
+    "routes",
+    "sites",
+    "waves"
+  ],
+  "properties": {
+    "formatVersion": {
+      "const": 3
+    },
+    "id": {
+      "type": "string",
+      "maxLength": 96,
+      "pattern": "^[a-z][a-z0-9_.-]*:[a-z][a-z0-9_.-]*$"
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 48,
+      "pattern": "\\S"
+    },
+    "width": {
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 32
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 32
+    },
+    "health": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "travelTicks": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 120
+    },
+    "core": {
+      "$ref": "#/$defs/key"
+    },
+    "points": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 48,
+      "items": {
+        "$ref": "#/$defs/point"
+      }
+    },
+    "roads": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 48,
+      "items": {
+        "$ref": "#/$defs/road"
+      }
+    },
+    "routes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/route"
+      }
+    },
+    "sites": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/site"
+      }
+    },
+    "waves": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/wave"
+      }
+    }
+  },
+  "$defs": {
+    "key": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[a-z][a-z0-9_-]*$"
+    },
+    "point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "x",
+        "y"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/key"
+        },
+        "x": {
+          "type": "integer",
+          "minimum": 50,
+          "maximum": 3150
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 50,
+          "maximum": 3150
+        }
+      }
+    },
+    "road": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "from",
+        "to"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/key"
+        },
+        "from": {
+          "$ref": "#/$defs/key"
+        },
+        "to": {
+          "$ref": "#/$defs/key"
+        }
+      }
+    },
+    "route": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "roads"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/key"
+        },
+        "roads": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 48,
+          "items": {
+            "$ref": "#/$defs/key"
+          }
+        }
+      }
+    },
+    "site": {
+      "oneOf": [
+        {
+          "type": "object",
+          "description": "A ground site in the interior of a directed road. Along is the fraction from its start in ten-thousandths. Use point for a shared vertex.",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "kind",
+            "road",
+            "along"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/key"
+            },
+            "kind": {
+              "const": "ground"
+            },
+            "road": {
+              "$ref": "#/$defs/key"
+            },
+            "along": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9999
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "kind",
+            "point"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/key"
+            },
+            "kind": {
+              "const": "ground"
+            },
+            "point": {
+              "$ref": "#/$defs/key"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "kind",
+            "point"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/key"
+            },
+            "kind": {
+              "const": "platform"
+            },
+            "point": {
+              "$ref": "#/$defs/key"
+            }
+          }
+        }
+      ]
+    },
+    "wave": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "delay",
+        "groups"
+      ],
+      "properties": {
+        "delay": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 900
+        },
+        "groups": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/group"
+          }
+        }
+      }
+    },
+    "group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "route",
+        "count",
+        "interval",
+        "delay"
+      ],
+      "properties": {
+        "route": {
+          "$ref": "#/$defs/key"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 25
+        },
+        "interval": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300
+        },
+        "delay": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 900
+        }
+      }
+    }
+  }
+}

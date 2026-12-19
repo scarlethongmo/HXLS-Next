@@ -32,8 +32,8 @@ namespace Hxls.Editor
             var root = Require<VisualTreeAsset>("Assets/_Project/UI/Hud.uxml").CloneTree();
             foreach (var id in new[] { "battle", "title", "readout", "prompt", "start", "reset", "pace",
                 "workshop", "studio", "catalog", "home-play", "directory", "workspace", "map", "map-title", "settings", "overlay", "test", "save", "open",
-                "twinwake", "snap", "ranges", "prev-group", "next-group", "group-label",
-                "edit-roads", "edit-sites", "site-block", "site-platform", "site-list", "site-empty", "site-keep" })
+                "twinwake", "snap", "tool-rail", "loadout", "withdraw", "prev-group", "next-group", "group-label",
+                "edit-roads", "edit-sites", "site-ground", "site-platform", "site-list", "site-empty", "site-keep" })
                 if (root.Q(id) == null) throw new BuildFailedException("HUD element missing: " + id);
             foreach (var asset in new[] { StageAsset, TwinwakeAsset, PrismAsset, LanternAsset, TidegateAsset })
                 if (!File.ReadAllText(Scene).Contains(AssetDatabase.AssetPathToGUID(asset)))

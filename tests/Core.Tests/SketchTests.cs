@@ -51,7 +51,7 @@ namespace Hxls.Tests
             var preview = new Stage(restored.Current);
             Assert.That(preview.Network.Routes.Single().Nodes, Is.EqualTo(new[] { entry, 1 }));
             // One uninterrupted diagonal is long enough for a gate and two stands.
-            var gate = preview.Network.Sites.Single(s => s.Kind == SiteKind.Block);
+            var gate = preview.Network.Sites.Single(s => s.Kind == SiteKind.Ground);
             Assert.That((gate.Road, gate.Along), Is.EqualTo((0, 5000)));
             Assert.That(preview.Network.Sites.Count(s => s.Kind == SiteKind.Platform), Is.EqualTo(2));
             Assert.That(restored.Current.Sketch.Points.Count, Is.EqualTo(2));
@@ -82,7 +82,7 @@ namespace Hxls.Tests
                 Is.EqualTo(new[] { "north/fork/ebb/join/light", "north/fork/cape/join/light",
                     "south/turn/flow/join/light" }));
             Assert.That(preview.Routes.All(r => r.Roads.Last() == 3));
-            Assert.That(preview.Sites.Single(s => s.Kind == SiteKind.Block).Point, Is.EqualTo(4));
+            Assert.That(preview.Sites.Single(s => s.Kind == SiteKind.Ground).Point, Is.EqualTo(4));
             Assert.That(graph.Points.Count, Is.EqualTo(9));
             Assert.That(preview.Points.Count, Is.EqualTo(11));
             var doc = JObject.Parse(draft.ToJson());
@@ -94,7 +94,8 @@ namespace Hxls.Tests
             Assert.Throws<NotSupportedException>(() => ((IList<Road>)graph.Roads).Clear());
             Assert.Throws<NotSupportedException>(() => ((IList<int>)graph.Entrances).Clear());
             var battle = new Battle(Stage.Parse(draft.ToJson()));
-            for (int i = 0; i < preview.Sites.Count; i++) battle.ToggleSite(i);
+            for (int i = 0; i < preview.Sites.Count; i++) Assert.That(battle.Deploy(i,
+                preview.Sites[i].Kind == SiteKind.Ground ? Roster.Snare : Defender.Tower("test:old", 360, 17)));
             battle.Start();
             while (battle.State == Phase.Running && battle.Tick < 1000) battle.Step();
             Assert.That((battle.State, battle.Tick, battle.Defeated, battle.Blocks, battle.Health),

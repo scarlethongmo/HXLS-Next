@@ -26,7 +26,7 @@ namespace Hxls.Content
             EndStroke();
             if (Current.Sketch?.AutomaticSites != false) return;
             var edit = new RoadEdit(Current);
-            // Only platforms own points. Removing a block never erases part of the route.
+            // Only platforms own points. Removing a ground site never erases part of the route.
             var stands = edit.Sites.Where(s => s.Kind == SiteKind.Platform).Select(s => s.Point)
                 .OrderByDescending(p => p).ToArray();
             foreach (int stand in stands) edit.RemovePoint(stand);
@@ -45,11 +45,10 @@ namespace Hxls.Content
 
         private static DeploymentSite NewSite(RoadEdit edit, SiteKind kind, int point)
         {
-            bool block = kind == SiteKind.Block;
+            bool ground = kind == SiteKind.Ground;
             edit.Sites ??= new List<DeploymentSite>();
-            string id = RoadNetwork.FreshId(block ? "gate" : "tower", edit.Sites.Select(s => s.Id));
-            return new DeploymentSite(id, point, kind,
-                block ? 0 : DeploymentSite.DefaultRange, block ? DeploymentSite.DefaultHold : 0);
+            string id = RoadNetwork.FreshId(ground ? "ground" : "platform", edit.Sites.Select(s => s.Id));
+            return new DeploymentSite(id, point, kind);
         }
 
         private static bool Through(IReadOnlyList<Road> roads, int point)
@@ -67,10 +66,10 @@ namespace Hxls.Content
         // recording undo or compiling a sketch's waves on every pointer move.
         private RouteIssue FinishSite(RoadEdit edit, DeploymentSite site, bool preview)
         {
-            if (site.Kind == SiteKind.Block && !site.OnRoad)
+            if (site.Kind == SiteKind.Ground && !site.OnRoad)
             {
                 if (edit.Sites.Any(s => s.Point == site.Point)) return RouteIssue.SiteOccupied;
-                if (!Through(edit.Roads, site.Point)) return RouteIssue.BlockAnchor;
+                if (!Through(edit.Roads, site.Point)) return RouteIssue.GroundAnchor;
             }
             edit.Sites.Add(site);
             if (!preview) return Commit(edit);
@@ -79,29 +78,29 @@ namespace Hxls.Content
                 i => i == edit.Core || (net != null ? net.IsEntrance(i) : edit.Entrances.Contains(i)));
         }
 
-        public RouteIssue CheckBlock(int point) => Block(point, true);
-        public RouteIssue PlaceBlock(int point) => Block(point, false);
+        public RouteIssue CheckGround(int point) => Ground(point, true);
+        public RouteIssue PlaceGround(int point) => Ground(point, false);
 
-        private RouteIssue Block(int point, bool preview)
+        private RouteIssue Ground(int point, bool preview)
         {
             if (!preview) EndStroke();
             var issue = CheckCapacity(false);
             if (issue != RouteIssue.None) return issue;
             var edit = new RoadEdit(Current);
             if (point < 0 || point >= edit.Points.Count) return RouteIssue.Outside;
-            return FinishSite(edit, NewSite(edit, SiteKind.Block, point), preview);
+            return FinishSite(edit, NewSite(edit, SiteKind.Ground, point), preview);
         }
 
-        public RouteIssue CheckBlockOnRoad(int road, int x, int y, bool snap) =>
-            RoadBlock(road, x, y, snap, true, out _);
-        public RouteIssue CheckBlockOnRoad(int road, int x, int y, bool snap, out MapPosition projected) =>
-            RoadBlock(road, x, y, snap, true, out projected);
-        public RouteIssue PlaceBlockOnRoad(int road, int x, int y, bool snap) =>
-            RoadBlock(road, x, y, snap, false, out _);
+        public RouteIssue CheckGroundOnRoad(int road, int x, int y, bool snap) =>
+            GroundOnRoad(road, x, y, snap, true, out _);
+        public RouteIssue CheckGroundOnRoad(int road, int x, int y, bool snap, out MapPosition projected) =>
+            GroundOnRoad(road, x, y, snap, true, out projected);
+        public RouteIssue PlaceGroundOnRoad(int road, int x, int y, bool snap) =>
+            GroundOnRoad(road, x, y, snap, false, out _);
 
         // Snap the cursor first. The last operation is always projection onto the
         // original road, including diagonal roads which miss the grid centre.
-        private RouteIssue RoadBlock(int road, int x, int y, bool snap, bool preview, out MapPosition projected)
+        private RouteIssue GroundOnRoad(int road, int x, int y, bool snap, bool preview, out MapPosition projected)
         {
             projected = new MapPosition(x, y);
             if (!preview) EndStroke();
@@ -110,13 +109,13 @@ namespace Hxls.Content
             if (!TryPosition(x, y, snap, out var at)) return RouteIssue.Outside;
             var edit = new RoadEdit(Current);
             if (road < 0 || road >= edit.Roads.Count) return RouteIssue.Outside;
-            var block = NewSite(edit, SiteKind.Block, -1);
-            block = ProjectBlock(block, road, edit.Points, edit.Roads, at);
-            projected = block.Position(edit.Points, edit.Roads);
-            return FinishSite(edit, block, preview);
+            var ground = NewSite(edit, SiteKind.Ground, -1);
+            ground = ProjectGround(ground, road, edit.Points, edit.Roads, at);
+            projected = ground.Position(edit.Points, edit.Roads);
+            return FinishSite(edit, ground, preview);
         }
 
-        private static DeploymentSite ProjectBlock(DeploymentSite block, int road, IReadOnlyList<Waypoint> points,
+        private static DeploymentSite ProjectGround(DeploymentSite ground, int road, IReadOnlyList<Waypoint> points,
             IReadOnlyList<Road> roads, MapPosition cursor)
         {
             var edge = roads[road];
@@ -124,13 +123,13 @@ namespace Hxls.Content
             var b = points[edge.To].Position;
             long square = a.DistanceSquared(b);
             long dot = (cursor.X - a.X) * (b.X - a.X) + (cursor.Y - a.Y) * (b.Y - a.Y);
-            if (dot <= 0) return block.At(edge.From);
-            if (dot >= square) return block.At(edge.To);
+            if (dot <= 0) return ground.At(edge.From);
+            if (dot >= square) return ground.At(edge.To);
             int along = (int)((dot * DeploymentSite.AlongScale + square / 2) / square);
-            return block.On(road, System.Math.Clamp(along, 1, DeploymentSite.AlongScale - 1));
+            return ground.On(road, System.Math.Clamp(along, 1, DeploymentSite.AlongScale - 1));
         }
 
-        private int movingBlock = -1;
+        private int movingGround = -1;
         private DeploymentSite slideAnchor;
 
         public void BeginSiteMove(int index)
@@ -139,7 +138,7 @@ namespace Hxls.Content
             var site = Current.Sites[index];
             if (site.Kind == SiteKind.Platform) { BeginMove(site.Point); return; }
             strokeStart = Current;
-            movingBlock = index;
+            movingGround = index;
             slideAnchor = site;
         }
 
@@ -153,7 +152,7 @@ namespace Hxls.Content
             int nearest = int.MaxValue;
             void Consider(int i)
             {
-                var candidate = ProjectBlock(slideAnchor, i, points, roads, cursor);
+                var candidate = ProjectGround(slideAnchor, i, points, roads, cursor);
                 var p = candidate.Position(points, roads);
                 int distance = p.DistanceSquared(cursor);
                 if (distance >= nearest) return;
@@ -183,7 +182,7 @@ namespace Hxls.Content
             return best;
         }
 
-        // Only the site list changes during a slide or a value edit. In particular,
+        // Only the site list changes during a slide. In particular,
         // no route enumeration or wave generation belongs in the pointer loop.
         private static RouteIssue ReplaceSite(StageDraft draft, int index, DeploymentSite value, out StageDraft next)
         {
@@ -202,19 +201,19 @@ namespace Hxls.Content
             return RouteIssue.None;
         }
 
-        private RouteIssue SlideBlock(int x, int y, bool snap)
+        private RouteIssue SlideGround(int x, int y, bool snap)
         {
             if (!TryPosition(x, y, snap, out var at))
             {
                 Current = strokeStart;
                 return RouteIssue.Outside;
             }
-            var start = strokeStart.Sites[movingBlock];
+            var start = strokeStart.Sites[movingGround];
             var next = SlideTo(at);
             // Projecting a rounded, visible position back onto a diagonal may
             // lose a fraction of its saved progress. Returning to it is a no-op.
             if (start.OnRoad && (next.Road == start.Road || slideAnchor.Road == start.Road) &&
-                at.DistanceSquared(strokeStart.SitePosition(movingBlock)) == 0) next = start;
+                at.DistanceSquared(strokeStart.SitePosition(movingGround)) == 0) next = start;
             if (next.Point == start.Point && next.Road == start.Road && next.Along == start.Along)
             {
                 slideAnchor = start;
@@ -226,9 +225,9 @@ namespace Hxls.Content
             if (!next.OnRoad && !Through(strokeStart.Network?.Roads ?? strokeStart.Sketch.Roads, next.Point))
             {
                 Current = strokeStart;
-                return RouteIssue.BlockAnchor;
+                return RouteIssue.GroundAnchor;
             }
-            var issue = ReplaceSite(strokeStart, movingBlock, next, out var draft);
+            var issue = ReplaceSite(strokeStart, movingGround, next, out var draft);
             Current = draft;
             if (issue == RouteIssue.None) slideAnchor = next;
             return issue;
@@ -258,22 +257,6 @@ namespace Hxls.Content
             if (site.Kind == SiteKind.Platform) edit.RemovePoint(site.Point);
             else edit.Sites.RemoveAt(index);
             return Commit(edit);
-        }
-
-        public RouteIssue SetSiteValue(int index, int value)
-        {
-            EndStroke();
-            if (index < 0 || index >= Current.Sites.Count) return RouteIssue.Outside;
-            var site = Current.Sites[index];
-            bool block = site.Kind == SiteKind.Block;
-            if (value < (block ? 1 : DeploymentSite.MinRange) ||
-                value > (block ? DeploymentSite.MaxHold : DeploymentSite.MaxRange)) return RouteIssue.InvalidSetting;
-            if (value == (block ? site.HoldTicks : site.Range)) return RouteIssue.None;
-            var issue = ReplaceSite(Current, index, site.WithValue(value), out var next);
-            if (issue != RouteIssue.None) return issue;
-            Record(Current);
-            Current = next;
-            return RouteIssue.None;
         }
     }
 }

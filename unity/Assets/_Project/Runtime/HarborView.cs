@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Hxls.Content;
+using Hxls.Simulation;
 using UnityEngine;
 
 namespace Hxls.Player
@@ -20,7 +21,7 @@ namespace Hxls.Player
         {
             if (map.Network == null) return Center(slot);
             var site = map.Network.Sites[slot];
-            return World(map.Network.SitePosition(slot)) + Vector3.up * (site.Kind == SiteKind.Block ? .09f : .25f);
+            return World(map.Network.SitePosition(slot)) + Vector3.up * (site.Kind == SiteKind.Ground ? .09f : .25f);
         }
 
         private static string LaneColor(int source) => source < 0 ? Teal : source % 2 == 0 ? Coral : Sky;
@@ -130,14 +131,14 @@ namespace Hxls.Player
             {
                 var site = net.Sites[i];
                 var p = Placement(i);
-                bool gate = site.Kind == SiteKind.Block;
-                if (!gate)
+                bool ground = site.Kind == SiteKind.Ground;
+                if (!ground)
                 {
                     Disk("Platform", p-up*.35f, 1.16f, .7f, "182F43");
                     Disk("Tier", p-up*.15f, 1.22f, .12f, Rim);
                 }
-                Disk("Socket", p, gate ? .94f : 1.03f, .072f, Gold);
-                Disk("Base", p+up*.036f, gate ? .78f : .90f, .04f, "263F4E");
+                Disk("Socket", p, ground ? .94f : 1.03f, .072f, Gold);
+                Disk("Base", p+up*.036f, ground ? .78f : .90f, .04f, "263F4E");
                 var mark = Shape("Available", PrimitiveType.Cube, p+up*.09f, new Vector3(.46f,.052f,.105f), Gold);
                 Shape("Plus", PrimitiveType.Cube, p+up*.09f, new Vector3(.105f,.052f,.46f), Gold).SetParent(mark, true);
                 vacant[i] = mark;
@@ -156,32 +157,55 @@ namespace Hxls.Player
             reach.gameObject.SetActive(false);
         }
 
+        private Transform BuildWatchtower(Vector3 at)
+        {
+            var mast = Disk("Watchtower", at + Vector3.up * .42f, .35f, .84f, "132D44");
+            Disk("Gallery", at + Vector3.up * .79f, .76f, .14f, Sky).SetParent(mast, true);
+            Disk("Lantern", at + Vector3.up * 1.02f, .41f, .34f, "E4FAFF").SetParent(mast, true);
+            Disk("Roof", at + Vector3.up * 1.23f, .65f, .12f, Sky).SetParent(mast, true);
+            return mast;
+        }
+
+        private Transform BuildGuard(Vector3 at)
+        {
+            var up = Vector3.up;
+            var guard = Disk("Duelist", at + up * .34f, .43f, .60f, "105E68");
+            Disk("Helm", at + up * .80f, .49f, .37f, Teal).SetParent(guard, true);
+            Shape("Visor", PrimitiveType.Cube, at + new Vector3(0,.81f,-.22f),
+                new Vector3(.32f,.11f,.10f), "0A263B").SetParent(guard, true);
+            Shape("Shield", PrimitiveType.Cube, at + new Vector3(-.25f,.44f,-.2f),
+                new Vector3(.33f,.50f,.10f), Gold).SetParent(guard, true);
+            Bar("Blade", at + new Vector3(.26f,.34f,0), at + new Vector3(.48f,1.03f,0),
+                .08f, .08f, "D8FBFF").SetParent(guard, true);
+            return guard;
+        }
+
         private Transform BuildBarrier(Vector3 at)
         {
-            var gate = new GameObject("Gate").transform;
-            gate.SetParent(root.transform, false);
-            gate.position = at;
+            var trap = new GameObject("Snare").transform;
+            trap.SetParent(root.transform, false);
+            trap.position = at;
             foreach (int sign in new[] { -1, 1 })
             {
                 var side = at + Vector3.forward * (.36f * sign);
                 Shape("Bollard", PrimitiveType.Cube, side+Vector3.up*.31f,
-                    new Vector3(.17f,.58f,.17f), "102D41").SetParent(gate, true);
+                    new Vector3(.17f,.58f,.17f), "102D41").SetParent(trap, true);
                 Shape("Signal", PrimitiveType.Cube, side+Vector3.up*.64f,
-                    new Vector3(.18f,.095f,.18f), Gold).SetParent(gate, true);
+                    new Vector3(.18f,.095f,.18f), Gold).SetParent(trap, true);
             }
             Shape("Stop", PrimitiveType.Cube, at + Vector3.up*.23f,
-                new Vector3(.106f,.18f,.73f), Gold).SetParent(gate, true);
-            return gate;
+                new Vector3(.106f,.18f,.73f), Gold).SetParent(trap, true);
+            return trap;
         }
 
         private int PickSite(Vector2 cursor)
         {
             int picked = -1;
-            float best = .62f * camera.pixelHeight / (2 * camera.orthographicSize);
+            float best = .62f * PixelsPerTile;
             for (int i = 0; i < vacant.Length; i++)
             {
                 Vector2 a = ScreenPoint(i);
-                Vector2 top = camera.WorldToScreenPoint(Placement(i)+Vector3.up*(towers.ContainsKey(i) ? .93f : .12f));
+                Vector2 top = camera.WorldToScreenPoint(Placement(i)+Vector3.up*(deployedModels.ContainsKey(i) ? .93f : .12f));
                 Vector2 axis = top-a;
                 float t = Mathf.Clamp01(Vector2.Dot(cursor-a,axis)/Mathf.Max(.001f,axis.sqrMagnitude));
                 float distance = Vector2.Distance(cursor, a+axis*t);
@@ -192,15 +216,18 @@ namespace Hxls.Player
             return picked;
         }
 
-        private void ShowSite(int slot)
+        private void ShowSite(int slot, Defender preview)
         {
             highlight.gameObject.SetActive(slot >= 0);
-            reach.gameObject.SetActive(slot >= 0 && map.Network.Sites[slot].Kind == SiteKind.Platform);
+            var unit = preview ?? battle.UnitAt(slot);
+            bool show = slot >= 0 && map.Network.Sites[slot].Kind == SiteKind.Platform &&
+                unit?.Role == DefenderRole.Tower;
+            reach.gameObject.SetActive(show);
             if (slot < 0) return;
             highlight.position = Placement(slot);
-            if (map.Network.Sites[slot].Kind != SiteKind.Platform) return;
-            reach.position = World(map.Network.SitePosition(slot)) + Vector3.up*.11f;
-            float radius = map.Network.Sites[slot].Range / (float)MapPosition.Scale;
+            if (!show) return;
+            reach.position = World(map.Network.SitePosition(slot)) + Vector3.up * .11f;
+            float radius = unit.Range / (float)MapPosition.Scale;
             reach.localScale = new Vector3(radius, 1, radius);
         }
     }
