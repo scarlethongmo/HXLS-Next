@@ -209,8 +209,10 @@ namespace Hxls.Player
                 if (preview && duel) yield return host.CapturePreview("deploy-platform");
                 Tap("start");
                 yield return null;
-                Require(root.Q("loadout").resolvedStyle.display == DisplayStyle.None &&
-                    root.Q("pin-0").resolvedStyle.display == DisplayStyle.None && !battle.Withdraw(1), "locked after launch");
+                // Inspect the running refund without removing the tower from this replay.
+                var quote = battle.QuoteWithdraw(1);
+                Require(quote.Allowed && quote.Trade.Value.Refund == 70 && battle.UnitAt(1) == Roster.Watch &&
+                    battle.Balance == (duel ? 160 : 200), "launch at tick zero switches to half refund");
                 if (preview && duel)
                 {
                     host.Advance(74);
@@ -225,8 +227,8 @@ namespace Hxls.Player
                     Editor.Current == snapshot && !Editor.Dirty && files.Read(file).Source == saved,
                     "trial keeps editor and saved sites intact");
             }
-            yield return Play(false, 220);
-            yield return Play(true, 160);
+            yield return Play(false, 224);
+            yield return Play(true, 164);
             // Fill both rows of the picker from a real edit. Switching rows must
             // change the choice list without placing a unit on the previous site.
             var layout = Editor.Current;
@@ -237,6 +239,8 @@ namespace Hxls.Player
                 Point(x, 250);
             }
             Require(Editor.Current.Sites.Count == RoadNetwork.MaxSites, "full map");
+            // This lineup costs 660. Leave time to earn 260 through ordinary ticks.
+            Require(Editor.SetWaveDelay(0, 900) == PlanIssue.None, "wait for reinforcements");
             yield return null;
             Tap("test");
             yield return null;
@@ -244,26 +248,50 @@ namespace Hxls.Player
             yield return null;
             var full = host.ActiveBattle;
             Require(root.Q("slot-7").worldBound.yMin > root.Q("slot-0").worldBound.yMax, "second row");
-            for (int i = 0; i < RoadNetwork.MaxSites; i++)
+            // Exercise every card through the real picker, including the second row.
+            // Refund the last three purchases before spending the starting 400.
+            foreach (int i in new[] { 5, 6, 7, 0, 1, 2, 3, 4 })
             {
                 Tap("slot-" + i);
                 yield return null;
                 Require(full.UnitAt(i) == null, "selecting another site does not deploy");
                 Tap(i == 1 ? "unit-beacon" : i % 2 == 0 ? "unit-snare" : "unit-guard");
+                Require(full.UnitAt(i) == (i == 1 ? Roster.Beacon : i % 2 == 0 ? Roster.Snare : Roster.Guard),
+                    "purchase at site " + i);
+                if (i >= 5)
+                {
+                    Tap("withdraw");
+                    Require(full.Balance == 400 && full.UnitAt(i) == null, "planning refund");
+                }
             }
-            Require(full.DeploymentOrder.Count == RoadNetwork.MaxSites &&
+            Require(full.Balance == 0 && full.DeploymentOrder.Count == 5 &&
+                full.QuoteDeploy(5, Roster.Guard).Issue == TradeIssue.InsufficientFunds, "starting budget");
+            Tap("start");
+            host.Advance(779);
+            Require(full.Tick == 779 && full.Spawned == 0 && full.Balance == 250, "income before first wave");
+            Require(full.Deploy(5, Roster.Guard) && full.Deploy(6, Roster.Snare), "buy reinforcements");
+            Require(full.QuoteDeploy(7, Roster.Guard).Trade.Value.Shortfall == 10 &&
+                !full.Deploy(7, Roster.Guard) && full.UnitAt(7) == null && full.Balance == 90, "one tick short");
+            host.Advance(1);
+            Tap("start");
+            host.Advance(60);
+            Require(full.IsPaused && full.Tick == 780 && full.Balance == 100 && full.Spawned == 0,
+                "pause on the income boundary");
+            Require(full.Deploy(7, Roster.Guard) && full.Balance == 0 &&
+                full.DeploymentOrder.SequenceEqual(Enumerable.Range(0, RoadNetwork.MaxSites)) &&
                 full.UnitAt(7) == Roster.Guard && full.UnitAt(1) == Roster.Beacon, "deploy on all eight sites");
             host.Advance(0);
             yield return null;
             if (preview) yield return host.CapturePreview("deploy-full");
-            Tap("withdraw");
-            Require(full.UnitAt(7) == null && full.DeploymentOrder.Count == 7, "withdraw last unit");
+            Require(full.Withdraw(7) && full.UnitAt(7) == null && full.DeploymentOrder.Count == 7 &&
+                full.Balance == 50 && full.Tick == 780, "withdraw last unit at half price while paused");
             Click("workshop");
             yield return null;
+            Click("undo"); // first-wave delay
             foreach (int x in extra) Click("undo");
             Require(Editor.Current == layout && !Editor.Dirty && files.Read(file).Source == saved,
                 "full test restored the two-site draft");
-            Debug.Log("HXLS_LOADOUT Passed snareWatch=220 guardWatch=160 sites=8");
+            Debug.Log("HXLS_LOADOUT Passed snareWatch=224 guardWatch=164 sites=8 cost=660 tick=780 refund=50");
             Tap("edit-roads");
             yield return null;
             Tap("link");

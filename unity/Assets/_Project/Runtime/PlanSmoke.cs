@@ -280,14 +280,14 @@ namespace Hxls.Player
             host.Advance(156);
             if (preview) yield return host.CapturePreview("bellport");
             host.Advance(1000);
-            Require(battle.State == Phase.Victory && battle.Tick == 801 && battle.Spawned == 11 &&
-                battle.Defeated == 10 && battle.Blocks == 8 && battle.Health == 3, "Bellport matches CLI");
+            Require(battle.State == Phase.Victory && battle.Tick == 805 && battle.Spawned == 11 &&
+                battle.Defeated == 10 && battle.Blocks == 10 && battle.Health == 3, "Bellport matches CLI");
             Click("workshop");
             yield return null;
             Click("exit");
             yield return null;
             Require(host.Studio.InCatalog && !files.Files().Any(), "clean plan library");
-            Debug.Log("HXLS_PLAN Passed waves=2 tick=801");
+            Debug.Log("HXLS_PLAN Passed waves=2 tick=805");
 
             yield return OpenPlan(6);
             yield return CheckPatterns();

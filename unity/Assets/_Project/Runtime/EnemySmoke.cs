@@ -2,6 +2,7 @@ using System.Collections;
 using System.IO;
 using System.Linq;
 using Hxls.Content;
+using Hxls.Simulation;
 using UnityEngine;
 using UnityEngine.UIElements;
 using static Hxls.Player.PlayerText;
@@ -162,6 +163,52 @@ namespace Hxls.Player
             Click("dir-samples");
             yield return null;
             Debug.Log("HXLS_ENEMIES Passed types=4 groups=4 version=7");
+            yield return CheckCrosswind();
+        }
+
+        private IEnumerator CheckCrosswind()
+        {
+            // Exercise the same external v7 example included in the release ZIP.
+            string path = Path.Combine(files.Folder, "crosswind.json");
+            File.Copy("examples/crosswind.json", path);
+            Click("home-refresh");
+            Click("dir-all");
+            yield return null;
+            Tap("home-play");
+            yield return null;
+            foreach (bool duel in new[] { false, true })
+            {
+                if (duel) { Click("reset"); yield return null; }
+                var b = host.ActiveBattle;
+                Require(b.Map.Id == "examples:crosswind" && b.Map.Network.Waves[0].Departures
+                    .Select(x => x.EnemyId).Distinct().Count() == 4, "import all four enemies");
+                host.Advance(0);
+                Tap("slot-0");
+                yield return null;
+                Tap(duel ? "unit-guard" : "unit-snare");
+                Tap("slot-1");
+                yield return null;
+                Tap(duel ? "unit-watch" : "unit-beacon");
+                int lost = duel ? 0 : 1;
+                var defender = b.DeploymentAt(lost);
+                Require(defender != null && b.Balance == (duel ? 160 : 220), "paid Crosswind lineup");
+                Click("start");
+                host.Advance(duel ? 270 : 199);
+                Require(defender.Life == 0 && b.DeploymentAt(lost) == null &&
+                    b.Balance == (duel ? 250 : 280), "destroyed defender removed without a refund");
+                host.Advance(400);
+                Require(b.Spawned == 6 && b.Blocks == 2 && b.State == (duel ? Phase.Victory : Phase.Defeat) &&
+                    b.Tick == (duel ? 316 : 334) && b.Defeated == (duel ? 2 : 1) && b.Health == (duel ? 1 : 0) &&
+                    b.Balance == (duel ? 260 : 330), "Crosswind outcome and income");
+            }
+            Click("workshop");
+            yield return null;
+            Require(host.Studio.InCatalog && files.Files().Single().FullName == path, "import trial preserved library");
+            File.Delete(path);
+            Click("home-refresh");
+            Click("dir-samples");
+            yield return null;
+            Debug.Log("HXLS_CROSSWIND Passed enemies=4 defeat=334 victory=316");
         }
     }
 }

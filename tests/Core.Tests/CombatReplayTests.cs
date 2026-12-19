@@ -12,6 +12,58 @@ namespace Hxls.Tests
         private static Stage Load(string name) => Stage.Parse(File.ReadAllText(
             Path.Combine(TestContext.CurrentContext.TestDirectory, name + ".json")));
 
+        // Same map and paid lineup. The G1 shot now locks the same target, then
+        // lands after windup. A later kill can change who gets the next seat.
+        [TestCase("tideway",     32,  393,  8, 3,  0)]
+        [TestCase("twinwake",    58,  594, 11, 3,  7)]
+        [TestCase("lantern-bay", 42,  551, 10, 2,  0)]
+        [TestCase("prism-bay",  145,  334,  5, 2,  5)]
+        [TestCase("bellport",   141,  801, 10, 3,  8)]
+        [TestCase("skyreach",    37,  984, 16, 5,  6)]
+        [TestCase("breakwater",  20, 1070, 24, 5, 10)]
+        [TestCase("tidegate",    36,  160,  2, 2,  2)]
+        [TestCase("tidegate",     9,  160,  2, 2,  2, true)]
+        public void StandardReplaysKeepG1BaselineAndExplainFirstHit(string name, int firstTick,
+            int finish, int kills, int health, int blocks, bool alternate = false)
+        {
+            var map = Load(name);
+            var old = HistoricalBattle.Create(map);
+            var current = new Battle(map);
+            foreach (var b in new[] { old, current })
+            {
+                if (map.Network == null)
+                {
+                    int first = name == "tideway" ? 21 : 18;
+                    int second = name == "tideway" ? 24 : 29;
+                    Assert.That(b.ToggleTower(first) && b.ToggleTower(second));
+                }
+                else
+                {
+                    for (int i = 0; i < map.Network.Sites.Count; i++)
+                        Assert.That(b.Deploy(i, Roster.For(map.Network.Sites[i].Kind)[alternate ? 1 : 0]));
+                }
+                b.Start();
+            }
+
+            var legacy = new List<(int tick, int slot, int id)>();
+            var live = new List<(int tick, int slot, int id)>();
+            old.Shot += (slot, unit) => legacy.Add((old.Tick, slot, unit.Id));
+            current.Shot += (slot, unit) => live.Add((current.Tick, slot, unit.Id));
+            for (int t = 0; t <= firstTick; t++) { old.Step(); current.Step(); }
+            Assert.That(legacy.First().tick, Is.EqualTo(firstTick));
+            Assert.That(live, Is.Empty);
+            var tower = current.DeploymentAt(legacy[0].slot);
+            int impact = firstTick + (alternate ? 4 : 2);
+            Assert.That(tower.Attack, Is.EqualTo(AttackPhase.Windup));
+            Assert.That(tower.ImpactTick, Is.EqualTo(impact));
+            Assert.That(((Runner)tower.Target).Id, Is.EqualTo(legacy[0].id));
+            for (int t = firstTick + 1; t <= impact; t++) current.Step();
+            Assert.That(live.First(), Is.EqualTo((impact, legacy[0].slot, legacy[0].id)));
+            for (int t = firstTick + 1; t < finish; t++) old.Step();
+            Assert.That((old.State, old.Tick, old.Defeated, old.Health, old.Blocks),
+                Is.EqualTo((Phase.Victory, finish, kills, health, blocks)));
+        }
+
         [TestCase("tideway", 21, 24, 32, 395, 8, 3)]
         [TestCase("tideway", -1, -1, -1, 304, 0, 0)]
         public void CurrentGridReplay(string name, int first, int second, int lockTick, int finish, int kills, int health)

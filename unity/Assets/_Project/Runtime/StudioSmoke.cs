@@ -190,8 +190,8 @@ namespace Hxls.Player
                     yield return host.CapturePreview("twinwake");
                 }
                 host.Advance(800);
-                Require(b.State == Phase.Victory && b.Tick == 594 && b.Defeated == 11 && b.Health == 3 &&
-                    b.Blocks == 7 && b.WaveStartTick == 248 && shots.Count == 44, "Twinwake replay");
+                Require(b.State == Phase.Victory && b.Tick == 665 && b.Defeated == 10 && b.Health == 2 &&
+                    b.Blocks == 10 && b.WaveStartTick == 250 && shots.Count == 42, "Twinwake replay");
                 if (reference == null) reference = shots;
                 else Require(reference.SequenceEqual(shots), "identical shot frames at all speeds");
             }
@@ -205,7 +205,7 @@ namespace Hxls.Player
             }
             Click("start");
             host.Advance(200);
-            Require(host.ActiveBattle.State == Phase.Defeat && host.ActiveBattle.Tick == 663 &&
+            Require(host.ActiveBattle.State == Phase.Defeat && host.ActiveBattle.Tick == 665 &&
                 host.ActiveBattle.Defeated == 8, "undefended junction");
             Click("workshop");
             yield return null;
@@ -232,7 +232,7 @@ namespace Hxls.Player
             Click("template");
             yield return null;
             File.Delete(Path.Combine(files.Folder, saved));
-            Debug.Log("HXLS_TWINWAKE Passed speeds=1,2,4 shots=44 blocks=7 tick=594 noGate=663");
+            Debug.Log("HXLS_TWINWAKE Passed speeds=1,2,4 shots=42 blocks=10 tick=665 noGate=665");
         }
 
         private void Point(int x, int y, bool right = false)
@@ -380,7 +380,7 @@ namespace Hxls.Player
             for (int i = 0; i < 26; i++) { host.Advance(5); if (preview) yield return null; }
             if (preview) yield return host.CapturePreview("prism-bay");
             host.Advance(800);
-            Require(b.State == Phase.Victory && b.Tick == 334 && b.Blocks == 5 && b.Defeated == 5 && b.Health == 2,
+            Require(b.State == Phase.Victory && b.Tick == 336 && b.Blocks == 5 && b.Defeated == 5 && b.Health == 2,
                 "Prism Bay replay");
             Click("workshop");
             yield return null;
@@ -418,7 +418,7 @@ namespace Hxls.Player
                 File.Delete(path);
                 Debug.Log("HXLS_PRISM_IMPORT Passed");
             }
-            Debug.Log("HXLS_SKETCH Passed paths=3 joined=5 units=6 blocks=5 tick=334");
+            Debug.Log("HXLS_SKETCH Passed paths=3 joined=5 units=6 blocks=5 tick=336");
         }
 
         private IEnumerator ImportExample()
@@ -450,7 +450,7 @@ namespace Hxls.Player
             }
             if (preview) yield return host.CapturePreview("lantern-bay");
             host.Advance(450);
-            Require(host.ActiveBattle.State == Phase.Victory && host.ActiveBattle.Tick == 551 &&
+            Require(host.ActiveBattle.State == Phase.Victory && host.ActiveBattle.Tick == 553 &&
                 host.ActiveBattle.Health == 2 && host.ActiveBattle.Defeated == 10, "imported map replay");
             Click("workshop");
             yield return null;
@@ -712,7 +712,7 @@ namespace Hxls.Player
             Click("pace");
             Click("start");
             host.Advance(60);
-            Require(host.ActiveBattle.Tick == 36, "pause");
+            Require(host.ActiveBattle.IsPaused && host.ActiveBattle.Tick == 36, "pause");
             Click("reset");
             Require(host.ActiveBattle.Map.Id == before.Id && host.ActiveBattle.Tick == 0, "reset trial");
             Click("start");

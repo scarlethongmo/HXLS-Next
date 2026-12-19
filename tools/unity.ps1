@@ -68,7 +68,7 @@ if ($Task -eq 'Test') {
     if ([int]$summary.passed -lt 1 -or $summary.result -ne 'Passed') { throw "Check $results" }
     Write-Host "Passed $($summary.passed) EditMode tests."
 } else {
-    $marker = @{Validate='HXLS_VALID'; Build='HXLS_BUILT'; Smoke='HXLS_SMOKE Victory'; Preview='HXLS_PREVIEW'; Studio='HXLS_STUDIO Passed'}[$Task]
+    $marker = @{Validate='HXLS_VALID'; Build='HXLS_BUILT'; Smoke='HXLS_SMOKE Victory tick=395 defeated=8 health=3'; Preview='HXLS_PREVIEW'; Studio='HXLS_STUDIO Passed'}[$Task]
     if (!(Select-String -Path $log -Pattern $marker -SimpleMatch -Quiet)) { throw "Missing $marker in $log" }
     if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_CATALOG Passed' -SimpleMatch -Quiet)) {
         throw "Map library regression did not pass. See $log"
@@ -87,6 +87,12 @@ if ($Task -eq 'Test') {
     }
     if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_PATTERN Passed' -SimpleMatch -Quiet)) {
         throw "Wave preset editing or Breakwater replay did not pass. See $log"
+    }
+    if ($Task -eq 'Studio') {
+        foreach ($expected in 'HXLS_ENEMIES Passed types=4 groups=4 version=7',
+            'HXLS_CROSSWIND Passed enemies=4 defeat=334 victory=316') {
+            if (!(Select-String -Path $log -Pattern $expected -SimpleMatch -Quiet)) { throw "Missing $expected in $log" }
+        }
     }
     if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_AIR Passed' -SimpleMatch -Quiet)) {
         throw "Air route editing or Skyreach replay did not pass. See $log"
@@ -111,6 +117,7 @@ if ($Task -eq 'Test') {
             'studio-first-flight', 'studio-air-library', 'first-flight',
             'studio-air', 'studio-air-waves', 'skyreach', 'skyreach-deploy', 'skyreach-hit',
             'studio-patterns', 'studio-scatter', 'breakwater-pairs', 'breakwater-alternating', 'breakwater-scatter',
+            'studio-enemies', 'studio-enemies-air', 'studio-enemy-switch', 'studio-enemy-road',
             'studio-roads', 'studio-unfinished', 'studio-sketch', 'studio-junction', 'prism-bay')
     }
     foreach ($picture in $pictures) {

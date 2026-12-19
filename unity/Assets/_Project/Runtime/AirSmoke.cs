@@ -205,7 +205,7 @@ namespace Hxls.Player
                 yield return host.CapturePreview("skyreach-hit");
             }
             host.Advance(1200);
-            Require(battle.State == Phase.Victory && battle.Tick == 984 && battle.Blocks == 6 &&
+            Require(battle.State == Phase.Victory && battle.Tick == 988 && battle.Blocks == 6 &&
                 battle.Defeated == 16 && battle.Health == 5 && airHits == 28, "Skyreach matches CLI");
             Click("workshop");
             yield return null;
@@ -213,7 +213,7 @@ namespace Hxls.Player
             yield return null;
             Require(host.Studio.InCatalog && !files.Files().Any(), "clean air route library");
             yield return CheckFirstFlight();
-            Debug.Log("HXLS_AIR Passed roadless=1 flights=7 airHits=28 blocks=6 tick=984");
+            Debug.Log("HXLS_AIR Passed roadless=1 flights=7 airHits=28 blocks=6 tick=988");
         }
     }
 }

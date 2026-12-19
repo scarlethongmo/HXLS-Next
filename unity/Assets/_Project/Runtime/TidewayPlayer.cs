@@ -27,7 +27,7 @@ namespace Hxls.Player
         private int multiplier = 1;
         private VisualElement hud;
         private double debt, suspendedDebt;
-        private bool paused, suspendedPause;
+        private bool deploymentsChanged;
         private bool smoke, studioSmoke;
         private enum QuitState { Idle, Queued, Exiting }
         private QuitState quitState;
@@ -120,7 +120,7 @@ namespace Hxls.Player
                 var original = suspended;
                 suspended = null;
                 multiplier = 1;
-                Attach(original, suspendedDebt, suspendedPause);
+                Attach(original, suspendedDebt);
             }
             hud.style.display = DisplayStyle.None;
             board.SetVisible(false);
@@ -130,7 +130,6 @@ namespace Hxls.Player
         private void StartTrial(Stage map)
         {
             suspended = battle;
-            suspendedPause = paused;
             suspendedDebt = debt;
             Attach(new Battle(map));
             ResumeGame();
@@ -146,26 +145,35 @@ namespace Hxls.Player
 
         private void ResetStage() => Attach(new Battle(battle.Map));
 
-        private void Attach(Battle game, double remainder = 0, bool isPaused = false)
+        private void Attach(Battle game, double remainder = 0)
         {
             if (board != null)
             {
                 battle.Shot -= board.Fire;
+                battle.DeploymentChanged -= OnDeploymentChanged;
                 board.Dispose();
             }
             battle = game;
             board = new BoardView(battle, surface, view);
             board.SyncDeployments();
             battle.Shot += board.Fire;
-            paused = isPaused;
+            battle.DeploymentChanged += OnDeploymentChanged;
+            deploymentsChanged = false;
             debt = remainder;
             Refresh();
+        }
+
+        // A unit can die during a batch. Synchronize the board after the step,
+        // outside the simulation callback. Planning already refreshes on input.
+        private void OnDeploymentChanged(DeploymentChange change, Deployment previous, Deployment current)
+        {
+            if (battle.State != Phase.Planning) deploymentsChanged = true;
         }
 
         private void StartOrPause()
         {
             if (battle.State == Phase.Planning) battle.Start();
-            else if (battle.State == Phase.Running) paused = !paused;
+            else if (battle.State == Phase.Running) battle.SetPaused(!battle.IsPaused);
             else { ResetStage(); return; }
             Refresh();
         }
@@ -184,7 +192,7 @@ namespace Hxls.Player
             play.text = battle.State switch
             {
                 Phase.Planning => T("开始波次", "Start wave"),
-                Phase.Running => paused ? T("继续", "Resume") : T("暂停", "Pause"),
+                Phase.Running => battle.IsPaused ? T("继续", "Resume") : T("暂停", "Pause"),
                 _ => T("再来一次", "Play again")
             };
             var net = battle.Map.Network;
@@ -201,7 +209,7 @@ namespace Hxls.Player
                         $"Blue dashes mark flights   ·   Towers cover air   {built}/{platforms}"),
                     Phase.Planning => T($"选点后在右侧部署     ·     地面  {groundUnits}/{groundCount}    高台  {built}/{platforms}",
                         $"Select a site   ·   Ground  {groundUnits}/{groundCount}    Platforms  {built}/{platforms}"),
-                    Phase.Running => paused ? T("已暂停", "Paused") :
+                    Phase.Running => battle.IsPaused ? T("已暂停", "Paused") :
                         battle.Tick < battle.WaveStartTick ? T("正在集结下一波…", "The next wave is gathering…") :
                         T($"已出发  {battle.Spawned}      ·      拦截  {battle.Blocks} 次",
                             $"Launched  {battle.Spawned}      ·      Interceptions  {battle.Blocks}"),
@@ -217,7 +225,7 @@ namespace Hxls.Player
             {
                 Phase.Planning => T($"信标  {battle.DeploymentOrder.Count} / {Battle.TowerLimit}     ·     点击空地部署，再次点击撤回。",
                     $"Beacons  {battle.DeploymentOrder.Count} / {Battle.TowerLimit}     •     Click open tiles to place or remove."),
-                Phase.Running => paused ? T("已暂停", "Paused") :
+                Phase.Running => battle.IsPaused ? T("已暂停", "Paused") :
                     T($"波次进行中     ·     已出发 {battle.Spawned} 个目标", $"Wave in motion     •     {battle.Spawned} deployed"),
                 Phase.Victory => T("防守成功     /     胜利", "Route secured    /    Victory"),
                 _ => T("核心失守     /     试试覆盖更多弯道。", "Core offline    /    Try covering more bends.")
@@ -258,7 +266,7 @@ namespace Hxls.Player
             if (smoke && battle.State != Phase.Running)
             {
                 Debug.Log($"HXLS_SMOKE {battle.State} tick={battle.Tick} defeated={battle.Defeated} health={battle.Health}");
-                Application.Quit(battle.State == Phase.Victory && battle.Tick == 393 && battle.Defeated == 8 && battle.Health == 3 ? 0 : 1);
+                Application.Quit(battle.State == Phase.Victory && battle.Tick == 395 && battle.Defeated == 8 && battle.Health == 3 ? 0 : 1);
             }
         }
 
@@ -282,7 +290,7 @@ namespace Hxls.Player
 
         internal void Advance(double ticks, int hover = -1)
         {
-            if (battle.State == Phase.Running && !paused)
+            if (battle.State == Phase.Running && !battle.IsPaused)
             {
                 int oldHealth = battle.Health, oldKills = battle.Defeated, oldSpawned = battle.Spawned;
                 int oldBlocks = battle.Blocks, oldWave = battle.WaveIndex;
@@ -295,6 +303,12 @@ namespace Hxls.Player
                 if (battle.State != Phase.Running || oldHealth != battle.Health ||
                     oldKills != battle.Defeated || oldSpawned != battle.Spawned ||
                     oldBlocks != battle.Blocks || oldWave != battle.WaveIndex) Refresh();
+            }
+            if (deploymentsChanged)
+            {
+                deploymentsChanged = false;
+                board.SyncDeployments();
+                Refresh();
             }
             int target = loadout.Visible && hover < 0 ? loadout.Selected : hover;
             board.Draw(target, (float)Math.Min(1, debt), target == loadout.Selected ? loadout.Preview : null);
@@ -320,6 +334,11 @@ namespace Hxls.Player
         private void OnDestroy()
         {
             Application.wantsToQuit -= WantsToQuit;
+            if (battle != null)
+            {
+                battle.Shot -= board.Fire;
+                battle.DeploymentChanged -= OnDeploymentChanged;
+            }
             board?.Dispose();
             if (interfaceFont != null) Destroy(interfaceFont);
             if (preview != null)
