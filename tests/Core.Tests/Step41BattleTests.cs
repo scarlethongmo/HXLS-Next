@@ -107,6 +107,40 @@ namespace Hxls.Tests
         }
 
         [Test]
+        public void BannedReplacementCannotRefreshAWoundedGuardInCombat()
+        {
+            var b = new Battle(Load());
+            Assert.That(b.Deploy(Gate, Roster.Guard));
+            var guard = b.DeploymentAt(Gate);
+            b.Start();
+            // Wait for a real exchange of blows, without pinning a specific combat tick.
+            while (b.State == Phase.Running && (guard.Life == guard.Stats.MaxHealth ||
+                guard.Attack != AttackPhase.Cooldown || guard.Occupant == null)) b.Step();
+            Assert.That(b.State, Is.EqualTo(Phase.Running));
+            Assert.That(guard.Life, Is.InRange(1, guard.Stats.MaxHealth - 1));
+            Assert.That(guard.ReadyTick, Is.GreaterThan(b.Tick));
+            Assert.That(b.Deploy(Post, Roster.Beacon));
+            var order = b.DeploymentOrder.ToArray();
+            var state = (guard.Life, guard.Attack, guard.ReadyTick, guard.ImpactTick, guard.Occupant);
+            var withdrawal = b.QuoteWithdraw(Gate).Trade.Value;
+            int balance = b.Balance, notices = 0;
+            b.DeploymentChanged += (_, _, _) => notices++;
+
+            var quote = b.QuoteDeploy(Gate, Roster.Snare);
+            Assert.That(quote.Placement, Is.EqualTo(PlacementIssue.NotInRoster));
+            Assert.That(quote.Trade, Is.Null);
+            Assert.That(quote.Allowed, Is.False);
+            Assert.That(b.Deploy(Gate, Roster.Snare), Is.False);
+            Assert.That(b.DeploymentAt(Gate), Is.SameAs(guard));
+            Assert.That((guard.Life, guard.Attack, guard.ReadyTick, guard.ImpactTick, guard.Occupant), Is.EqualTo(state));
+            Assert.That(b.QuoteWithdraw(Gate).Trade.Value.Previous, Is.SameAs(withdrawal.Previous));
+            Assert.That(b.DeploymentOrder, Is.EqualTo(order));
+            Assert.That((b.Balance, notices), Is.EqualTo((balance, 0)));
+            Assert.That(b.Withdraw(Gate));
+            Assert.That(b.Balance, Is.EqualTo(balance + 50));
+        }
+
+        [Test]
         public void ResetAndConcurrentBattlesUseTheirOwnStartingBalances()
         {
             var map = Load();

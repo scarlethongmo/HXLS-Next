@@ -43,6 +43,7 @@ namespace Hxls.Tests
             Assert.That(e.SetRules(2401, ids), Is.EqualTo(StageRuleIssue.InvalidBalance));
             Assert.That(e.SetRules(0, null), Is.EqualTo(StageRuleIssue.EmptyRoster));
             Assert.That(e.SetRules(0, Array.Empty<string>()), Is.EqualTo(StageRuleIssue.EmptyRoster));
+            Assert.That(e.SetRules(0, new string[] { null }), Is.EqualTo(StageRuleIssue.UnknownDefender));
             Assert.That(e.SetRules(0, new[] { "base:Guard" }), Is.EqualTo(StageRuleIssue.UnknownDefender));
             Assert.That(e.SetRules(0, new[] { ids[0], ids[0] }), Is.EqualTo(StageRuleIssue.DuplicateDefender));
             Assert.That(e.Current, Is.SameAs(saved));
@@ -145,15 +146,37 @@ namespace Hxls.Tests
             Assert.That(Stage.Parse(doc.ToString()).Rules.DefenderIds, Is.EqualTo(new[] { "base:guard" }));
         }
 
-        private static void Reject(string json, string path, string unknown = null)
+        private static void Reject(string json, string path, DraftProblemCode code = DraftProblemCode.InvalidData,
+            string unknown = null)
         {
             Assert.That(StageDraft.TryParse(json, out var draft, out int version, out var problem), Is.False);
             Assert.That(draft, Is.Null);
             Assert.That(version, Is.Zero);
-            Assert.That(problem.Code, Is.EqualTo(unknown == null ? DraftProblemCode.InvalidData : DraftProblemCode.UnknownDefender));
+            Assert.That(problem.Code, Is.EqualTo(code));
             Assert.That(problem.FieldPath, Is.EqualTo(path));
             Assert.That(problem.ReferenceId, Is.EqualTo(unknown));
             Assert.That((problem.WaveIndex, problem.GroupIndex), Is.EqualTo((-1, -1)));
+        }
+
+        [TestCase("initialBalance", "xyz", "rules.initialBalance", DraftProblemCode.InvalidJson)]
+        [TestCase("initialBalance", null, "rules.initialBalance", DraftProblemCode.InvalidJson)]
+        [TestCase("initialBalance", "0, \"initialBalance\": 210", "rules.initialBalance", DraftProblemCode.InvalidData)]
+        [TestCase("initialBalance", "2401", "rules.initialBalance", DraftProblemCode.InvalidData)]
+        [TestCase("width", "xyz", "width", DraftProblemCode.InvalidJson)]
+        [TestCase("rules", "{}, \"rules\": {}", "rules", DraftProblemCode.InvalidData)]
+        [TestCase("defenders", "[], \"defenders\": []", "rules.defenders", DraftProblemCode.InvalidData)]
+        [TestCase("defenders", "xyz", "rules.defenders", DraftProblemCode.InvalidJson)]
+        public void ReaderFailure(string field, string value, string path, DraftProblemCode code)
+        {
+            var doc = JObject.Parse(Json());
+            var target = doc.SelectToken(path);
+            string marker = $"\"{field}\":";
+            string json = doc.ToString(Newtonsoft.Json.Formatting.None);
+            int start = json.IndexOf(marker, StringComparison.Ordinal) + marker.Length;
+            string broken = json.Substring(0, start);
+            if (value != null)
+                broken += value + json.Substring(start + target.ToString(Newtonsoft.Json.Formatting.None).Length);
+            Reject(broken, path, code);
         }
 
         [TestCase("rules")]
@@ -174,28 +197,84 @@ namespace Hxls.Tests
             var doc = JObject.Parse(Json());
             var rules = doc["rules"];
             rules["defenders"][1] = "base:Beacon";
-            Reject(doc.ToString(), "rules.defenders[1]", "base:Beacon");
+            Reject(doc.ToString(), "rules.defenders[1]", DraftProblemCode.UnknownDefender, "base:Beacon");
             rules["defenders"][1] = "base:guard";
             Reject(doc.ToString(), "rules.defenders[1]");
             rules["defenders"][1] = null;
             Reject(doc.ToString(), "rules.defenders[1]");
-            rules["defenders"] = new JArray();
-            Reject(doc.ToString(), "rules.defenders");
+            var tooMany = new JArray(StageRules.Default.DefenderIds) { "base:watch" };
+            foreach (var bad in new JToken[] { null, "base:guard", new JObject(), new JArray(), tooMany })
+            {
+                rules["defenders"] = bad;
+                Reject(doc.ToString(), "rules.defenders");
+            }
             rules["defenders"] = new JArray("base:guard");
             rules["extra"] = true;
             Reject(doc.ToString(), "rules.extra");
             rules["extra"].Parent.Remove();
-            foreach (var bad in new JToken[] { -1, 2401, 1.5, "210", null })
+            foreach (var bad in new JToken[] { -1, 2401, long.MaxValue, 1.5, "210", true, null })
             {
                 rules["initialBalance"] = bad;
                 Reject(doc.ToString(), "rules.initialBalance");
             }
-            Reject(Json().Replace("\"initialBalance\":", "\"initialBalance\": 0, \"initialBalance\":"),
-                "rules.initialBalance");
+            foreach (var bad in new JToken[] { null, new JArray(), false })
+            {
+                doc["rules"] = bad;
+                Reject(doc.ToString(), "rules");
+            }
+        }
+
+        [Test]
+        public void LegacyBlockMigrationSurvivesRulesAndRestoresV3()
+        {
+            var doc = JObject.Parse(Json("twinwake"));
+            doc["formatVersion"] = 2;
+            doc["sites"][0]["kind"] = "block";
+            doc["sites"][0]["holdTicks"] = 60;
+            doc["sites"][1]["range"] = doc["sites"][2]["range"] = 205;
+            Assert.That(StageDraft.TryParse(doc.ToString(), out var legacy, out int source));
+            Assert.That(source, Is.EqualTo(2));
+            Assert.That(legacy.Rules.IsDefault);
+            string migrated = StageDraft.Parse(Json("twinwake")).ToJson();
+            Assert.That(legacy.ToJson(), Is.EqualTo(migrated));
+            doc["rules"] = JObject.Parse(Json())["rules"];
+            Reject(doc.ToString(), "rules");
+
+            var e = new DraftEditor(legacy);
+            Assert.That(e.SetRules(120, new[] { "base:beacon" }), Is.EqualTo(StageRuleIssue.None));
+            Assert.That(StageDraft.TryParse(e.Current.ToJson(), out var saved, out source));
+            Assert.That(source, Is.EqualTo(8));
+            Assert.That(saved.Rules.InitialBalance, Is.EqualTo(120));
+            Assert.That(saved.Rules.DefenderIds, Is.EqualTo(new[] { "base:beacon" }));
+            var reopened = new DraftEditor(saved);
+            RestoreDefaults(reopened);
+            Assert.That(reopened.Current.ToJson(), Is.EqualTo(migrated));
+        }
+
+        [Test]
+        public void BrokenRoadCanBeSavedReopenedAndReconnectedWithRules()
+        {
+            var e = new DraftEditor(StageDraft.Parse(Json("tidegate")));
+            Assert.That(e.SetRules(0, new[] { "base:watch" }), Is.EqualTo(StageRuleIssue.None));
+            Assert.That(e.DeleteRoad(0), Is.EqualTo(RouteIssue.None));
+            var broken = StageDraft.Parse(e.Current.ToJson());
+            Assert.That(broken.IsPlayable, Is.False);
+            Assert.Throws<InvalidDataException>(() => new Stage(broken));
+            Assert.That(broken.Sketch.AutomaticPlan && !broken.Sketch.AutomaticSites);
+            Assert.That(broken.Sketch.Roads, Is.Empty);
+            Assert.That(broken.Sites.Single().Id, Is.EqualTo("tower"));
+            var reopened = new DraftEditor(broken);
+            Assert.That(reopened.Connect(broken.Sketch.Entrances.Single(), broken.Sketch.Core), Is.EqualTo(RouteIssue.None));
+            var stage = Stage.Parse(reopened.Current.ToJson());
+            Assert.That(stage.Rules.InitialBalance, Is.Zero);
+            Assert.That(stage.Rules.DefenderIds, Is.EqualTo(new[] { "base:watch" }));
         }
 
         [TestCase("tideway")]
         [TestCase("twinwake")]
+        [TestCase("bellport")]
+        [TestCase("breakwater")]
+        [TestCase("skyreach")]
         [TestCase("crosswind")]
         public void LegacyFieldsStayClosed(string name)
         {

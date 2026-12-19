@@ -165,25 +165,44 @@ namespace Hxls.Content
 
         public static StageDraft Parse(string json) => Parse(json, out _);
 
+        // A failed value read can leave TokenType at the previous property name.
+        // Count only successfully read keys. JObject still rejects duplicates elsewhere.
+        private sealed class StageReader : JsonTextReader
+        {
+            private HashSet<string> ruleFields;
+            private bool inRules;
+
+            public StageReader(string json) : base(new StringReader(json))
+            {
+                DateParseHandling = DateParseHandling.None;
+                MaxDepth = 8;
+            }
+
+            public override bool Read()
+            {
+                if (!base.Read()) return false;
+                if (TokenType != JsonToken.PropertyName) return true;
+                string key = (string)Value;
+                if (Depth == 1)
+                {
+                    inRules = key == "rules";
+                    if (!inRules) return true;
+                    if (ruleFields != null) throw DraftProblem.Invalid(Path, $"Duplicate field at {Path}");
+                    ruleFields = new HashSet<string>(StringComparer.Ordinal);
+                }
+                else if (Depth == 2 && inRules && !ruleFields.Add(key))
+                    throw DraftProblem.Invalid(Path, $"Duplicate field at {Path}");
+                return true;
+            }
+        }
+
         private static StageDraft Parse(string json, out int sourceVersion)
         {
-            using var reader = new JsonTextReader(new StringReader(json))
+            using var reader = new StageReader(json);
+            var obj = JObject.Load(reader, new JsonLoadSettings
             {
-                DateParseHandling = DateParseHandling.None, MaxDepth = 8
-            };
-            JObject obj;
-            try
-            {
-                obj = JObject.Load(reader, new JsonLoadSettings
-                {
-                    DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error
-                });
-            }
-            catch (JsonReaderException e) when (reader.TokenType == JsonToken.PropertyName &&
-                (e.Path == "rules" || e.Path?.StartsWith("rules.", StringComparison.Ordinal) == true))
-            {
-                throw DraftProblem.Invalid(e.Path, $"Duplicate field at {e.Path}");
-            }
+                DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error
+            });
             if (reader.Read()) throw JsonProblem(reader.Path).Error("Unexpected data following stage");
             int Number(string key)
             {
