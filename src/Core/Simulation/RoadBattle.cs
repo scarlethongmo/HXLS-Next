@@ -46,14 +46,11 @@ namespace Hxls.Simulation
         private void StepRoads(RoadNetwork n)
         {
             var wave = n.Waves[WaveIndex];
-            // Authored group order breaks simultaneous spawn ties, independent of point/road storage order.
-            foreach (var group in wave.Groups)
+            // The compiled schedule keeps simultaneous enemies distinct, including pairs.
+            while (waveSpawned < wave.Count && wave.Departures[waveSpawned].Tick == Tick - WaveStartTick)
             {
-                int elapsed = Tick - WaveStartTick - group.Delay;
-                if (elapsed < 0 || elapsed % group.Interval != 0 || elapsed / group.Interval >= group.Count)
-                    continue;
-                runners.Add(new Runner(++Spawned, n.Routes[group.Route], routeStops[group.Route]));
-                waveSpawned++;
+                var spawn = wave.Departures[waveSpawned++];
+                runners.Add(new Runner(++Spawned, n.Routes[spawn.Route], routeStops[spawn.Route], spawn.Lateral));
             }
 
             foreach (int slot in deploymentOrder)
@@ -63,14 +60,14 @@ namespace Hxls.Simulation
                 if (defender.Role == DefenderRole.Duelist)
                 {
                     var rival = occupied[slot];
-                    if (rival != null && rival.Life > 0) Strike(slot, rival);
+                    if (rival != null && rival.Life > 0 && defender.CanHit(rival.Airborne)) Strike(slot, rival);
                     continue;
                 }
                 var origin = n.SitePosition(slot);
                 foreach (var target in runners)
                 {
-                    if (target.Life == 0) continue;
-                    var point = target.Route.PositionAt(target.RoadProgress / Map.TravelTicks);
+                    if (target.Life == 0 || !defender.CanHit(target.Airborne)) continue;
+                    var point = target.Route.PositionAt(target.RoadProgress / Map.TravelTicks, target.Lateral);
                     if (origin.DistanceSquared(point) > defender.Range * defender.Range) continue;
                     Strike(slot, target);
                     break;
@@ -112,6 +109,7 @@ namespace Hxls.Simulation
         private void AdvanceOnRoute(Runner unit)
         {
             unit.RoadProgress += MapPosition.Scale;
+            if (unit.Airborne) return;
             // Cross every stop in order, even when a fast runner skips over
             // the exact position. Pass occupied and empty sites without delay.
             while (unit.NextStop < unit.Stops.Count &&

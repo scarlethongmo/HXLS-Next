@@ -27,6 +27,45 @@ namespace Hxls.Tests
             if (Directory.Exists(root)) Directory.Delete(root, true);
         }
 
+        [Test]
+        public void CurvedFlightsSurviveSaveWithoutChangingTheRunningStage()
+        {
+            var json = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.TextAsset>(
+                Hxls.Editor.ProjectBuild.SkyreachAsset).text;
+            var edit = new DraftEditor(StageDraft.Parse(json).CopyAs(DraftLibrary.NewId()));
+            var prior = new Stage(edit.Current);
+            var file = library.Save(edit.Current, null);
+            var bends = new[] { new MapPosition(425, 125), new MapPosition(950, 220) };
+            Assert.AreEqual(PlanIssue.None, edit.ReplaceAirRoute(1, "Gull", 0, bends));
+            library.Save(edit.Current, file);
+            var current = new Stage(library.Read(file.Name).Draft).Network;
+            CollectionAssert.AreEqual(bends, current.Routes[1].Air.Controls);
+            Assert.AreEqual(1, prior.Network.Routes[1].Air.Controls.Count);
+            Assert.AreEqual(0, current.StopsOn(1).Count);
+            Assert.AreEqual(SpawnPattern.Pairs, current.Waves[1].Groups[0].Pattern);
+        }
+
+        [Test]
+        public void ScatterAndPairsSurviveEditingSavingAndReopening()
+        {
+            var json = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.TextAsset>(
+                Hxls.Editor.ProjectBuild.BreakwaterAsset).text;
+            var editor = new DraftEditor(StageDraft.Parse(json).CopyAs(DraftLibrary.NewId()));
+            var file = library.Save(editor.Current, null);
+            Assert.AreEqual(PlanIssue.None, editor.SetScatterSeed(0, 3, 73));
+            Assert.AreEqual(PlanIssue.None, editor.SetGroup(0, 3, 0, 25, 30, 620));
+            Assert.AreEqual(PlanIssue.None, editor.ApplyPreset(0, 0, SpawnPattern.Pairs));
+            library.Save(editor.Current, file);
+            var reopened = library.Read(file.Name);
+            Assert.IsTrue(reopened.Owned);
+            Assert.AreEqual(editor.Current.ToJson(), reopened.Draft.ToJson());
+            var wave = new Stage(reopened.Draft).Network.Waves.Single();
+            Assert.AreEqual(42, wave.Count);
+            Assert.AreEqual(73, wave.Groups[3].Seed);
+            Assert.AreEqual(SpawnPattern.Pairs, wave.Groups[0].Pattern);
+            CollectionAssert.AreEqual(editor.Current.Plan.Waves[0].Departures, wave.Departures);
+        }
+
         [TestCase(Hxls.Editor.ProjectBuild.BellportAsset)]
         [TestCase(Hxls.Editor.ProjectBuild.PrismAsset)]
         [TestCase(Hxls.Editor.ProjectBuild.TwinwakeAsset)]

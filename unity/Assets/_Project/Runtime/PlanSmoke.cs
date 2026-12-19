@@ -10,12 +10,12 @@ namespace Hxls.Player
 {
     internal sealed partial class StudioSmoke
     {
-        private IEnumerator DragDeparture(bool cancel)
+        private IEnumerator DragDeparture(bool cancel, int expectedDelay = 60, float yOffset = 0)
         {
             var plot = root.Q("spawn-lanes");
             var marks = plot.Query<Label>(className: "time-mark").ToList();
             var row = plot.Q<Label>(className: "time-name");
-            var start = new Vector2(marks[0].worldBound.center.x, row.worldBound.center.y);
+            var start = new Vector2(marks[0].worldBound.center.x, row.worldBound.center.y + yOffset);
             var end = new Vector2(marks[1].worldBound.center.x, start.y);
             Require(root.panel.Pick(start) == plot, "timeline hit test " + start);
             var before = Editor.Current;
@@ -40,7 +40,11 @@ namespace Hxls.Player
             yield return null;
             Require(!plot.HasPointerCapture(PointerId.mousePointerId), "timeline release");
             if (cancel) Require(Editor.Current == before, "capture loss discards drag");
-            else Require(Editor.Current.Plan.Waves[0].Groups[0].Delay == 60, "drag first group two seconds");
+            else
+            {
+                int actual = Editor.Current.Plan.Waves[0].Groups[0].Delay;
+                Require(actual == expectedDelay, $"drag {start} to {end}, expected {expectedDelay} ticks, got {actual}");
+            }
         }
 
         private void TapLane(int index)
@@ -63,6 +67,23 @@ namespace Hxls.Player
             yield return null;
             TapLane(1);
             Require(root.Q("squad-up").enabledSelf, "second group selected");
+            Click("pattern-pairs");
+            Tap("edit-roads");
+            yield return null;
+            Require(root.Q<IntegerField>("count").value == 3, "network inspector shows whole rows");
+            Click("count-plus");
+            var pairs = Editor.Current.Plan.Waves[1].Groups[1];
+            Require(pairs.Count == 8 && pairs.Pattern == SpawnPattern.Pairs, "network stepper preserves pairs");
+            Click("undo");
+            Click("undo");
+            Require(Editor.Current == original && !Editor.Dirty, "undo from network inspector");
+            Tap("edit-plan");
+            yield return null;
+            Tap("plan-waves");
+            yield return null;
+            Tap("wave-tab-1");
+            yield return null;
+            TapLane(1);
             Click("squad-delete");
             Tap("plan-routes");
             yield return null;
@@ -84,28 +105,28 @@ namespace Hxls.Player
             yield return null;
         }
 
+        private IEnumerator OpenPlan(int card)
+        {
+            var entry = "map-card-" + card;
+            var list = root.Q<ScrollView>("home-list");
+            yield return null;
+            list.ScrollTo(root.Q<Button>(entry));
+            yield return null;
+            yield return null;
+            Tap(entry);
+            yield return null;
+            Tap("home-edit");
+            yield return null;
+            yield return null;
+            Tap("edit-plan");
+            yield return null;
+            Require(root.Q("plan-panel").resolvedStyle.display == DisplayStyle.Flex &&
+                root.Q("settings").resolvedStyle.display == DisplayStyle.None, "plan workbench");
+        }
+
         private IEnumerator CheckPlans()
         {
-            IEnumerator Open(int card)
-            {
-                var entry = "map-card-" + card;
-                var list = root.Q<ScrollView>("home-list");
-                yield return null;
-                list.ScrollTo(root.Q<Button>(entry));
-                yield return null;
-                yield return null;
-                Tap(entry);
-                yield return null;
-                Tap("home-edit");
-                yield return null;
-                yield return null;
-                Tap("edit-plan");
-                yield return null;
-                Require(root.Q("plan-panel").resolvedStyle.display == DisplayStyle.Flex &&
-                    root.Q("settings").resolvedStyle.display == DisplayStyle.None, "plan workbench");
-            }
-
-            yield return Open(0);
+            yield return OpenPlan(0);
             var prism = Editor.Current;
             Tap("path-adopt");
             Require(!Editor.Current.Sketch.AutomaticPlan && Editor.Current.Sketch.AutomaticSites,
@@ -121,9 +142,9 @@ namespace Hxls.Player
             yield return null;
 
             Require(root.Q("home-edit").worldBound.width > 40, "catalog actions visible after leaving Plan");
-            yield return Open(1);
+            yield return OpenPlan(1);
             yield return UnusedBranch();
-            yield return Open(5);
+            yield return OpenPlan(5);
             var original = Editor.Current;
             Require(original.Plan.Routes.Count == 3 && original.Plan.Waves.Count == 2, "Bellport sample");
             Require(File.ReadAllText("examples/bellport.json") is string sample &&
@@ -223,7 +244,7 @@ namespace Hxls.Player
             string saved = Editor.Current.ToJson();
             Click("exit");
             yield return null;
-            yield return Open(0);
+            yield return OpenPlan(0);
             Require(!Editor.Dirty && Editor.Current.ToJson() == saved && Editor.Current.Plan.Routes.Count == 4,
                 "manual schedule saved and reopened");
             Tap("plan-waves");
@@ -244,7 +265,7 @@ namespace Hxls.Player
             Click("home-refresh");
             Click("dir-samples");
             yield return null;
-            yield return Open(5);
+            yield return OpenPlan(5);
             Tap("test");
             yield return null;
             host.Advance(0);
@@ -267,6 +288,11 @@ namespace Hxls.Player
             yield return null;
             Require(host.Studio.InCatalog && !files.Files().Any(), "clean plan library");
             Debug.Log("HXLS_PLAN Passed waves=2 tick=801");
+
+            yield return OpenPlan(6);
+            yield return CheckPatterns();
+            yield return OpenPlan(7);
+            yield return CheckAir();
         }
     }
 }

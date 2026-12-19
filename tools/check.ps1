@@ -33,6 +33,14 @@ try {
     $plan
     if ($LASTEXITCODE -or $plan[-2] -ne 'wave=2  spawned=11  blocked=8' -or
         $plan[-1] -ne 'Victory  tick=801  defeated=10  health=3') { throw 'Bellport schedule changed.' }
+    $sky = dotnet run -c Release --project tools/Sim --no-build -- examples/skyreach.json gate west east
+    $sky
+    if ($LASTEXITCODE -or $sky[-2] -ne 'wave=2  spawned=16  blocked=6' -or
+        $sky[-1] -ne 'Victory  tick=984  defeated=16  health=5') { throw 'Skyreach air routes changed.' }
+    $patterns = dotnet run -c Release --project tools/Sim --no-build -- examples/breakwater.json gate west east
+    $patterns
+    if ($LASTEXITCODE -or $patterns[-2] -ne 'wave=1  spawned=24  blocked=10' -or
+        $patterns[-1] -ne 'Victory  tick=1070  defeated=24  health=5') { throw 'Breakwater formations changed.' }
     $gate = dotnet run -c Release --project tools/Sim --no-build -- examples/tidegate.json gate tower
     $gate
     if ($LASTEXITCODE -or $gate[-2] -ne 'wave=1  spawned=2  blocked=2' -or

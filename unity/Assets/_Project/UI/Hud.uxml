@@ -188,9 +188,10 @@
                                 <ui:Label name="paths-count" class="caption" />
                             </ui:VisualElement>
                             <ui:Label name="paths-status" class="body" />
+                            <ui:Button name="path-adopt" class="accent" />
                             <ui:VisualElement name="path-options" class="actions">
-                                <ui:Button name="path-adopt" class="accent" />
                                 <ui:Button name="path-add" />
+                                <ui:Button name="path-flight" />
                             </ui:VisualElement>
                             <ui:VisualElement name="path-list" />
                             <ui:VisualElement name="path-detail">
@@ -199,6 +200,14 @@
                                 <ui:VisualElement name="path-edit" class="actions">
                                     <ui:Button name="path-replace" />
                                     <ui:Button name="path-delete" class="negative" />
+                                </ui:VisualElement>
+                                <ui:VisualElement name="air-detail">
+                                    <ui:Label name="air-shape" />
+                                    <ui:Label name="air-note" class="body" />
+                                    <ui:VisualElement class="actions">
+                                        <ui:Button name="air-straight" />
+                                        <ui:Button name="air-assign" />
+                                    </ui:VisualElement>
                                 </ui:VisualElement>
                                 <ui:VisualElement name="trace-actions">
                                     <ui:VisualElement class="actions">
@@ -235,6 +244,21 @@
                                 <ui:Button name="path-prev" text="‹" />
                                 <ui:Label name="path-assignment" class="spacer" />
                                 <ui:Button name="path-next" text="›" />
+                            </ui:VisualElement>
+                            <ui:VisualElement name="pattern-header" class="section-head">
+                                <ui:Label name="pattern-title" class="spacer" />
+                                <ui:Label name="pattern-total" class="caption" />
+                                <ui:Button name="pattern-reroll" />
+                            </ui:VisualElement>
+                            <ui:VisualElement name="pattern-options">
+                                <ui:VisualElement class="actions">
+                                    <ui:Button name="pattern-single" />
+                                    <ui:Button name="pattern-pairs" />
+                                </ui:VisualElement>
+                                <ui:VisualElement class="actions">
+                                    <ui:Button name="pattern-alternating" />
+                                    <ui:Button name="pattern-scatter" />
+                                </ui:VisualElement>
                             </ui:VisualElement>
                             <ui:VisualElement name="squad-settings" />
                             <ui:Label name="squad-help" class="body" />

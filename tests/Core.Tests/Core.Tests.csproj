@@ -10,6 +10,8 @@
     <PackageReference Include="NUnit3TestAdapter" Version="5.0.0" />
     <None Include="../../content/base/stages/*.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/prism-bay.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/skyreach.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/breakwater.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/bellport.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/tidegate.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

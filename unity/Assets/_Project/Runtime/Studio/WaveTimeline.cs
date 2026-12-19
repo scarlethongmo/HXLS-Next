@@ -21,6 +21,7 @@ namespace Hxls.Player
         private readonly Label[] marks = new Label[Divisions + 1];
         private readonly Label[] names = new Label[RoadNetwork.MaxGroups], times = new Label[RoadNetwork.MaxGroups];
         private Wave wave;
+        private RoadPlan plan;
         private int selected, span, preview, pointer = -1;
         private float startX, ticksPerPixel;
         private bool expanded;
@@ -87,14 +88,15 @@ namespace Hxls.Player
             if (wave != value || selected != index) Cancel();
             selected = index;
             wave = value;
+            this.plan = plan;
             for (int i = 0; i < names.Length; i++)
             {
                 bool show = i < wave.Groups.Count;
                 names[i].style.display = times[i].style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
                 if (!show) continue;
                 var group = wave.Groups[i];
-                names[i].text = $"{i + 1}   {plan.Routes[group.Route].Name}";
-                names[i].style.color = PathColor(group.Route);
+                names[i].text = $"{i + 1}   {RouteLabel(plan.Routes[group.Route])}";
+                names[i].style.color = RouteTint(plan, group.Route);
                 times[i].style.color = i == selected ? Mint : (Color)new Color32(161, 188, 208, 255);
             }
             Scale();
@@ -153,10 +155,22 @@ namespace Hxls.Player
             e.StopPropagation();
         }
 
+        // Labels align to whole pixels, whereas a division can be at (for example) 183.5 px.
+        // Tolerate one pixel of rounding between the down and up events at a ruler mark.
+        internal static int DraggedDelay(int delay, float pixels, float ticksPerPixel, int span)
+        {
+            float moved = pixels * ticksPerPixel;
+            int delta = Mathf.RoundToInt(moved);
+            if (delta == 0) return delay;
+            int step = span / Divisions;
+            int mark = Mathf.RoundToInt((delay + moved) / step) * step;
+            bool onMark = mark != delay && Mathf.Abs(delay + moved - mark) <= ticksPerPixel;
+            return Mathf.Clamp(onMark ? mark : delay + delta, 0, Mathf.Min(span, RoadNetwork.MaxDelay));
+        }
+
         private void Drag(float x)
         {
-            int delta = Mathf.RoundToInt((x - startX) * ticksPerPixel);
-            preview = Mathf.Clamp(wave.Groups[selected].Delay + delta, 0, Mathf.Min(span, RoadNetwork.MaxDelay));
+            preview = DraggedDelay(wave.Groups[selected].Delay, x - startX, ticksPerPixel, span);
             PlaceLabels();
         }
 
@@ -188,21 +202,29 @@ namespace Hxls.Player
                 y = Center(i);
                 Line(p, new Color32(63, 94, 114, 255), 2, new Vector2(Left, y), new Vector2(Left + Width, y));
                 int delay = Delay(i);
-                var color = PathColor(group.Route);
+                var color = RouteTint(plan, group.Route);
                 var at = new Vector2(X(delay), y);
-                if (group.Count > 1 && delay < span)
+                if (group.LastSpawn > group.Delay && delay < span)
                 {
-                    float end = Mathf.Min(Left + Width, X(delay + (group.Count - 1) * group.Interval));
-                    Line(p, color, 3, at, new Vector2(end, y));
+                    float end = Mathf.Min(Left + Width, X(delay + group.LastSpawn - group.Delay));
+                    Color bar = color;
+                    if (group.Pattern != SpawnPattern.Single) bar.a = .5f;
+                    Line(p, bar, group.Pattern == SpawnPattern.Single ? 3 : 2, at, new Vector2(end, y));
                 }
-                for (int j = 1; j < group.Count; j++)
+                for (int j = 0; j < group.Count; j++)
                 {
-                    int tick = delay + j * group.Interval;
+                    var slot = group.At(j);
+                    int tick = delay + slot.Tick - group.Delay;
                     if (tick > span) break;
-                    Dot(p, color, new Vector2(X(tick), y), 4);
+                    float side = slot.Lateral * 7f / SpawnGroup.Lane;
+                    var point = new Vector2(X(tick), y + side);
+                    if (tick == delay)
+                    {
+                        Dot(p, color, point, i == selected ? 6.5f : 5);
+                        Dot(p, Ink, point, 2.5f);
+                    }
+                    else Dot(p, color, point, 3.8f);
                 }
-                Dot(p, color, at, i == selected ? 8 : 6);
-                Dot(p, Ink, at, 3);
             }
         }
     }

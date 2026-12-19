@@ -1,3 +1,4 @@
+using Hxls.Content;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -11,6 +12,7 @@ namespace Hxls.Player
         public static readonly Color Ink = new Color32(12, 42, 52, 255);
         public static readonly Color Warning = new Color32(255, 108, 98, 255);
         public static readonly Color Blue = new Color32(115, 198, 255, 255);
+        public static readonly Color FlightBlue = new Color32(111, 218, 255, 255);
         public static readonly Color Gold = new Color32(255, 207, 116, 255);
 
         private static readonly Color[] PathColors =
@@ -19,6 +21,12 @@ namespace Hxls.Player
             new Color32(253, 142, 192, 255), new Color32(112, 221, 228, 255), new Color32(242, 240, 176, 255)
         };
         public static Color PathColor(int index) => PathColors[index % PathColors.Length];
+
+        public static Color RouteTint(RoadPlan plan, int index) =>
+            plan.Routes[index].IsAir ? FlightBlue : PathColor(index);
+
+        public static string RouteLabel(RoadRoute route) =>
+            route.IsAir ? PlayerText.T("空 · ", "Air · ") + route.Name : route.Name;
 
         public static Color Branch(int index) => index % 2 == 0 ? Coral : Blue;
 

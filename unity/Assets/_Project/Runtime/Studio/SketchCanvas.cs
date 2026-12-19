@@ -201,6 +201,7 @@ namespace Hxls.Player
                 var side = new Vector2(dir.y, -dir.x);
                 Line(p, color, Mathf.Max(2, size * .05f), mid-dir+side, mid+dir*.3f, mid-dir-side);
             }
+            PaintFlights(p, grid, graph.Plan, mini);
             if (!mini && !active.EditingSites && active.inside && (active.Tool == SketchTool.Link || active.Tool == SketchTool.Entrance ||
                 active.Tool == SketchTool.Core))
             {

@@ -53,16 +53,16 @@ namespace Hxls.Player
             int n = waveIndex + 1;
             string suffix = wave.Groups.Count > 1 ? $"  ({groupIndex+1}/{wave.Groups.Count})" : "";
             string summary = net.Plan.IsCustom
-                ? T($"第 {n} 波 · {net.Routes[group.Route].Name}", $"Wave {n} · {net.Routes[group.Route].Name}")
+                ? T($"第 {n} 波 · {RouteLabel(net.Routes[group.Route])}", $"Wave {n} · {RouteLabel(net.Routes[group.Route])}")
                 : T($"第 {n} 波  ·  {route} 路", $"Wave {n} · Route {route}");
             Label("group-label", summary + suffix);
-            root.Q("group-label").style.color = Branch(group.Route);
+            root.Q("group-label").style.color = net.Routes[group.Route].IsAir ? FlightBlue : Branch(group.Route);
             bool multiple = net.Waves.Count > 1 || wave.Groups.Count > 1;
             root.Q("prev-group").SetEnabled(multiple);
             root.Q("next-group").SetEnabled(multiple);
-            count.Set(group.Count, T($"本波共 {wave.Count} 个", $"{wave.Count} this wave"), RoadNetwork.MaxGroupSize);
-            gap.Set(group.Interval, Seconds(group.Interval) + T(" / 次", " / unit"));
-            delay.Set(group.Delay, Seconds(group.Delay));
+            ShowGroupValues(group, "", count, gap, delay, group.UsesRows
+                ? T($"本队共 {group.Count} 人", $"{group.Count} in group")
+                : T($"本波共 {wave.Count} 个", $"{wave.Count} this wave"));
             Label("length", canvas.EditingSites
                 ? T($"地面位 {net.Sites.Count(s => s.Kind == SiteKind.Ground)} · 高台 {net.Sites.Count(s => s.Kind == SiteKind.Platform)}",
                     $"Sites   {net.Sites.Count} / {RoadNetwork.MaxSites}")
@@ -91,7 +91,13 @@ namespace Hxls.Player
                 Line(p, Mint, 1.5f, new Vector2(x,y), finish);
                 Marker(p, finish, 4, false);
                 for (int j = 0; j < group.Count; j++)
-                    Dot(p, Branch(group.Route), new Vector2(x+j*group.Interval*scale,y), i == groupIndex ? 4 : 2.5f);
+                {
+                    var slot = group.At(j);
+                    float at = 6 + (wave.Delay + slot.Tick) * scale;
+                    float lane = Mathf.Min(5, r.height / wave.Groups.Count / 4);
+                    float side = slot.Lateral * lane / SpawnGroup.Lane;
+                    Dot(p, net.Routes[group.Route].IsAir ? FlightBlue : Branch(group.Route), new Vector2(at, y + side), i == groupIndex ? 3.5f : 2.5f);
+                }
             }
         }
     }

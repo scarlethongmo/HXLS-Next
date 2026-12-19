@@ -72,6 +72,13 @@ namespace Hxls.Player
             canvas.RegisterCallback<PointerMoveEvent>(Move);
             canvas.RegisterCallback<PointerUpEvent>(e =>
             {
+                if (flightPointer == e.pointerId)
+                {
+                    DragFlight(e.localPosition);
+                    EndFlightDrag(true);
+                    e.StopPropagation();
+                    return;
+                }
                 if (pointer != e.pointerId) return;
                 if (!editor.Current.IsGrid)
                 {
@@ -83,8 +90,16 @@ namespace Hxls.Player
                 if (cell >= 0 && cell != lastSample) Sample(editor.DragTo(cell));
                 Finish();
             });
-            canvas.RegisterCallback<PointerCancelEvent>(e => { if (pointer == e.pointerId) Finish(); });
-            canvas.RegisterCallback<PointerCaptureOutEvent>(e => { if (pointer == e.pointerId) Finish(); });
+            canvas.RegisterCallback<PointerCancelEvent>(e =>
+            {
+                if (flightPointer == e.pointerId) EndFlightDrag(false);
+                if (pointer == e.pointerId) Finish();
+            });
+            canvas.RegisterCallback<PointerCaptureOutEvent>(e =>
+            {
+                if (flightPointer == e.pointerId && !canvas.HasPointerCapture(flightPointer)) EndFlightDrag(false);
+                if (pointer == e.pointerId) Finish();
+            });
             canvas.RegisterCallback<PointerLeaveEvent>(_ => { hover = -1; inside = false; canvas.MarkDirtyRepaint(); });
         }
 
@@ -136,6 +151,7 @@ namespace Hxls.Player
 
         public void Finish()
         {
+            EndFlightDrag(false);
             if (pointer < 0) return;
             int id = pointer;
             pointer = -1;
@@ -184,7 +200,8 @@ namespace Hxls.Player
             if (editor == null) return;
             if (!editor.Current.IsGrid)
             {
-                if (pointer == e.pointerId) DragPoint(e.localPosition);
+                if (flightPointer == e.pointerId) { DragFlight(e.localPosition); e.StopPropagation(); }
+                else if (pointer == e.pointerId) DragPoint(e.localPosition);
                 else
                 {
                     hover = PickPoint(e.localPosition);

@@ -34,7 +34,7 @@ namespace Hxls.Player
                 PlanEdit(Editor.UseAutomaticPlan());
             });
             ButtonAction("path-add", T("新增路线", "Add route"), () => StartTrace(-1));
-            ButtonAction("path-replace", T("重选走法", "Redraw"), () => StartTrace(routeIndex));
+            ButtonAction("path-replace", T("重选走法", "Redraw"), () => StartTrace(routeIndex, Editor.Current.Plan.Routes[routeIndex].IsAir));
             ButtonAction("path-delete", T("删除路线", "Delete"), () => PlanEdit(Editor.DeleteRoute(routeIndex)));
             ButtonAction("trace-back", T("退一步", "Step back"), canvas.StepBack);
             ButtonAction("trace-cancel", T("取消", "Cancel"), CancelTrace);
@@ -42,7 +42,12 @@ namespace Hxls.Player
             canvas.TraceChanged = valid =>
             {
                 Refresh();
-                if (valid || canvas.ReachedCore) Guide();
+                if (valid) Guide();
+                else if (canvas.TracingAir)
+                    Hint(canvas.HasEntry
+                        ? T("控制点最多 8 个。请点地图内的位置，或右键退一步。", "Pick a position in the map. Up to 8 handles. Right-click for back.")
+                        : T("请先点亮起的起飞入口。", "Choose a highlighted entry first."), true);
+                else if (canvas.ReachedCore) Guide();
                 else Hint(T("请点亮起的入口或顺着箭头选择下一段。右键退一步。",
                     "Choose a highlighted entry or follow an arrow. Right-click to step back."), true);
             };
@@ -70,6 +75,7 @@ namespace Hxls.Player
                 root.Q("path-list").Add(row);
             }
             root.Q<Label>("plan-active").enableRichText = false;
+            BindFlightTools();
             BindWaveTools();
         }
 
@@ -84,7 +90,7 @@ namespace Hxls.Player
             OnPaint(RouteIssue.None);
         }
 
-        private void StartTrace(int index)
+        private void StartTrace(int index, bool air = false)
         {
             var d = Editor.Current;
             replacing = index;
@@ -92,22 +98,22 @@ namespace Hxls.Player
             if (index >= 0) name = d.Plan.Routes[index].Name;
             else
             {
-                int n = d.Sketch?.AutomaticPlan == true ? 1 : d.Plan.Routes.Count + 1;
+                int n = air ? 1 : d.Sketch?.AutomaticPlan == true ? 1 : d.Plan.Routes.Count + 1;
                 do
                 {
-                    name = T($"路线 {n}", $"Route {n}");
+                    name = air ? T($"航线 {n}", $"Flight {n}") : T($"路线 {n}", $"Route {n}");
                     n++;
                 } while (d.Plan != null && d.Plan.Routes.Any(r => r.Name == name));
             }
-            TraceControls(true);
+            TraceControls(true, air);
             routeName.SetValueWithoutNotify(name);
             root.Q<ScrollView>("inspector").scrollOffset = Vector2.zero;
             OnPaint(RouteIssue.None);
         }
 
-        private void TraceControls(bool tracing)
+        private void TraceControls(bool tracing, bool air = false)
         {
-            canvas.SetTracing(tracing);
+            canvas.SetTracing(tracing, air, air && replacing >= 0 ? Editor.Current.Plan.Routes[replacing] : null);
             foreach (string id in new[] { "edit-pages", "new", "open", "exit", "twinwake", "save", "save-copy", "map-title" })
                 root.Q(id).SetEnabled(!tracing);
         }
@@ -115,7 +121,15 @@ namespace Hxls.Player
         private void ApplyTrace()
         {
             string name = routeName.value.Trim();
-            var result = replacing < 0 ? Editor.AddRoute(name, canvas.Trace)
+            PlanIssue result;
+            if (canvas.TracingAir)
+            {
+                if (canvas.FlightTrace == null) return;
+                var controls = canvas.FlightTrace.Controls;
+                result = replacing < 0 ? Editor.AddAirRoute(name, canvas.TraceEntry, controls)
+                    : Editor.ReplaceAirRoute(replacing, name, canvas.TraceEntry, controls);
+            }
+            else result = replacing < 0 ? Editor.AddRoute(name, canvas.Trace)
                 : Editor.ReplaceRoute(replacing, name, canvas.Trace);
             if (result == PlanIssue.None)
             {
@@ -140,6 +154,7 @@ namespace Hxls.Player
                 PlanIssue.InvalidName => T("请输入 1 至 32 个字符的单行路线名。", "Enter a route name of 1–32 characters on one line."),
                 PlanIssue.DuplicateName => T("已有同名路线。请换个名称。", "That route name is already in use."),
                 PlanIssue.RouteInUse => ReferencesHint(),
+                PlanIssue.UnservedEntry => T("这是该入口唯一的航线，须为它保留一条路线。", "This entry needs at least one route."),
                 PlanIssue.InvalidPath => T("从入口沿箭头选到核心，最多 48 段。", "Follow arrows from an entry to the core, up to 48 links."),
                 _ => T("暂时无法这样编排，请检查路线和编队。", "Check the selected route and group.")
             }, true);
@@ -158,6 +173,17 @@ namespace Hxls.Player
 
         private void PlanGuide()
         {
+            if (canvas.TracingAir)
+            {
+                if (!canvas.HasEntry)
+                    Hint(T("点击亮起的入口起飞，终点是核心。", "Click a highlighted entry to fly to the core."));
+                else if (canvas.FlightTrace.Controls.Count == 0)
+                    Hint(T("现在完成可直飞。点击空地或拖动加号拉出弧线，Esc 取消。",
+                        "Finish now for a direct flight. Click or drag the plus to bend it. Esc cancels."));
+                else Hint(T("拖动金色圆环调弧度。右键移除控制点，Esc 取消，完成后可加入波次。",
+                    "Drag a gold ring to bend the flight. Right-click a handle to remove it. Esc cancels."));
+                return;
+            }
             if (canvas.Tracing)
             {
                 Hint(canvas.ReachedCore ? T("已到核心。确认名称后点「完成路线」，也可右键退一步。",
@@ -170,7 +196,10 @@ namespace Hxls.Player
             var draft = Editor.Current;
             if (!draft.IsPlayable)
             {
-                if (draft.Sketch == null || draft.Sketch.Issue == SketchIssue.NoSite)
+                if (draft.Sketch != null && draft.Sketch.Issue == SketchIssue.DeadEnd &&
+                    draft.Sketch.Entrances.Contains(draft.Sketch.ProblemPoint))
+                    Hint(T("入口可以连接地面道路，也可点「+ 空中路线」直接起飞。", "Draw a road or add an air route from the unconnected entry."));
+                else if (draft.Sketch == null || draft.Sketch.Issue == SketchIssue.NoSite)
                     Hint(T("请到「部署点」至少布设一个位置，再试玩。", "Add at least one site in Sites to playtest."), true);
                 else if (draft.Sketch.Issue == SketchIssue.TooManyRoutes)
                     Hint(T("分岔组合超过 8 条。点「自行选路」指定需要的走法。", "Over 8 paths. Use Trace first to choose your routes."), true);
@@ -182,8 +211,11 @@ namespace Hxls.Player
                 Hint(Editor.Current.Sketch?.AutomaticPlan == true ?
                     T("这是推荐编排。首次修改会保留当前路线，并转为手动编排。",
                         "Suggested plan. Your first edit keeps these routes and switches to manual planning.") :
-                    T("点时间轴选编队，拖动圆点调整出发时间。同帧按从上到下出发。",
-                        "Select a lane. Drag its first dot to shift the group. Ties follow row order."));
+                    T("点时间轴选编队，拖动空心圆调整出发时间。同帧按从上到下出发。",
+                        "Select a lane. Drag a hollow dot to shift the group. Ties follow row order."));
+            else if (draft.Plan?.Routes[routeIndex].IsAir == true)
+                Hint(T("拖动金色圆环调整弧度。点「调整航线」可以增减控制点或更换入口。",
+                    "Drag a gold ring to bend the flight. Edit flight to add handles or switch entry."));
             else Hint(T("选路线看走向，切到左侧「波次」安排编队与时间。", "Select a path to preview it. Use Waves to assign groups and timing."));
         }
 
@@ -248,6 +280,7 @@ namespace Hxls.Player
             root.Q("plan-waves").EnableInClassList("selected", wavePage);
             root.Q("plan-waves").SetEnabled(plan != null && !tracing);
             root.Q("plan-routes").SetEnabled(!tracing);
+            canvas.ShowAirHandles = !wavePage;
             PlanShow("paths-panel", !wavePage);
             PlanShow("waves-panel", wavePage);
             if (wavePage)
@@ -259,21 +292,29 @@ namespace Hxls.Player
             bool auto = d.Sketch?.AutomaticPlan == true;
             int n = plan?.Routes.Count ?? 0;
             canvas.ActiveRoute = routeIndex;
-            Label("paths-title", tracing ? T("手选路线", "Trace route")
+            bool air = canvas.TracingAir || !tracing && plan?.Routes[routeIndex].IsAir == true;
+            Label("path-label", air ? T("航线名称", "Flight name") : T("路线名称", "Route name"));
+            Label("paths-title", canvas.TracingAir ? T("空中路线", "Air route") : tracing ? T("手选路线", "Trace route")
                 : auto ? T("推荐路线", "Suggested routes") : T("路线", "Routes"));
             Label("paths-count", tracing ? LinkCount(canvas.Trace.Count) : $"{n} / 8");
             PlanShow("path-options", !tracing);
-            PlanShow("path-adopt", auto && plan != null);
+            PlanShow("path-adopt", !tracing && auto && plan != null);
             PlanShow("path-list", !tracing);
             PlanShow("path-detail", tracing || !auto);
             PlanShow("path-edit", !tracing);
             PlanShow("trace-actions", tracing);
+            PlanShow("air-detail", !tracing && air);
+            root.Q<Button>("path-replace").text = air ? T("调整航线", "Edit flight") : T("重选走法", "Redraw");
+            root.Q<Button>("trace-apply").text = air ? T("完成航线", "Finish flight") : T("完成路线", "Finish route");
             PlanShow("path-auto", !tracing && !auto && d.Sketch != null);
             root.Q("trace-back").SetEnabled(canvas.HasEntry);
             root.Q("trace-apply").SetEnabled(canvas.ReachedCore);
-            root.Q<Button>("path-add").text = auto ? T("自行选路", "Trace first") : T("+ 新增路线", "+ Add route");
-            root.Q("path-add").SetEnabled((auto || n < RoadNetwork.MaxRoutes) &&
-                (d.Network != null || (d.Sketch.Entrances.Count != 0 && d.Sketch.Core >= 0 && d.Sketch.Roads.Count != 0)));
+            root.Q<Button>("path-add").text = auto ? T("自行选路", "Trace first") : T("+ 地面路线", "+ Ground route");
+            bool endpoints = d.Network != null || (d.Sketch.Entrances.Count != 0 && d.Sketch.Core >= 0);
+            root.Q("path-add").SetEnabled((auto || n < RoadNetwork.MaxRoutes) && endpoints &&
+                (d.Sketch?.Roads.Count ?? d.Network.Roads.Count) != 0);
+            root.Q("path-flight").SetEnabled(n < RoadNetwork.MaxRoutes && endpoints);
+            if (canvas.TracingAir) { ShowFlightTrace(d); return; }
             if (tracing)
             {
                 string step = canvas.ReachedCore ? T("已到核心", "Core reached") :
@@ -293,9 +334,10 @@ namespace Hxls.Player
                 var r = plan.Routes[i];
                 row.EnableInClassList("selected", routeIndex == i);
                 ((Label)row[0]).text = (i + 1).ToString("00");
-                row[0].style.color = PathColor(i);
+                row.EnableInClassList("flight-row", r.IsAir);
+                row[0].style.color = RouteTint(plan, i);
                 ((Label)row[1]).text = r.Name;
-                ((Label)row[2]).text = LinkCount(r.Roads.Count);
+                ((Label)row[2]).text = r.IsAir ? T("空中", "Air") : LinkCount(r.Roads.Count);
             }
             if (plan == null)
             {
@@ -311,10 +353,10 @@ namespace Hxls.Player
             Label("paths-status", auto ? T("采用推荐可保留所有路线。自行选路会从一条路线和一个编队开始。",
                     "Keep all suggested paths or trace a first route with one group.")
                 : T($"共 {plan.Waves.Count} 波，{uses} 个编队使用选中路线。", $"Waves  {plan.Waves.Count}   ·   Groups on route  {uses}"));
-            Label("plan-active", $"{routeIndex + 1:00}   {route.Name}");
-            root.Q("plan-active").style.color = PathColor(routeIndex);
-            Label("plan-info", T($"{route.Length / 100f:0.##} 格   ·   耗时 {Seconds(route.TravelTime(d.TravelTicks))}",
-                $"{route.Length / 100f:0.##} tiles   ·   {Seconds(route.TravelTime(d.TravelTicks))} travel"));
+            if (route.IsAir) ShowFlightDetail(plan, route);
+            Label("plan-active", $"{routeIndex + 1:00}   {RouteLabel(route)}");
+            root.Q("plan-active").style.color = RouteTint(plan, routeIndex);
+            Label("plan-info", TravelInfo(route.Length, d.TravelTicks));
         }
     }
 }

@@ -197,15 +197,20 @@ namespace Hxls.Player
             if (selectedCard != null) cards.schedule.Execute(() => { if (selectedCard != null) cards.ScrollTo(selectedCard); });
         }
 
-        private string MapTitle(StageDraft d)
+        private static (string Title, string Lesson) ExampleInfo(StageDraft d) => d.Id switch
         {
-            if (scope != Examples) return d.Title;
-            if (d == examples[0]) return T("折光湾", "Prism Bay");
-            if (d == examples[1]) return T("双汐汇流", "Twinwake");
-            if (d == examples[3]) return T("灯塔湾", "Lantern Bay");
-            if (d == examples[5]) return T("钟楼港", "Bellport");
-            return d == examples[4] ? T("潮闸", "Tidegate") : d.Title;
-        }
+            "examples:prism-bay" => (T("折光湾", "Prism Bay"), T("分岔与独立交叉", "Forks & crossings")),
+            "base:twinwake" => (T("双汐汇流", "Twinwake"), T("双入口与地面位", "Shared defense")),
+            "base:tideway" => (d.Title, T("方格绘制入门", "Grid basics")),
+            "examples:lantern-bay" => (T("灯塔湾", "Lantern Bay"), T("弯道与射程", "Bends & range")),
+            "examples:tidegate" => (T("潮闸", "Tidegate"), T("选装练习", "Site placement")),
+            "examples:bellport" => (T("钟楼港", "Bellport"), T("手选路线与波次", "Routes & waves")),
+            "examples:skyreach" => (T("掠风港", "Skyreach"), T("空中路线与对空", "Air routes & defense")),
+            "examples:breakwater" => (T("叠浪堤", "Breakwater"), T("四种波形预设", "Four formations")),
+            _ => (d.Title, Kind(d))
+        };
+
+        private string MapTitle(StageDraft d) => scope == Examples ? ExampleInfo(d).Title : d.Title;
 
         private static string Kind(StageDraft d) => d.IsGrid ? T("方格路线", "Grid")
             : d.Plan?.IsCustom == true ? T("手动编排", "Planned") : d.Sketch != null ? T("自由路网", "Free roads") : T("多路多波", "Network");
@@ -230,15 +235,7 @@ namespace Hxls.Player
             }
             Caption(MapTitle(d), "name");
             string subtitle = Kind(d);
-            if (scope == Examples)
-            {
-                if (index == 0) subtitle = T("分岔与独立交叉", "Forks & crossings");
-                if (index == 1) subtitle = T("双入口与地面位", "Shared defense");
-                if (index == 2) subtitle = T("方格绘制入门", "Grid basics");
-                if (index == 3) subtitle = T("弯道与射程", "Bends & range");
-                if (index == 4) subtitle = T("选装练习", "Site placement");
-                if (index == 5) subtitle = T("手选路线与波次", "Routes & waves");
-            }
+            if (scope == Examples) subtitle = ExampleInfo(d).Lesson;
             else if (!d.IsPlayable) subtitle = T("未完成", "Incomplete");
             else if (folders != null && (scope == All || Destination != folders.Location(key)))
                 subtitle = FolderPath(folders.Location(key));
@@ -302,7 +299,10 @@ namespace Hxls.Player
                 string suffix = entries.Length > 1 ? " " + string.Join("/", group.Select(i => (char)('A' + i))) : "";
                 Key(T("入口", "Entry") + suffix, p => StudioArt.Dot(p, color, center, 6));
             }
-            if (map.Sketch != null) Key(T("路口", "Junction"), p => StudioArt.Junction(p, center, 8));
+            if (map.Sketch?.Roads.Count > 0) Key(T("路口", "Junction"), p => StudioArt.Junction(p, center, 8));
+            if (map.Plan?.HasAir == true)
+                Key(T("航线", "Air"), p => StudioArt.Line(p, StudioArt.FlightBlue, 2.2f,
+                    new Vector2(1, 13), new Vector2(6, 6), new Vector2(12, 6), new Vector2(17, 13)));
             if (map.Sites.Count > 0)
             {
                 if (map.Sites.Any(s => s.Kind == SiteKind.Ground))

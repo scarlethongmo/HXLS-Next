@@ -72,6 +72,7 @@ namespace Hxls.Content
         public IReadOnlyList<RoadStop> StopsOn(int routeIndex)
         {
             var path = Routes[routeIndex];
+            if (path.IsAir) return Array.Empty<RoadStop>();
             var stops = new List<RoadStop>();
             for (int i = 0; i < path.Roads.Count; i++)
             {

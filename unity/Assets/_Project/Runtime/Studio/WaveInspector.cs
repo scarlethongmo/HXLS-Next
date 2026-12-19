@@ -17,8 +17,7 @@ namespace Hxls.Player
         private void BindWaveTools()
         {
             Label("waves-title", T("波次", "Wave"));
-            Label("squad-help", T("编队延迟从本波开始算起。每秒 30 帧，同一帧按列表顺序出发。",
-                "Group delays start at the wave. 30 ticks = 1 s. Rows break ties."));
+            BindPatterns();
             for (int i = 0; i < waveTabs.Length; i++)
             {
                 int index = i;
@@ -74,6 +73,76 @@ namespace Hxls.Player
             });
         }
 
+        private readonly Button[] patternButtons = new Button[4];
+        private SpawnGroup previewGroup;
+
+        private void BindPatterns()
+        {
+            Label("pattern-title", T("波形预设", "Formation"));
+            ButtonAction("pattern-reroll", "", () =>
+                PlanEdit(Editor.SetScatterSeed(waveIndex, groupIndex, CurrentGroup.Seed % SpawnGroup.MaxSeed + 1)));
+
+            void Add(SpawnPattern pattern, string id, string name)
+            {
+                var button = patternButtons[(int)pattern] = root.Q<Button>("pattern-" + id);
+                var glyph = new VisualElement { pickingMode = PickingMode.Ignore };
+                glyph.AddToClassList("pattern-glyph");
+                glyph.generateVisualContent += c =>
+                {
+                    if (previewGroup.Count == 0) return;
+                    var g = previewGroup.Preset(pattern);
+                    float scale = (glyph.contentRect.width - 8) / Mathf.Max(1, g.LastSpawn - g.Delay);
+                    var color = previewGroup.Pattern == pattern ? Mint : Blue;
+                    for (int i = 0; i < g.Count; i++)
+                    {
+                        var slot = g.At(i);
+                        float x = 4 + scale * (slot.Tick - g.Delay);
+                        float y = glyph.contentRect.center.y + 7f * slot.Lateral / SpawnGroup.Lane;
+                        Dot(c.painter2D, color, new Vector2(x, y), pattern == SpawnPattern.Scatter ? 2.2f : 2.9f);
+                    }
+                };
+                button.Add(glyph);
+                button.Add(new Label(name) { pickingMode = PickingMode.Ignore });
+                button.clicked += () => PlanEdit(Editor.ApplyPreset(waveIndex, groupIndex, pattern));
+            }
+
+            Add(SpawnPattern.Single, "single", T("单列", "Single"));
+            Add(SpawnPattern.Pairs, "pairs", T("双人并排", "Pairs"));
+            Add(SpawnPattern.Alternating, "alternating", T("2-1 交替", "2-1 repeat"));
+            Add(SpawnPattern.Scatter, "scatter", T("散列", "Scatter"));
+        }
+
+        private void RefreshPatterns(SpawnGroup g)
+        {
+            previewGroup = g;
+            for (int i = 0; i < patternButtons.Length; i++)
+            {
+                patternButtons[i].EnableInClassList("selected", i == (int)g.Pattern);
+                patternButtons[i][0].MarkDirtyRepaint();
+            }
+            Label("pattern-total", T($"共 {g.Count} 人", g.Count == 1 ? "1 unit" : $"{g.Count} units"));
+            bool scatter = g.Pattern == SpawnPattern.Scatter;
+            PlanShow("pattern-reroll", scatter);
+            if (scatter) root.Q<Button>("pattern-reroll").text = T($"换一组  #{g.Seed}", $"Reroll  #{g.Seed}");
+            Label("squad-help", scatter
+                ? T("散列会错开出发时间和横向位置。\n点「换一组」重排，保存后可复现。",
+                    "Scatter varies timing and position. Reroll to change the pattern. Saved runs repeat it.")
+                : T("切换波形保留路线和时间，重设人数。\n每秒 30 帧，延迟从本波开始算起。",
+                    "Changing formation resets size and keeps timing and route. Delays start at the wave. 30 ticks = 1 s."));
+        }
+
+        private void ShowGroupValues(SpawnGroup g, string prefix, NumberControl size,
+            NumberControl interval, NumberControl offset, string detail = null)
+        {
+            Label(prefix + "count-caption", g.UsesRows ? T("出发排数", "Rows") : T("敌人数量", "Enemies"));
+            Label(prefix + "gap-caption", g.Pattern == SpawnPattern.Scatter
+                ? T("基准间隔 (帧)", "Base gap (ticks)") : T("出发间隔 (帧)", "Gap (ticks)"));
+            size.Set(g.Rows, detail, g.MaxRows);
+            interval.Set(g.Interval, g.MaxJitter == 0 ? Seconds(g.Interval) :
+                Seconds(g.Interval) + T($"  偏移 ±{g.MaxJitter} 帧", $"  jitter ±{g.MaxJitter} t"));
+            offset.Set(g.Delay, Seconds(g.Delay));
+        }
+
         private void ShiftWave(int offset)
         {
             var result = Editor.MoveWave(waveIndex, waveIndex + offset);
@@ -97,7 +166,7 @@ namespace Hxls.Player
         }
 
         private void SquadSettings() => PlanEdit(Editor.SetGroup(waveIndex, groupIndex,
-            CurrentGroup.Route, squadCount.Value, squadGap.Value, squadDelay.Value));
+            CurrentGroup.Route, CurrentGroup.CountForRows(squadCount.Value), squadGap.Value, squadDelay.Value));
 
         private void RefreshWaves(RoadPlan plan)
         {
@@ -122,17 +191,16 @@ namespace Hxls.Player
             root.Q("squad-down").SetEnabled(groupIndex < wave.Groups.Count - 1);
             root.Q("path-prev").SetEnabled(plan.Routes.Count > 1);
             root.Q("path-next").SetEnabled(plan.Routes.Count > 1);
-            string route = $"{g.Route + 1:00}   {plan.Routes[g.Route].Name}";
+            string route = $"{g.Route + 1:00}   {RouteLabel(plan.Routes[g.Route])}";
             Label("path-assignment", route);
             Label("plan-active", route);
-            root.Q("path-assignment").style.color = root.Q("plan-active").style.color = PathColor(g.Route);
+            root.Q("path-assignment").style.color = root.Q("plan-active").style.color = RouteTint(plan, g.Route);
             Label("plan-info", T($"第 {waveIndex + 1} 波   ·   {wave.Count} 个目标   ·   等待 {Seconds(wave.Delay)}",
                 $"Wave {waveIndex + 1}   ·   {wave.Count} units   ·   Wait {Seconds(wave.Delay)}"));
             Label("wave-wait-caption", waveIndex == 0 ? T("开场等待 (帧)", "Initial wait") : T("清场后等待 (帧)", "After clear"));
             waveWait.Set(wave.Delay, Seconds(wave.Delay));
-            squadCount.Set(g.Count, T($"全波 {wave.Count} 个", $"{wave.Count} in wave"));
-            squadGap.Set(g.Interval, Seconds(g.Interval));
-            squadDelay.Set(g.Delay, Seconds(g.Delay));
+            RefreshPatterns(g);
+            ShowGroupValues(g, "squad-", squadCount, squadGap, squadDelay);
             lanes.Bind(plan, wave, groupIndex);
         }
     }

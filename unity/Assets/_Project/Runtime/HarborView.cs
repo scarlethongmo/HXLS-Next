@@ -55,6 +55,7 @@ namespace Hxls.Player
             var owners = new Dictionary<int, int>();
             foreach (var route in net.Routes)
             {
+                if (route.IsAir) DrawFlightPath(route);
                 int entry = route.Nodes[0];
                 int source = sources[route] = net.EntranceIndex(entry);
                 foreach (int road in route.Roads)
@@ -107,7 +108,7 @@ namespace Hxls.Player
             }
             for (int point = 0; point < degrees.Length; point++)
             {
-                if (degrees[point] == 0) continue;
+                if (degrees[point] == 0 && point != net.Core && !net.IsEntrance(point)) continue;
                 var p = Node(point);
                 Disk("Pile", p-up*.19f, 1.03f, .35f, Slate);
                 Disk("Kerb", p-up*.04f, 1.05f, .08f, Rim);

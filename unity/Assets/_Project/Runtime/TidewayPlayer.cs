@@ -16,7 +16,7 @@ namespace Hxls.Player
     {
         [SerializeField] private TextAsset stage;
         [SerializeField] private TextAsset twinwake;
-        [SerializeField] private TextAsset prism, lantern, tidegate, bellport;
+        [SerializeField] private TextAsset prism, lantern, tidegate, bellport, breakwater, skyreach;
         [SerializeField] private Material surface;
         [SerializeField] private Camera view;
         private Battle battle, suspended;
@@ -81,8 +81,9 @@ namespace Hxls.Player
                 "hx-studio-" + Guid.NewGuid().ToString("N")) : Application.persistentDataPath;
             var library = new DraftLibrary(storage, Path.GetDirectoryName(Application.dataPath));
             Studio = new StageStudio(root.Q("studio"), sample, StageDraft.Parse(twinwake.text),
-                StageDraft.Parse(prism.text), StageDraft.Parse(lantern.text), StageDraft.Parse(tidegate.text), StageDraft.Parse(bellport.text), library,
-                ResumeGame, StartTrial);
+                StageDraft.Parse(prism.text), library, ResumeGame, StartTrial,
+                StageDraft.Parse(lantern.text), StageDraft.Parse(tidegate.text), StageDraft.Parse(bellport.text),
+                StageDraft.Parse(breakwater.text), StageDraft.Parse(skyreach.text));
             Attach(new Battle(new Stage(sample)));
             if (studioSmoke)
                 StartCoroutine(new StudioSmoke(this, root, library, preview != null).Run());
@@ -196,6 +197,8 @@ namespace Hxls.Player
                 hud.Q<Label>("mode").text = T($"关卡工坊    /    试玩      ·      波次  {wave}", $"PLAYTEST    /    WAVE  {wave}");
                 prompt.text = battle.State switch
                 {
+                    Phase.Planning when net.Plan.HasAir => T($"蓝色虚线是航线    ·    部署远程塔对空    {built}/{platforms}",
+                        $"Blue dashes mark flights   ·   Towers cover air   {built}/{platforms}"),
                     Phase.Planning => T($"选点后在右侧部署     ·     地面  {groundUnits}/{groundCount}    高台  {built}/{platforms}",
                         $"Select a site   ·   Ground  {groundUnits}/{groundCount}    Platforms  {built}/{platforms}"),
                     Phase.Running => paused ? T("已暂停", "Paused") :
@@ -203,6 +206,7 @@ namespace Hxls.Player
                         T($"已出发  {battle.Spawned}      ·      拦截  {battle.Blocks} 次",
                             $"Launched  {battle.Spawned}      ·      Interceptions  {battle.Blocks}"),
                     Phase.Victory => T($"防守成功      ·      拦截 {battle.Blocks} 次", $"Victory      ·      Interceptions  {battle.Blocks}"),
+                    _ when net.Plan.HasAir && built == 0 => T("核心失守     /     在航线附近用高台部署远程塔。", "Core offline    /    Use towers beside the flight path."),
                     _ when platforms == 0 => T("核心失守     /     试着在路边留出高台空间。", "Core offline    /    Leave space for a beacon beside a road."),
                     _ when groundCount == 0 => T("核心失守     /     尝试延长高台射程内的路线。", "Core offline    /    Extend the path inside beacon range."),
                     _ => T("核心失守     /     试试另一种防守组合。", "Core offline    /    Try a different lineup.")

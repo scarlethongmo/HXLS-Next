@@ -85,6 +85,12 @@ if ($Task -eq 'Test') {
     if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_PLAN Passed' -SimpleMatch -Quiet)) {
         throw "Route planning or wave timing did not pass. See $log"
     }
+    if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_PATTERN Passed' -SimpleMatch -Quiet)) {
+        throw "Wave preset editing or Breakwater replay did not pass. See $log"
+    }
+    if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_AIR Passed' -SimpleMatch -Quiet)) {
+        throw "Air route editing or Skyreach replay did not pass. See $log"
+    }
     if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_SKETCH Passed' -SimpleMatch -Quiet)) {
         throw "Free road creation did not pass. See $log"
     }
@@ -102,6 +108,9 @@ if ($Task -eq 'Test') {
             'studio-large', 'lantern-bay', 'studio-twinwake', 'twinwake-deploy', 'twinwake',
             'studio-suggest', 'studio-gate-bend', 'studio-gate', 'studio-gate-slide', 'studio-clearance', 'studio-sites', 'deploy-ground', 'deploy-platform', 'deploy-full', 'tidegate',
             'studio-plan', 'studio-trace', 'studio-waves', 'bellport',
+            'studio-first-flight', 'studio-air-library', 'first-flight',
+            'studio-air', 'studio-air-waves', 'skyreach', 'skyreach-deploy', 'skyreach-hit',
+            'studio-patterns', 'studio-scatter', 'breakwater-pairs', 'breakwater-alternating', 'breakwater-scatter',
             'studio-roads', 'studio-unfinished', 'studio-sketch', 'studio-junction', 'prism-bay')
     }
     foreach ($picture in $pictures) {

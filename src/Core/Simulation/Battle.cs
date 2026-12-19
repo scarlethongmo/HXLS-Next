@@ -13,6 +13,8 @@ namespace Hxls.Simulation
         public int Progress { get; internal set; }
         public int Life { get; internal set; } = 4;
         public RoadRoute Route { get; }
+        public bool Airborne => Route?.IsAir == true;
+        public int Lateral { get; }
         public int HeldAt { get; internal set; } = -1;
         internal int ReleaseTick;
         internal readonly IReadOnlyList<RoadStop> Stops;
@@ -20,11 +22,12 @@ namespace Hxls.Simulation
         // Hundredths of a tile multiplied by travelTicks. Retain the remainder between roads.
         public int RoadProgress { get; internal set; }
 
-        internal Runner(int id, RoadRoute route = null, IReadOnlyList<RoadStop> stops = null)
+        internal Runner(int id, RoadRoute route = null, IReadOnlyList<RoadStop> stops = null, int lateral = 0)
         {
             Id = id;
             Route = route;
             Stops = stops;
+            Lateral = lateral;
         }
     }
 

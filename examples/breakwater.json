@@ -1,0 +1,43 @@
+{
+  "formatVersion": 5,
+  "draftType": "sketch",
+  "id": "examples:breakwater",
+  "title": "叠浪堤 · Breakwater",
+  "width": 14,
+  "height": 7,
+  "health": 5,
+  "travelTicks": 18,
+  "entrances": ["start"],
+  "core": "light",
+  "points": [
+    { "id": "start", "x": 100, "y": 200 },
+    { "id": "head", "x": 1100, "y": 200 },
+    { "id": "cape", "x": 1250, "y": 350 },
+    { "id": "tail", "x": 1100, "y": 500 },
+    { "id": "light", "x": 100, "y": 500 },
+    { "id": "west", "x": 350, "y": 350 },
+    { "id": "east", "x": 950, "y": 350 }
+  ],
+  "roads": [
+    { "id": "out", "from": "start", "to": "head" },
+    { "id": "turn", "from": "head", "to": "cape" },
+    { "id": "bend", "from": "cape", "to": "tail" },
+    { "id": "back", "from": "tail", "to": "light" }
+  ],
+  "sites": [
+    { "id": "gate", "kind": "ground", "road": "out", "along": 8500 },
+    { "id": "west", "kind": "platform", "point": "west" },
+    { "id": "east", "kind": "platform", "point": "east" }
+  ],
+  "routes": [
+    { "id": "tide", "name": "回潮 · Tide", "roads": ["out", "turn", "bend", "back"] }
+  ],
+  "waves": [
+    { "delay": 0, "groups": [
+      { "route": "tide", "count": 5, "interval": 36, "delay": 0, "pattern": "single" },
+      { "route": "tide", "count": 6, "interval": 54, "delay": 200, "pattern": "pairs" },
+      { "route": "tide", "count": 5, "interval": 54, "delay": 400, "pattern": "alternating" },
+      { "route": "tide", "count": 8, "interval": 30, "delay": 600, "pattern": "scatter", "seed": 2 }
+    ] }
+  ]
+}

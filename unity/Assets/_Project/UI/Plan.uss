@@ -31,6 +31,24 @@
     min-width: 0;
     margin: 0 2px;
 }
+.studio #plan-panel #path-adopt { margin: 10px 1px 0; }
+.studio #plan-panel #path-flight { color: #90e2ff; border-color: #376075; background-color: #19394f; }
+.studio #plan-panel #path-flight:hover { background-color: #23536c; }
+.studio #plan-panel #path-list .flight-row .path-count { color: #8ddfff; }
+.studio #plan-panel #path-list .flight-row.selected { background-color: #1d4159; border-color: #508aae; }
+.studio #air-detail {
+    margin: 13px 0 0;
+    padding: 11px 9px;
+    background-color: #0e2234;
+    border-radius: 9px;
+    border-left-width: 3px;
+    border-left-color: #6fdaff;
+}
+.studio #air-shape { color: #92e4ff; font-size: 15px; -unity-font-style: bold; }
+.studio #plan-panel #air-note { white-space: normal; font-size: 14px; margin-top: 5px; }
+.studio #plan-panel #air-detail Button { padding: 0 3px; font-size: 13px; }
+.studio #plan-panel #air-detail #air-assign { background-color: #1c535e; color: #99ffde; }
+.studio #plan-panel #air-detail #air-assign:hover { background-color: #286f79; }
 .studio #path-list { margin-top: 10px; }
 .studio #path-list Button {
     justify-content: flex-start;
@@ -58,6 +76,32 @@
 .studio #plan-panel #squad-path Button { width: 35px; margin: 0; font-size: 24px; padding: 0; }
 .studio #path-assignment { -unity-text-align: middle-center; margin: 0 6px; font-size: 15px; }
 .studio #plan-panel #squad-help { color: #94afc4; font-size: 14px; }
+.studio #plan-panel #pattern-header { margin-top: 10px; height: 28px; }
+.studio #pattern-title { font-size: 15px; -unity-font-style: bold; color: #d3e6ee; }
+.studio #pattern-total { font-size: 14px; color: #a4c4d6; }
+.studio #plan-panel #pattern-reroll {
+    height: 27px;
+    margin-left: 9px;
+    padding: 0 8px;
+    font-size: 13px;
+    color: #94f5d9;
+}
+.studio #plan-panel #pattern-options .actions { margin-top: 5px; }
+.studio #plan-panel #pattern-options Button {
+    height: 38px;
+    flex-direction: row;
+    justify-content: flex-start;
+    align-items: center;
+    padding: 0 6px;
+    background-color: #1b3449;
+    border-color: #2a475f;
+    border-radius: 7px;
+}
+.studio #plan-panel #pattern-options Button:hover { background-color: #274c66; }
+.studio #plan-panel #pattern-options Button.selected { background-color: #1d494d; border-color: #409889; }
+.studio #pattern-options .pattern-glyph { width: 44px; height: 26px; flex-shrink: 0; margin-right: 5px; }
+.studio #pattern-options Label { font-size: 14px; color: #c9dfe9; }
+.studio #pattern-options .selected Label { color: #96ffdf; -unity-font-style: bold; }
 .studio #plan-timeline {
     height: 208px;
     flex-shrink: 0;

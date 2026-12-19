@@ -87,12 +87,12 @@ namespace Hxls.Player
             if (unit.Role == DefenderRole.Trap)
             {
                 float hold = unit.HoldTicks / (float)Battle.TickRate;
-                return T($"拦住一人 {hold:0.##} 秒\n仅延缓，不造成伤害", $"Holds one for {hold:0.##} s\nDelays without damage");
+                return T($"拦住地面目标 {hold:0.##} 秒\n仅延缓，不造成伤害", $"Holds ground foe {hold:0.##} s\nDelays without damage");
             }
             if (unit.Role == DefenderRole.Duelist)
-                return T($"拦住一人直到击退\n每 {interval:0.##} 秒攻击一次", $"Holds one until defeated\nHits every {interval:0.##} s");
+                return T($"拦住一个地面目标直到击退\n每 {interval:0.##} 秒攻击一次", $"Duels one ground foe\nHits every {interval:0.##} s");
             float range = unit.Range / (float)MapPosition.Scale;
-            return T($"射程 {range:0.##} 格\n每 {interval:0.##} 秒攻击一次", $"Range {range:0.##} tiles\nFires every {interval:0.##} s");
+            return T($"对地对空 · 射程 {range:0.##} 格\n每 {interval:0.##} 秒攻击一次", $"Ground + air · {range:0.##} tiles\nFires every {interval:0.##} s");
         }
 
         private void AddCard(Defender unit)

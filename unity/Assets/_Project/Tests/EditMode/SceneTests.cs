@@ -21,6 +21,8 @@ namespace Hxls.Tests
                 var host = scene.GetRootGameObjects().Select(g => g.GetComponent<TidewayPlayer>()).Single(c => c != null);
                 var serialized = new SerializedObject(host);
                 Assert.AreEqual(ProjectBuild.StageAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("stage").objectReferenceValue));
+                Assert.AreEqual(ProjectBuild.SkyreachAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("skyreach").objectReferenceValue));
+                Assert.AreEqual(ProjectBuild.BreakwaterAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("breakwater").objectReferenceValue));
                 Assert.AreEqual(ProjectBuild.BellportAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("bellport").objectReferenceValue));
                 Assert.AreEqual(ProjectBuild.PrismAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("prism").objectReferenceValue));
                 Assert.AreEqual(ProjectBuild.LanternAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("lantern").objectReferenceValue));
@@ -35,6 +37,8 @@ namespace Hxls.Tests
                     "undo", "redo", "save", "save-copy", "new", "open", "test", "exit", "snap", "withdraw",
                     "prev-group", "next-group", "twinwake", "place-entry", "place-core", "link",
                     "move-point", "remove", "sketch-snap", "edit-roads", "edit-sites", "site-ground",
+                    "path-flight", "air-straight", "air-assign",
+                    "pattern-single", "pattern-pairs", "pattern-alternating", "pattern-scatter", "pattern-reroll",
                     "site-platform", "site-select", "site-keep", "site-empty", "site-auto", "site-delete" }) Assert.IsNotNull(tree.Q<Button>(id));
                 Assert.IsNotNull(tree.Q<TextField>("map-title"));
                 Assert.IsNotNull(tree.Q<ScrollView>("inspector"));
@@ -52,6 +56,17 @@ namespace Hxls.Tests
             {
                 EditorSceneManager.ClosePreviewScene(scene);
             }
+        }
+
+        [TestCase(0, 183, 210)]
+        [TestCase(0, 184, 210)]
+        [TestCase(420, -184, 210)]
+        [TestCase(209, 0, 209)]
+        [TestCase(0, 50, 57)]
+        [TestCase(10, -20, 0)]
+        public void DragResolvesHalfPixelRulerMarksWithoutMovingAnUnchangedHandle(int original, int pixels, int expected)
+        {
+            Assert.AreEqual(expected, WaveTimeline.DraggedDelay(original, pixels, 840f / 734, 840));
         }
 
         [TestCase(true, Phase.Victory, 594, 11, 3, 7)]

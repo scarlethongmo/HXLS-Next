@@ -91,7 +91,7 @@ namespace Hxls.Content
         {
             var keys = new[] { "formatVersion", "draftType", "id", "title", "width", "height", "travelTicks",
                 "health", "points", "roads", "entrances", "core" };
-            bool custom = Int(obj, "formatVersion") == 4;
+            bool custom = Int(obj, "formatVersion") >= 4;
             if (custom) keys = keys.Concat(new[] { "routes", "waves" }).ToArray();
             bool manual = obj.ContainsKey("sites");
             Fields(obj, manual ? keys.Append("sites").ToArray() : keys);
@@ -103,7 +103,7 @@ namespace Hxls.Content
             int core = obj["core"].Type == JTokenType.Null ? -1 : ids.Resolve(obj["core"]);
             var issue = RoadSketch.Create(points, roads, entrances, core, width, height, out var sketch,
                 manual ? Sites(obj, ids, roadIds) : null,
-                custom ? ReadPlan(obj, points, roads, roadIds, core, entrances) : null);
+                custom ? ReadPlan(obj, points, roads, ids, roadIds, core, entrances, width, height) : null);
             if (issue != RouteIssue.None) throw new InvalidDataException($"Invalid road sketch: {issue}");
             return sketch;
         }
@@ -146,21 +146,27 @@ namespace Hxls.Content
         {
             var keys = new[] { "formatVersion", "id", "title", "width", "height", "travelTicks", "health",
                 "points", "roads", "routes", "core", "sites", "waves" };
-            bool custom = Int(obj, "formatVersion") == 4;
+            bool custom = Int(obj, "formatVersion") >= 4;
             Fields(obj, custom ? keys.Append("entrances").ToArray() : keys);
             var pointIds = new Ids();
             var roadIds = new Ids();
             var points = Points(obj, width, height, pointIds, 1);
             int core = pointIds.Resolve(obj["core"]);
-            var roads = Roads(obj, pointIds, roadIds, 1);
+            var roads = Roads(obj, pointIds, roadIds, Int(obj, "formatVersion") >= 6 ? 0 : 1);
             var entrances = custom ? Items(obj, "entrances", RoadNetwork.MaxRoutes).Select(pointIds.Resolve).ToList() : null;
-            var plan = ReadPlan(obj, points, roads, roadIds, core, entrances);
+            var plan = ReadPlan(obj, points, roads, pointIds, roadIds, core, entrances, width, height);
             entrances ??= plan.Routes.Select(r => r.Nodes[0]).Distinct().ToList();
 
             var sites = Sites(obj, pointIds, roadIds);
             var used = new HashSet<int>(roads.Select(r => r.From));
             used.UnionWith(roads.Select(r => r.To));
-            if (custom) ValidateNetwork(roads, entrances, core);
+            if (custom)
+            {
+                var flightEntries = plan.Routes.Where(r => r.IsAir).Select(r => r.Nodes[0]).ToHashSet();
+                ValidateNetwork(roads, entrances, core, flightEntries);
+                used.UnionWith(flightEntries);
+                used.Add(core);
+            }
             foreach (var site in sites)
             {
                 if (site.Kind == SiteKind.Platform)
@@ -179,7 +185,7 @@ namespace Hxls.Content
 
         // In old networks, full route coverage guaranteed this. In v4 an unused
         // alternative is valid, but an isolated island or spur belongs in a sketch.
-        private static void ValidateNetwork(List<Road> roads, List<int> entrances, int core)
+        private static void ValidateNetwork(List<Road> roads, List<int> entrances, int core, HashSet<int> flightEntries)
         {
             var reachable = new HashSet<int>(entrances);
             var towardCore = new HashSet<int> { core };
@@ -193,29 +199,50 @@ namespace Hxls.Content
                     if (towardCore.Contains(road.To)) changed |= towardCore.Add(road.From);
                 }
             } while (changed);
-            if (entrances.Any(i => !towardCore.Contains(i)) ||
+            if (entrances.Any(i => !towardCore.Contains(i) && !flightEntries.Contains(i)) ||
                 roads.Any(r => r.From == core || !reachable.Contains(r.From) || !towardCore.Contains(r.To)))
                 throw new InvalidDataException("Every network road must connect an entrance to the core");
         }
 
         private static RoadPlan ReadPlan(JObject obj, List<Waypoint> points, List<Road> roads,
-            Ids roadIds, int core, List<int> entrances)
+            Ids pointIds, Ids roadIds, int core, List<int> entrances, int width, int height)
         {
+            int version = Int(obj, "formatVersion");
             bool custom = entrances != null;
-            if (custom && (entrances.Contains(core) || entrances.Distinct().Count() != entrances.Count))
+            if (custom && (core < 0 || entrances.Contains(core) || entrances.Distinct().Count() != entrances.Count))
                 throw new InvalidDataException("Invalid route entrances");
             var routeIds = new Ids();
             var nodes = points.AsReadOnly();
             var routes = new List<RoadRoute>();
             foreach (var token in Items(obj, "routes", RoadNetwork.MaxRoutes))
             {
-                var o = custom ? Fields(token, "id", "name", "roads") : Fields(token, "id", "roads");
+                bool air = version >= 6 && token is JObject row && row.ContainsKey("air");
+                var o = air ? Fields(token, "id", "name", "air") :
+                    custom ? Fields(token, "id", "name", "roads") : Fields(token, "id", "roads");
                 string id = routeIds.Add(o);
                 string name = custom ? Text(o, "name") : id;
                 if (!RoadPlan.ValidName(name) || routes.Any(r => r.Name == name))
                     throw new InvalidDataException($"Invalid route name at {o.Path}");
-                var path = Items(o, "roads", RoadNetwork.MaxSteps).Select(roadIds.Resolve).ToArray();
-                var route = new RoadRoute(id, Array.AsReadOnly(path), roads, nodes, core, name);
+                RoadRoute route;
+                if (air)
+                {
+                    var flight = Fields(o["air"], "entry", "controls");
+                    int entry = pointIds.Resolve(flight["entry"]);
+                    var controls = new List<MapPosition>();
+                    foreach (var item in Items(flight, "controls", AirPath.MaxControls, 0))
+                    {
+                        var handle = Fields(item, "x", "y");
+                        controls.Add(new MapPosition(
+                            StageDraft.InRange(Int(handle, "x"), "x", width * MapPosition.Scale - 50, 50),
+                            StageDraft.InRange(Int(handle, "y"), "y", height * MapPosition.Scale - 50, 50)));
+                    }
+                    route = new RoadRoute(id, name, entry, core, nodes, controls);
+                }
+                else
+                {
+                    var path = Items(o, "roads", RoadNetwork.MaxSteps).Select(roadIds.Resolve).ToArray();
+                    route = new RoadRoute(id, Array.AsReadOnly(path), roads, nodes, core, name);
+                }
                 if (custom && !entrances.Contains(route.Nodes[0]))
                     throw new InvalidDataException($"Route {id} must start at an entrance");
                 routes.Add(route);
@@ -223,21 +250,46 @@ namespace Hxls.Content
             if (!custom && routes.SelectMany(r => r.Roads).Distinct().Count() != roads.Count)
                 throw new InvalidDataException("Every road must belong to a route");
 
+            bool patterns = version >= 5;
             var waves = new List<Wave>();
             foreach (var token in Items(obj, "waves", RoadPlan.MaxWaves))
             {
                 var o = Fields(token, "delay", "groups");
                 var groups = new List<SpawnGroup>();
                 foreach (var entry in Items(o, "groups", RoadNetwork.MaxGroups))
-                {
-                    var g = Fields(entry, "route", "count", "interval", "delay");
-                    groups.Add(new SpawnGroup(routeIds.Resolve(g["route"]), Int(g, "count"),
-                        Int(g, "interval"), Int(g, "delay")));
-                }
+                    groups.Add(ReadGroup(entry, routeIds, patterns));
                 waves.Add(new Wave(Int(o, "delay"), groups.AsReadOnly()));
             }
 
             return new RoadPlan(routes.AsReadOnly(), waves.AsReadOnly(), custom);
+        }
+
+        private static SpawnGroup ReadGroup(JToken token, Ids routeIds, bool patterns)
+        {
+            var pattern = SpawnPattern.Single;
+            int seed = 0;
+            JObject g;
+            if (!patterns) g = Fields(token, "route", "count", "interval", "delay");
+            else
+            {
+                if (!(token is JObject obj)) throw new InvalidDataException("Expected a group");
+                pattern = Text(obj, "pattern") switch
+                {
+                    "single" => SpawnPattern.Single,
+                    "pairs" => SpawnPattern.Pairs,
+                    "alternating" => SpawnPattern.Alternating,
+                    "scatter" => SpawnPattern.Scatter,
+                    _ => throw new InvalidDataException($"Unknown pattern at {obj.Path}")
+                };
+                if (pattern == SpawnPattern.Scatter)
+                {
+                    g = Fields(token, "route", "count", "interval", "delay", "pattern", "seed");
+                    seed = Int(g, "seed");
+                }
+                else g = Fields(token, "route", "count", "interval", "delay", "pattern");
+            }
+            return new SpawnGroup(routeIds.Resolve(g["route"]), Int(g, "count"), Int(g, "interval"),
+                Int(g, "delay"), pattern, seed);
         }
 
         public static JObject Write(StageDraft draft)
@@ -246,6 +298,8 @@ namespace Hxls.Content
             var sketch = draft.Sketch;
             var plan = draft.Plan;
             bool custom = plan?.IsCustom == true;
+            bool flights = custom && plan.HasAir;
+            bool patterns = flights || custom && plan.UsesFormations;
             var points = n?.Points ?? sketch.Points;
             var roads = n?.Roads ?? sketch.Roads;
             string Point(int i) => points[i].Id;
@@ -266,7 +320,7 @@ namespace Hxls.Content
             int core = n?.Core ?? sketch.Core;
             var doc = new JObject
             {
-                ["formatVersion"] = custom ? 4 : 3, ["id"] = draft.Id, ["title"] = draft.Title,
+                ["formatVersion"] = flights ? 6 : patterns ? 5 : custom ? 4 : 3, ["id"] = draft.Id, ["title"] = draft.Title,
                 ["width"] = draft.Width, ["height"] = draft.Height, ["health"] = draft.Health,
                 ["travelTicks"] = draft.TravelTicks, ["core"] = core < 0 ? null : Point(core),
                 ["points"] = new JArray(points.Select(p => new JObject
@@ -287,18 +341,38 @@ namespace Hxls.Content
             {
                 var route = new JObject { ["id"] = r.Id };
                 if (custom) route["name"] = r.Name;
-                route["roads"] = new JArray(r.Roads.Select(i => roads[i].Id));
+                if (r.IsAir)
+                    route["air"] = new JObject
+                    {
+                        ["entry"] = r.EntryId,
+                        ["controls"] = new JArray(r.Air.Controls.Select(p => new JObject { ["x"] = p.X, ["y"] = p.Y }))
+                    };
+                else route["roads"] = new JArray(r.Roads.Select(i => roads[i].Id));
                 return route;
             }));
             if (n != null) doc["sites"] = new JArray(n.Sites.Select(Site));
-            doc["waves"] = new JArray(plan.Waves.Select(w => new JObject
+            JObject Group(SpawnGroup g)
             {
-                ["delay"] = w.Delay,
-                ["groups"] = new JArray(w.Groups.Select(g => new JObject
+                var obj = new JObject
                 {
                     ["route"] = plan.Routes[g.Route].Id, ["count"] = g.Count,
                     ["interval"] = g.Interval, ["delay"] = g.Delay
-                }))
+                };
+                if (patterns)
+                    obj["pattern"] = g.Pattern switch
+                    {
+                        SpawnPattern.Single => "single",
+                        SpawnPattern.Pairs => "pairs",
+                        SpawnPattern.Alternating => "alternating",
+                        SpawnPattern.Scatter => "scatter",
+                        _ => throw new InvalidDataException("Unknown spawn pattern")
+                    };
+                if (g.Pattern == SpawnPattern.Scatter) obj["seed"] = g.Seed;
+                return obj;
+            }
+            doc["waves"] = new JArray(plan.Waves.Select(w => new JObject
+            {
+                ["delay"] = w.Delay, ["groups"] = new JArray(w.Groups.Select(Group))
             }));
             return doc;
         }

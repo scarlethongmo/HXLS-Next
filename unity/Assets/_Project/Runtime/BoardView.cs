@@ -79,9 +79,9 @@ namespace Hxls.Player
         {
             if (unit.Route != null)
             {
-                float fraction = unit.HeldAt < 0 ? alpha : 0;
-                int distance = (unit.RoadProgress + Mathf.RoundToInt(fraction * MapPosition.Scale)) / map.TravelTicks;
-                return World(unit.Route.PositionAt(distance)) + Vector3.up * (unit.HeldAt < 0 ? .39f : .56f);
+                var p = unit.Route.PositionAt(RouteDistance(unit, alpha), unit.Lateral);
+                float y = unit.Airborne ? FlightHeight : unit.HeldAt < 0 ? .39f : .56f;
+                return World(p) + Vector3.up * y;
             }
             int index = unit.Progress / map.TravelTicks;
             float t = (unit.Progress % map.TravelTicks + alpha) / map.TravelTicks;
@@ -169,17 +169,21 @@ namespace Hxls.Player
         private void DrawRunners(float alpha)
         {
             active.Clear();
+            // The life indicator must have the same size in both lanes and on the centerline.
+            float scale = map.Network?.Plan.UsesFormations == true ? .8f : 1f;
             foreach (var enemy in battle.Runners)
             {
                 if (!units.TryGetValue(enemy.Id, out var body))
                 {
-                    body = Shape("Drifter", PrimitiveType.Sphere, Vector3.zero, Vector3.one,
+                    body = enemy.Airborne ? Glider() : Shape("Drifter", PrimitiveType.Sphere, Vector3.zero, Vector3.one,
                         enemy.Route == null ? Coral : RouteColor(enemy.Route));
                     units.Add(enemy.Id, body);
                 }
                 active.Add(enemy.Id);
                 body.position = Position(enemy, alpha);
-                body.localScale = Vector3.one*(.27f + enemy.Life*.06f);
+                float size = .27f + enemy.Life * .06f;
+                body.localScale = Vector3.one * (size * scale);
+                if (enemy.Airborne) OrientGlider(body, enemy, alpha);
             }
             foreach (var pair in units)
                 if (pair.Value.gameObject.activeSelf && !active.Contains(pair.Key)) pair.Value.gameObject.SetActive(false);

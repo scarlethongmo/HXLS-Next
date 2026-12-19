@@ -102,7 +102,9 @@ namespace Hxls.Content
                     RoadPlan plan = null;
                     if (paths != null)
                     {
-                        if (Core < 0 || paths.Values.Any(p => p.Contains(-1) || !Entrances.Contains(Roads[p[0]].From)))
+                        if (Core < 0 || paths.Any(p => p.Key.IsAir
+                            ? !Entrances.Any(i => Points[i].Id == p.Key.EntryId)
+                            : p.Value.Contains(-1) || !Entrances.Contains(Roads[p.Value[0]].From)))
                             return RouteIssue.RoadInUse;
                         if (paths.Values.Any(p => p.Count > RoadNetwork.MaxSteps)) return RouteIssue.NoSpace;
                         plan = d.Sketch.Plan.Rebind(Points.AsReadOnly(), Roads.AsReadOnly(), Core, r => paths[r]);

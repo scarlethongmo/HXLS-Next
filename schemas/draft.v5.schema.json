@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HXLS Next · editable road plan with spawn patterns",
+  "description": "As in v4, a sketch can have unfinished branches or implicit sites. Group counts are enemy totals, not rows. Only scatter has a seed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["formatVersion", "id", "title", "width", "height", "health", "travelTicks", "entrances", "core", "points", "roads", "routes", "waves"],
+  "anyOf": [{ "required": ["draftType"] }, { "required": ["sites"] }],
+  "properties": {
+    "formatVersion": { "const": 5 },
+    "draftType": { "$ref": "draft.v4.schema.json#/properties/draftType" },
+    "id": { "$ref": "draft.v4.schema.json#/properties/id" },
+    "title": { "$ref": "draft.v4.schema.json#/properties/title" },
+    "width": { "$ref": "draft.v4.schema.json#/properties/width" },
+    "height": { "$ref": "draft.v4.schema.json#/properties/height" },
+    "health": { "$ref": "draft.v4.schema.json#/properties/health" },
+    "travelTicks": { "$ref": "draft.v4.schema.json#/properties/travelTicks" },
+    "core": { "$ref": "draft.v4.schema.json#/properties/core" },
+    "points": { "$ref": "draft.v4.schema.json#/properties/points" },
+    "roads": { "$ref": "draft.v4.schema.json#/properties/roads" },
+    "entrances": { "$ref": "draft.v4.schema.json#/properties/entrances" },
+    "routes": { "$ref": "draft.v4.schema.json#/properties/routes" },
+    "sites": { "$ref": "draft.v4.schema.json#/properties/sites" },
+    "waves": {
+      "type": "array", "minItems": 1, "maxItems": 8,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["delay", "groups"],
+        "properties": {
+          "delay": { "$ref": "stage.v3.schema.json#/$defs/wave/properties/delay" },
+          "groups": {
+            "type": "array", "minItems": 1, "maxItems": 4,
+            "items": { "$ref": "#/$defs/group" }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "group": {
+      "type": "object", "additionalProperties": false,
+      "required": ["route", "count", "interval", "delay", "pattern"],
+      "properties": {
+        "route": { "$ref": "stage.v3.schema.json#/$defs/key" },
+        "count": { "$ref": "stage.v3.schema.json#/$defs/group/properties/count" },
+        "interval": { "$ref": "stage.v3.schema.json#/$defs/group/properties/interval" },
+        "delay": { "$ref": "stage.v3.schema.json#/$defs/group/properties/delay" },
+        "pattern": { "enum": ["single", "pairs", "alternating", "scatter"] },
+        "seed": { "type": "integer", "minimum": 1, "maximum": 9999 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "pattern": { "const": "pairs" } } },
+          "then": { "properties": { "count": { "multipleOf": 2 } } }
+        },
+        {
+          "if": { "properties": { "pattern": { "const": "alternating" } } },
+          "then": { "properties": { "count": { "enum": [2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17, 18, 20, 21, 23, 24] } } }
+        },
+        {
+          "if": { "properties": { "pattern": { "const": "scatter" } } },
+          "then": { "required": ["seed"] },
+          "else": { "not": { "required": ["seed"] } }
+        }
+      ]
+    }
+  }
+}

@@ -15,7 +15,7 @@ namespace Hxls.Player
         public bool EditingPlan { get; private set; }
         public bool Tracing { get; private set; }
         public bool HasEntry => entry >= 0;
-        public bool ReachedCore => HasEntry && Head == PlanCore;
+        public bool ReachedCore => HasEntry && (TracingAir || Head == PlanCore);
         public int ActiveRoute { get; set; }
         public IReadOnlyList<int> Trace => traced;
         public Action<bool> TraceChanged { get; set; }
@@ -36,16 +36,19 @@ namespace Hxls.Player
         }
 
         // The in-progress walk is an overlay. Only Finish in the inspector changes the draft.
-        public void SetTracing(bool enabled)
+        public void SetTracing(bool enabled, bool air = false, RoadRoute source = null)
         {
             Tracing = enabled;
             traced.Clear();
             entry = hover = -1;
+            ResetFlight(air, source);
             canvas.MarkDirtyRepaint();
         }
 
         public void StepBack()
         {
+            if (EndFlightDrag(false)) return;
+            if (TracingAir) { BackFlight(); return; }
             if (traced.Count == 0) entry = -1;
             else traced.RemoveAt(traced.Count - 1);
             TraceChanged(true);
@@ -55,7 +58,7 @@ namespace Hxls.Player
         {
             canvas.Focus();
             e.StopPropagation();
-            if (!Tracing) return;
+            if (FlightDown(e) || !Tracing) return;
             if (e.button == 1) { StepBack(); return; }
             int target = PickPoint(e.localPosition);
             if (!HasEntry)
@@ -85,9 +88,8 @@ namespace Hxls.Player
             PaintGrid(p, grid, false);
             var points = PlanPoints;
             var roads = PlanRoads;
-            var path = Tracing ? traced as IReadOnlyList<int> :
-                (ActiveRoute < (Draft.Plan?.Routes.Count ?? 0) ? Draft.Plan.Routes[ActiveRoute].Roads : Array.Empty<int>());
-            var pathColor = Tracing ? Mint : PathColor(ActiveRoute);
+            IReadOnlyList<int> path = Tracing ? traced : SelectedRoute?.Roads ?? Array.Empty<int>();
+            var pathColor = VisibleFlight != null ? FlightBlue : Tracing ? Mint : PathColor(ActiveRoute);
             Vector2 At(int i) => grid.At(points[i].Position);
             bool Option(Road road) => Tracing && HasEntry && !ReachedCore && road.From == Head;
             float size = grid.Pitch;
@@ -113,13 +115,15 @@ namespace Hxls.Player
                 }
             }
 
+            PlanFlights(p, grid);
             for (int i = 0; i < points.Count; i++)
             {
                 if (Draft.Sketch?.IsPlatform(i) == true ||
                     (Draft.Network != null && Draft.Sites.Any(s => s.Point == i && s.Kind == SiteKind.Platform))) continue;
                 bool entrance = Entries.Contains(i);
-                bool selected = (Tracing && i == entry) || path.Any(r => roads[r].From == i || roads[r].To == i);
-                bool option = Tracing && (!HasEntry ? entrance : roads.Any(r => r.To == i && Option(r)));
+                bool selected = (Tracing && i == entry) || (!Tracing && SelectedRoute?.IsAir == true &&
+                    SelectedRoute.Nodes[0] == i) || path.Any(r => roads[r].From == i || roads[r].To == i);
+                bool option = Tracing && (!HasEntry || TracingAir ? entrance : roads.Any(r => r.To == i && Option(r)));
                 Vector2 at = At(i);
                 if (option)
                 {
@@ -136,6 +140,7 @@ namespace Hxls.Player
                 if (Tracing && i == Head && !ReachedCore)
                     Dot(p, Mint, at, size * .25f);
             }
+            PaintAirHandles(p, grid);
         }
     }
 }

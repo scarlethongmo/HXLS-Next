@@ -94,6 +94,10 @@ namespace Hxls.Content
             if (Entrances.Count == 0) return SketchIssue.MissingEntrance;
             if (Core < 0) return SketchIssue.MissingCore;
 
+            // A flight connects its own entrance directly to the core without
+            // creating any walkable links or making a broken ground branch valid.
+            var flightEntries = plan?.Routes.Where(r => r.IsAir).Select(r => r.Nodes[0]).ToArray()
+                ?? Array.Empty<int>();
             // Every non-platform point must lie on an entrance-to-core path. Check
             // every component before enumerating paths, even disconnected cycles.
             var outgoing = new List<int>[Points.Count];
@@ -104,10 +108,28 @@ namespace Hxls.Content
                 outgoing[Roads[i].From].Add(i);
                 incoming[Roads[i].To]++;
             }
+            // Placing a separate takeoff point must not discard the suggested
+            // ground groups. Keep them available while that entry awaits a flight,
+            // but still require every entry to be connected before playtesting.
+            int pending = -1;
             for (int i = 0; i < Points.Count; i++)
-                if (i != Core && outgoing[i].Count == 0 && !IsPlatform(i)) { problem = i; return SketchIssue.DeadEnd; }
+            {
+                if (i == Core || outgoing[i].Count != 0 || IsPlatform(i) || flightEntries.Contains(i)) continue;
+                if (plan == null && Roads.Count > 0 && Entrances.Contains(i))
+                {
+                    if (pending < 0) pending = i;
+                    continue;
+                }
+                problem = i;
+                return SketchIssue.DeadEnd;
+            }
             for (int i = 0; i < Points.Count; i++)
-                if (incoming[i] == 0 && !Entrances.Contains(i) && !IsPlatform(i)) { problem = i; return SketchIssue.Unreachable; }
+            {
+                if (incoming[i] != 0 || Entrances.Contains(i) || IsPlatform(i) || (i == Core && flightEntries.Length > 0))
+                    continue;
+                problem = i;
+                return SketchIssue.Unreachable;
+            }
 
             var queue = new Queue<int>(Entrances);
             while (queue.Count > 0)
@@ -132,6 +154,7 @@ namespace Hxls.Content
                 plan = TraceAll(outgoing);
                 if (plan == null) return SketchIssue.TooManyRoutes;
             }
+            if (pending >= 0) { problem = pending; return SketchIssue.DeadEnd; }
             preview = BuildPreview(width, height, plan);
             return preview == null ? SketchIssue.NoSite : SketchIssue.None;
         }
@@ -168,15 +191,16 @@ namespace Hxls.Content
         {
             var points = Points.ToList();
             var sites = Sites.ToList();
-            if (AutomaticSites) Recommend(width, height, plan.Routes, points, sites);
+            if (AutomaticSites) Recommend(width, height, plan, points, sites);
             if (sites.Count == 0) return null;
 
             return new RoadNetwork(points.AsReadOnly(), Roads, plan, sites.AsReadOnly(), Core, Entrances);
         }
 
-        private void Recommend(int width, int height, IReadOnlyList<RoadRoute> routes,
+        private void Recommend(int width, int height, RoadPlan plan,
             List<Waypoint> points, List<DeploymentSite> sites)
         {
+            var routes = plan.HasAir ? plan.Routes.Where(r => !r.IsAir).ToArray() : plan.Routes;
             var objective = Points[Core].Position;
             const int spacing2 = RoadNetwork.MarkerSpacing * RoadNetwork.MarkerSpacing;
             bool FreeMarker(MapPosition p) => p.DistanceSquared(objective) >= spacing2 &&
@@ -207,13 +231,24 @@ namespace Hxls.Content
             // The grid is only a search aid. No authored position is quantised here.
             for (int slot = 1; slot <= 2 && points.Count < RoadNetwork.MaxPoints; slot++)
             {
+                var left = objective;
+                var right = objective;
+                if (routes.Count == 0)
+                {
+                    // With no ground anchor, spread platforms along the flights.
+                    // Aim one tile either side, leaving the projected path visible.
+                    var flight = plan.Routes[(slot - 1) % plan.Routes.Count];
+                    int along = flight.Length * slot / 3;
+                    left = flight.PositionAt(along, -MapPosition.Scale);
+                    right = flight.PositionAt(along, MapPosition.Scale);
+                }
                 int best = int.MaxValue;
                 MapPosition stand = default;
                 for (int y = 50; y < height * MapPosition.Scale; y += MapPosition.Scale)
                     for (int x = 50; x < width * MapPosition.Scale; x += MapPosition.Scale)
                     {
                         var p = new MapPosition(x, y);
-                        int score = p.DistanceSquared(objective);
+                        int score = Math.Min(p.DistanceSquared(left), p.DistanceSquared(right));
                         if (groundPosition.HasValue) score += p.DistanceSquared(groundPosition.Value);
                         if (score >= best || !FreeMarker(p)) continue;
                         if (Roads.Any(r => RoadNetwork.NearRoad(p, Points[r.From].Position, Points[r.To].Position))) continue;

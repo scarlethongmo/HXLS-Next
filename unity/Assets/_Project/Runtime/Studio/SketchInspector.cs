@@ -74,6 +74,9 @@ namespace Hxls.Player
                     return T("红圈处没有来路。接入一条路、标为入口，或删除该点。",
                         "The circled point needs an incoming road. Link to it, mark it as an entry or delete it.");
                 case SketchIssue.DeadEnd:
+                    if (graph.Entrances.Contains(graph.ProblemPoint))
+                        return T("红圈入口还没有去路。可继续画路，也可在「编排」添加空中路线。",
+                            "This entry needs a road or an air route. Use Plan to add a flight.");
                     return T("红圈处是断头路。选“画路”，从红圈继续连向核心。",
                         "A road stops at the circled point. Use Link to continue towards the core.");
                 case SketchIssue.Cycle:

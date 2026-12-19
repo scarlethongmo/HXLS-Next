@@ -1,0 +1,50 @@
+{
+  "formatVersion": 6,
+  "draftType": "sketch",
+  "id": "examples:skyreach",
+  "title": "掠风港 · Skyreach",
+  "width": 15,
+  "height": 8,
+  "health": 5,
+  "travelTicks": 18,
+  "entrances": ["inlet"],
+  "core": "light",
+  "points": [
+    { "id": "inlet", "x": 100, "y": 650 },
+    { "id": "base", "x": 750, "y": 650 },
+    { "id": "cape", "x": 750, "y": 150 },
+    { "id": "head", "x": 1100, "y": 150 },
+    { "id": "foot", "x": 1100, "y": 650 },
+    { "id": "light", "x": 1400, "y": 650 },
+    { "id": "west", "x": 440, "y": 500 },
+    { "id": "east", "x": 940, "y": 350 }
+  ],
+  "roads": [
+    { "id": "pier", "from": "inlet", "to": "base" },
+    { "id": "rise", "from": "base", "to": "cape" },
+    { "id": "rim", "from": "cape", "to": "head" },
+    { "id": "fall", "from": "head", "to": "foot" },
+    { "id": "last", "from": "foot", "to": "light" }
+  ],
+  "sites": [
+    { "id": "gate", "kind": "ground", "road": "rise", "along": 6000 },
+    { "id": "west", "kind": "platform", "point": "west" },
+    { "id": "east", "kind": "platform", "point": "east" }
+  ],
+  "routes": [
+    { "id": "seawall", "name": "海堤 · Seawall", "roads": ["pier", "rise", "rim", "fall", "last"] },
+    { "id": "glide", "name": "掠风 · Glide", "air": {
+      "entry": "inlet", "controls": [{ "x": 750, "y": 50 }]
+    } }
+  ],
+  "waves": [
+    { "delay": 0, "groups": [
+      { "route": "seawall", "count": 4, "interval": 75, "delay": 0, "pattern": "single" },
+      { "route": "glide", "count": 3, "interval": 75, "delay": 32, "pattern": "single" }
+    ] },
+    { "delay": 45, "groups": [
+      { "route": "glide", "count": 4, "interval": 144, "delay": 0, "pattern": "pairs" },
+      { "route": "seawall", "count": 5, "interval": 144, "delay": 48, "pattern": "alternating" }
+    ] }
+  ]
+}

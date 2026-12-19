@@ -24,16 +24,19 @@ namespace Hxls.Content
                 a.Y + (b.Y - a.Y) * distance / length);
 
         // Round to the nearest hundredth once per road. No platform-specific sqrt or floats.
-        internal int Distance(MapPosition other)
+        internal int Distance(MapPosition other) => RoundedLength(X - other.X, Y - other.Y);
+
+        internal static int RoundedLength(int dx, int dy)
         {
-            int square = DistanceSquared(other), lo = 0, hi = 2 * StageDraft.MaxSize * Scale;
+            long square = (long)dx * dx + (long)dy * dy;
+            int lo = 0, hi = Math.Abs(dx) + Math.Abs(dy) + 1;
             while (lo + 1 < hi)
             {
                 int mid = (lo + hi) / 2;
-                if (mid * mid <= square) lo = mid;
+                if ((long)mid * mid <= square) lo = mid;
                 else hi = mid;
             }
-            return square - lo * lo > lo ? hi : lo;
+            return square - (long)lo * lo > lo ? hi : lo;
         }
     }
 
@@ -61,6 +64,9 @@ namespace Hxls.Content
         public IReadOnlyList<int> Roads { get; }
         public IReadOnlyList<int> Nodes { get; }
         public IReadOnlyList<int> Offsets { get; }
+        public AirPath Air { get; }
+        public bool IsAir => Air != null;
+        internal string EntryId => points[Nodes[0]].Id;
         public int Length => Offsets[Offsets.Count - 1];
         private readonly IReadOnlyList<Waypoint> points;
 
@@ -86,11 +92,43 @@ namespace Hxls.Content
             Offsets = Array.AsReadOnly(offsets);
         }
 
-        public int TravelTime(int travelTicks) =>
-            (Length * travelTicks + MapPosition.Scale - 1) / MapPosition.Scale;
+        internal RoadRoute(string id, string name, int entry, int core, IReadOnlyList<Waypoint> points,
+            IReadOnlyList<MapPosition> controls)
+        {
+            if (entry < 0 || core < 0 || entry == core) throw new InvalidDataException("Invalid air route endpoints");
+            this.points = points;
+            Id = id;
+            Name = name;
+            Air = new AirPath(points[entry].Position, points[core].Position, controls);
+            Roads = Array.Empty<int>();
+            Nodes = Array.AsReadOnly(new[] { entry, core });
+            Offsets = Array.AsReadOnly(new[] { 0, Air.Length });
+        }
+
+        public int TravelTime(int travelTicks) => TravelTime(Length, travelTicks);
+
+        public static int TravelTime(int length, int travelTicks) =>
+            (length * travelTicks + MapPosition.Scale - 1) / MapPosition.Scale;
+
+        // Use the chord around the runner for a gradual change of formation direction at corners.
+        // Longitudinal progress and interception points stay on the authored centerline.
+        public MapPosition PositionAt(int distance, int lateral)
+        {
+            var center = PositionAt(distance);
+            if (lateral == 0) return center;
+            int at = Math.Max(0, Math.Min(distance, Length));
+            var a = PositionAt(at - SpawnGroup.Lane);
+            var b = PositionAt(at + SpawnGroup.Lane);
+            if (a.DistanceSquared(b) == 0) a = center; // A bounded route may double back.
+            int span = a.Distance(b);
+            if (span == 0) return center;
+            return new MapPosition(center.X - (b.Y - a.Y) * lateral / span,
+                center.Y + (b.X - a.X) * lateral / span);
+        }
 
         public MapPosition PositionAt(int distance)
         {
+            if (IsAir) return Air.PositionAt(distance);
             if (distance <= 0) return points[Nodes[0]].Position;
             if (distance >= Length) return points[Nodes[Nodes.Count - 1]].Position;
             int i = 0;
@@ -103,34 +141,6 @@ namespace Hxls.Content
     }
 
     public enum SiteKind { Ground, Platform }
-
-    public readonly struct SpawnGroup
-    {
-        public readonly int Route, Count, Interval, Delay;
-        public int LastSpawn => Delay + (Count - 1) * Interval;
-
-        internal SpawnGroup(int route, int count, int interval, int delay)
-        {
-            Route = route;
-            Count = StageDraft.InRange(count, "count", RoadNetwork.MaxGroupSize);
-            Interval = StageDraft.InRange(interval, "interval", StageDraft.MaxInterval);
-            Delay = StageDraft.InRange(delay, "delay", RoadNetwork.MaxDelay, 0);
-        }
-    }
-
-    public sealed class Wave
-    {
-        public int Delay { get; }
-        public IReadOnlyList<SpawnGroup> Groups { get; }
-        public int Count { get; }
-
-        internal Wave(int delay, IReadOnlyList<SpawnGroup> groups)
-        {
-            Delay = StageDraft.InRange(delay, "wave delay", RoadNetwork.MaxDelay, 0);
-            Groups = groups;
-            Count = groups.Sum(g => g.Count);
-        }
-    }
 
     // Immutable route snapshots. References are resolved once to indices within this document.
     public sealed partial class RoadNetwork
@@ -373,7 +383,7 @@ namespace Hxls.Content
         {
             var waves = Waves.ToArray();
             var groups = waves[wave].Groups.ToArray();
-            groups[group] = new SpawnGroup(groups[group].Route, count, interval, delay);
+            groups[group] = groups[group].WithSettings(groups[group].Route, count, interval, delay);
             waves[wave] = new Wave(waves[wave].Delay, Array.AsReadOnly(groups));
             return WithPlan(new RoadPlan(Routes, Array.AsReadOnly(waves), Plan.IsCustom));
         }

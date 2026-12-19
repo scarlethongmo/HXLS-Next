@@ -7,7 +7,7 @@ namespace Hxls.Content
     public enum PlanIssue
     {
         None, Unavailable, Outside, InvalidPath, InvalidName, DuplicateName, RouteInUse,
-        RouteLimit, WaveLimit, GroupLimit, LastWave, LastGroup
+        RouteLimit, WaveLimit, GroupLimit, LastWave, LastGroup, UnservedEntry
     }
 
     public sealed partial class DraftEditor
@@ -21,7 +21,13 @@ namespace Hxls.Content
                 Record(d);
                 Current = d.WithSketch(sketch, d.Title, d.TravelTicks, d.Health);
             }
-            else ReplaceNetwork(d.Network.WithPlan(plan));
+            else
+            {
+                // A fixed network has no tool for removing an orphaned air-only entrance.
+                if (d.Network.Entrances.Any(i => !d.Network.Roads.Any(r => r.From == i) &&
+                    !plan.Routes.Any(r => r.IsAir && r.Nodes[0] == i))) return PlanIssue.UnservedEntry;
+                ReplaceNetwork(d.Network.WithPlan(plan));
+            }
             return PlanIssue.None;
         }
 
@@ -47,44 +53,71 @@ namespace Hxls.Content
         public PlanIssue RenameRoute(int route, string name)
         {
             if (route < 0 || route >= (Current.Plan?.Routes.Count ?? 0)) return PlanIssue.Outside;
-            return WriteRoute(route, name, Current.Plan.Routes[route].Roads);
+            var selected = Current.Plan.Routes[route];
+            return selected.IsAir ? ReplaceAirRoute(route, name, selected.Nodes[0], selected.Air.Controls)
+                : WriteRoute(route, name, selected.Roads);
         }
 
         public PlanIssue ReplaceRoute(int route, string name, IReadOnlyList<int> path) =>
             route < 0 ? PlanIssue.Outside : WriteRoute(route, name, path);
 
-        private PlanIssue WriteRoute(int index, string name, IReadOnlyList<int> path)
+        // A flight augments the suggested ground plan. On an empty graph it
+        // supplies the first route and group without adding a synthetic road.
+        public PlanIssue AddAirRoute(string name, int entry, IReadOnlyList<MapPosition> controls) =>
+            WriteRoute(-1, name, null, entry, controls);
+
+        public PlanIssue ReplaceAirRoute(int route, string name, int entry, IReadOnlyList<MapPosition> controls) =>
+            route < 0 ? PlanIssue.Outside : WriteRoute(route, name, null, entry, controls);
+
+        private PlanIssue WriteRoute(int index, string name, IReadOnlyList<int> path,
+            int entry = -1, IReadOnlyList<MapPosition> controls = null)
         {
             EndStroke();
             var d = Current;
             if (d.IsGrid) return PlanIssue.Unavailable;
-            var plan = index < 0 && d.Sketch?.AutomaticPlan == true ? null : d.Plan;
+            bool air = controls != null;
+            var plan = !air && index < 0 && d.Sketch?.AutomaticPlan == true ? null : d.Plan;
             var routes = plan?.Routes.ToList() ?? new List<RoadRoute>();
             if (index >= routes.Count) return PlanIssue.Outside;
             if (index < 0 && routes.Count >= RoadNetwork.MaxRoutes) return PlanIssue.RouteLimit;
             if (!RoadPlan.ValidName(name)) return PlanIssue.InvalidName;
             if (routes.Where((_, i) => i != index).Any(r => r.Name == name)) return PlanIssue.DuplicateName;
 
+            var previous = index < 0 ? null : routes[index];
+            if (previous != null && previous.IsAir != air) return PlanIssue.InvalidPath;
+            string id = previous?.Id ?? RoadNetwork.FreshId("path", routes.Select(r => r.Id));
             var roads = d.Sketch?.Roads ?? d.Network.Roads;
             var points = d.Sketch?.Points ?? d.Network.Points;
             var entrances = d.Sketch?.Entrances ?? d.Network.Entrances;
             int core = d.Sketch?.Core ?? d.Network.Core;
-            if (path == null || path.Count == 0 || path.Count > RoadNetwork.MaxSteps) return PlanIssue.InvalidPath;
-            var steps = path.ToList().AsReadOnly();
-            int node = -1;
-            foreach (int i in steps)
+            RoadRoute route;
+            if (air)
             {
-                if (i < 0 || i >= roads.Count || roads[i].From == core ||
-                    (node < 0 ? !entrances.Contains(roads[i].From) : roads[i].From != node))
+                if (core < 0 || !entrances.Contains(entry) || controls.Count > AirPath.MaxControls ||
+                    controls.Any(p => !TryPosition(p.X, p.Y, false, out var bounded) || !bounded.Equals(p)))
                     return PlanIssue.InvalidPath;
-                node = roads[i].To;
+                if (previous != null && previous.Name == name && previous.Nodes[0] == entry &&
+                    previous.Air.Controls.SequenceEqual(controls)) return PlanIssue.None;
+                route = new RoadRoute(id, name, entry, core, points, controls);
             }
-            if (node != core) return PlanIssue.InvalidPath;
-            if (index >= 0 && routes[index].Name == name && routes[index].Roads.SequenceEqual(steps))
-                return PlanIssue.None;
+            else
+            {
+                if (path == null || path.Count == 0 || path.Count > RoadNetwork.MaxSteps) return PlanIssue.InvalidPath;
+                var steps = path.ToList().AsReadOnly();
+                int node = -1;
+                foreach (int i in steps)
+                {
+                    if (i < 0 || i >= roads.Count || roads[i].From == core ||
+                        (node < 0 ? !entrances.Contains(roads[i].From) : roads[i].From != node))
+                        return PlanIssue.InvalidPath;
+                    node = roads[i].To;
+                }
+                if (node != core) return PlanIssue.InvalidPath;
+                if (previous != null && previous.Name == name && previous.Roads.SequenceEqual(steps))
+                    return PlanIssue.None;
+                route = new RoadRoute(id, steps, roads, points, core, name);
+            }
 
-            string id = index < 0 ? RoadNetwork.FreshId("path", routes.Select(r => r.Id)) : routes[index].Id;
-            var route = new RoadRoute(id, steps, roads, points, core, name);
             if (index < 0) routes.Add(route);
             else routes[index] = route;
             return ApplyPlan(plan == null ? RoadPlan.Suggest(routes.AsReadOnly(), true)
@@ -102,7 +135,7 @@ namespace Hxls.Content
             var routes = plan.Routes.ToList();
             routes.RemoveAt(index);
             var waves = plan.Waves.Select(w => new Wave(w.Delay, w.Groups.Select(g =>
-                g.Route < index ? g : new SpawnGroup(g.Route - 1, g.Count, g.Interval, g.Delay)).ToList().AsReadOnly()));
+                g.Route < index ? g : g.WithSettings(g.Route - 1, g.Count, g.Interval, g.Delay)).ToList().AsReadOnly()));
             return ApplyPlan(new RoadPlan(routes.AsReadOnly(), waves.ToList().AsReadOnly(), true));
         }
 
@@ -161,15 +194,41 @@ namespace Hxls.Content
         {
             EndStroke();
             if (!HasWave(wave) || route < 0 || route >= Current.Plan.Routes.Count ||
-                count < 1 || count > RoadNetwork.MaxGroupSize || interval < 1 || interval > StageDraft.MaxInterval ||
+                interval < 1 || interval > StageDraft.MaxInterval ||
                 delay < 0 || delay > RoadNetwork.MaxDelay) return PlanIssue.Outside;
             var previous = Current.Plan.Waves[wave];
             if (group < 0 || group >= previous.Groups.Count) return PlanIssue.Outside;
             var g = previous.Groups[group];
-            if (g.Route == route && g.Count == count && g.Interval == interval && g.Delay == delay)
-                return PlanIssue.None;
+            if (!SpawnGroup.ValidCount(g.Pattern, count)) return PlanIssue.Outside;
+            return ReplaceGroup(wave, group, g.WithSettings(route, count, interval, delay));
+        }
+
+        public PlanIssue ApplyPreset(int wave, int group, SpawnPattern pattern)
+        {
+            EndStroke();
+            if (!HasWave(wave) || group < 0 || group >= Current.Plan.Waves[wave].Groups.Count ||
+                !Enum.IsDefined(typeof(SpawnPattern), pattern)) return PlanIssue.Outside;
+            var current = Current.Plan.Waves[wave].Groups[group];
+            return current.Pattern == pattern ? PlanIssue.None : ReplaceGroup(wave, group, current.Preset(pattern));
+        }
+
+        public PlanIssue SetScatterSeed(int wave, int group, int seed)
+        {
+            EndStroke();
+            if (!HasWave(wave) || group < 0 || group >= Current.Plan.Waves[wave].Groups.Count ||
+                seed < 1 || seed > SpawnGroup.MaxSeed) return PlanIssue.Outside;
+            var current = Current.Plan.Waves[wave].Groups[group];
+            if (current.Pattern != SpawnPattern.Scatter) return PlanIssue.Unavailable;
+            return ReplaceGroup(wave, group, new SpawnGroup(current.Route, current.Count, current.Interval,
+                current.Delay, current.Pattern, seed));
+        }
+
+        private PlanIssue ReplaceGroup(int wave, int group, SpawnGroup next)
+        {
+            var previous = Current.Plan.Waves[wave];
+            if (previous.Groups[group].Equals(next)) return PlanIssue.None;
             var groups = previous.Groups.ToList();
-            groups[group] = new SpawnGroup(route, count, interval, delay);
+            groups[group] = next;
             return ChangeWave(wave, previous.Delay, groups.AsReadOnly());
         }
 

@@ -13,6 +13,8 @@ namespace Hxls.Simulation
         public string Id { get; }
         public DefenderRole Role { get; }
         public SiteKind Terrain => Role == DefenderRole.Tower ? SiteKind.Platform : SiteKind.Ground;
+        public bool IsRanged => Role == DefenderRole.Tower;
+        public bool CanHit(bool airborne) => IsRanged || (!airborne && Role == DefenderRole.Duelist);
         public int Range { get; }
         public int Interval { get; }
         public int HoldTicks { get; }

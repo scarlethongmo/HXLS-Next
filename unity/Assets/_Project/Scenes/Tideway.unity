@@ -415,6 +415,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Hxls.Player::Hxls.Player.TidewayPlayer
   stage: {fileID: 4900000, guid: fb212f238d3aa944b87dc682f7740537, type: 3}
   twinwake: {fileID: 4900000, guid: 9f7e3405002d40b5a1f0ceb0ff9bbcfa, type: 3}
+  skyreach: {fileID: 4900000, guid: 9b7b864486604a60ac494a35d5dead95, type: 3}
+  breakwater: {fileID: 4900000, guid: 9b6f2a063cf344cdaec966162c167252, type: 3}
   bellport: {fileID: 4900000, guid: 55fd452a5d0f45499f95e0851dbecac4, type: 3}
   prism: {fileID: 4900000, guid: 43dd634abf804f26a6bc611bd33af731, type: 3}
   lantern: {fileID: 4900000, guid: d1f66316718542cfbe016c534962b213, type: 3}

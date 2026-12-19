@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
@@ -30,8 +31,7 @@ namespace Hxls.Player
         internal Vector2 PanelPoint(MapPosition at) => canvas.PanelPoint(at);
 
         public StageStudio(VisualElement root, StageDraft sample, StageDraft twinwake,
-            StageDraft prism, StageDraft lantern, StageDraft tidegate, StageDraft bellport, DraftLibrary library,
-            Action exit, Action<Stage> trial)
+            StageDraft prism, DraftLibrary library, Action exit, Action<Stage> trial, params StageDraft[] moreExamples)
         {
             this.root = root;
             samples = new[] { sample, twinwake };
@@ -89,7 +89,7 @@ namespace Hxls.Player
             Bind("redo", T("重做", "Redo"), () => Edit(Editor.Redo));
             Bind("clear", T("清空", "Clear"), () => Edit(Editor.ClearRoute));
             Load(sample.CopyAs(DraftLibrary.NewId()), null);
-            SetupCatalog(new[] { prism, twinwake, sample, lantern, tidegate, bellport });
+            SetupCatalog(new[] { prism, twinwake, sample }.Concat(moreExamples).ToArray());
         }
 
         private void Label(string name, string text) => root.Q<Label>(name).text = text;
@@ -250,7 +250,8 @@ namespace Hxls.Player
             else if (Editor.Current.IsGrid)
                 Edit(() => Editor.Settings(text, count.Value, gap.Value, speed.Value, health.Value));
             else
-                Edit(() => Editor.GroupSettings(text, waveIndex, groupIndex, count.Value, gap.Value, delay.Value,
+                Edit(() => Editor.GroupSettings(text, waveIndex, groupIndex,
+                    CurrentGroup.CountForRows(count.Value), gap.Value, delay.Value,
                     speed.Value, health.Value));
         }
 
@@ -357,6 +358,8 @@ namespace Hxls.Player
             else if (d.Network != null) RefreshNetwork(d);
             else
             {
+                Label("count-caption", T("目标数量", "Units"));
+                Label("gap-caption", T("出发间隔 (帧)", "Gap (ticks)"));
                 count.Set(d.WaveSize, maximum: StageDraft.MaxWave);
                 gap.Set(d.SpawnInterval, Seconds(d.SpawnInterval) + T(" / 次", " / unit"));
                 Label("timing-label", T("波次时间轴", "WAVE TIMELINE"));
@@ -429,6 +432,7 @@ namespace Hxls.Player
             if (keys.escapeKey.wasPressedThisFrame)
             {
                 if (typing) CommitFields();
+                else if (canvas.EndFlightDrag(false)) Guide();
                 else if (canvas.Tracing) CancelTrace();
                 else if (lanes.Cancel()) Guide();
                 else if (canvas.EditingSites || canvas.EditingPlan) SitePage(false);

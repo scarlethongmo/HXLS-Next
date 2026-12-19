@@ -189,6 +189,7 @@ namespace Hxls.Player
                 }
             }
 
+            PaintFlights(p, grid, net.Plan, mini);
             for (int i = 0; i < net.Points.Count; i++)
             {
                 Vector2 at = At(i);

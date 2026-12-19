@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HXLS Next · editable ground and air routes",
+  "description": "Flights refer to an entrance and the stage core. Their control points have no road connectivity. The C# validator checks references, graph structure and actual map bounds.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["formatVersion", "id", "title", "width", "height", "health", "travelTicks", "entrances", "core", "points", "roads", "routes", "waves"],
+  "anyOf": [{ "required": ["draftType"] }, { "required": ["sites"] }],
+  "properties": {
+    "formatVersion": { "const": 6 },
+    "draftType": { "$ref": "draft.v4.schema.json#/properties/draftType" },
+    "id": { "$ref": "draft.v4.schema.json#/properties/id" },
+    "title": { "$ref": "draft.v4.schema.json#/properties/title" },
+    "width": { "$ref": "draft.v4.schema.json#/properties/width" },
+    "height": { "$ref": "draft.v4.schema.json#/properties/height" },
+    "health": { "$ref": "draft.v4.schema.json#/properties/health" },
+    "travelTicks": { "$ref": "draft.v4.schema.json#/properties/travelTicks" },
+    "core": { "$ref": "draft.v4.schema.json#/properties/core" },
+    "points": { "$ref": "draft.v4.schema.json#/properties/points" },
+    "roads": {
+      "type": "array", "maxItems": 48,
+      "items": { "$ref": "stage.v3.schema.json#/$defs/road" }
+    },
+    "entrances": { "$ref": "draft.v4.schema.json#/properties/entrances" },
+    "sites": { "$ref": "draft.v4.schema.json#/properties/sites" },
+    "waves": { "$ref": "draft.v5.schema.json#/properties/waves" },
+    "routes": {
+      "type": "array", "minItems": 1, "maxItems": 8,
+      "items": { "oneOf": [
+        { "$ref": "draft.v4.schema.json#/properties/routes/items" },
+        { "$ref": "#/$defs/flight" }
+      ] }
+    }
+  },
+  "$defs": {
+    "flight": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "name", "air"],
+      "properties": {
+        "id": { "$ref": "stage.v3.schema.json#/$defs/key" },
+        "name": { "$ref": "draft.v4.schema.json#/properties/routes/items/properties/name" },
+        "air": {
+          "type": "object", "additionalProperties": false,
+          "required": ["entry", "controls"],
+          "properties": {
+            "entry": { "$ref": "stage.v3.schema.json#/$defs/key" },
+            "controls": {
+              "type": "array", "maxItems": 8,
+              "items": {
+                "type": "object", "additionalProperties": false,
+                "required": ["x", "y"],
+                "properties": {
+                  "x": { "$ref": "stage.v3.schema.json#/$defs/point/properties/x" },
+                  "y": { "$ref": "stage.v3.schema.json#/$defs/point/properties/y" }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
