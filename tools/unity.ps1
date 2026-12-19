@@ -67,6 +67,9 @@ if ($Task -eq 'Test') {
 } else {
     $marker = @{Validate='HXLS_VALID'; Build='HXLS_BUILT'; Smoke='HXLS_SMOKE Victory'; Preview='HXLS_PREVIEW'; Studio='HXLS_STUDIO Passed'}[$Task]
     if (!(Select-String -Path $log -Pattern $marker -SimpleMatch -Quiet)) { throw "Missing $marker in $log" }
+    if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_CATALOG Passed' -SimpleMatch -Quiet)) {
+        throw "Map library regression did not pass. See $log"
+    }
     if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_IMPORT Passed' -SimpleMatch -Quiet)) {
         throw "Import test did not pass. Check examples/lantern-bay.json and $log"
     }
@@ -82,7 +85,7 @@ if ($Task -eq 'Test') {
     $pictures = @()
     if ($Task -eq 'Preview') { $pictures = @('tideway') }
     if ($Task -eq 'Studio' -and !$Headless) {
-        $pictures = @('studio', 'studio-import', 'studio-new', 'studio-error', 'studio-library', 'studio-trial',
+        $pictures = @('studio-home', 'studio-home-twinwake', 'studio-folders', 'studio', 'studio-import', 'studio-new', 'studio-error', 'studio-library', 'studio-trial',
             'studio-large', 'lantern-bay', 'studio-twinwake', 'twinwake-deploy', 'twinwake',
             'studio-roads', 'studio-unfinished', 'studio-sketch', 'studio-junction', 'prism-bay')
     }

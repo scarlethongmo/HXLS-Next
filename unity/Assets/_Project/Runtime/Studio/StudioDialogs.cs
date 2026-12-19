@@ -8,9 +8,9 @@ using static Hxls.Player.PlayerText;
 
 namespace Hxls.Player
 {
-    internal sealed class StudioDialogs
+    internal sealed partial class StudioDialogs
     {
-        private readonly VisualElement overlay, workspace;
+        private readonly VisualElement overlay, workspace, catalog;
         private readonly DraftLibrary library;
         private VisualElement window, actions;
         private const int PageSize = 8;
@@ -19,6 +19,7 @@ namespace Hxls.Player
         public StudioDialogs(VisualElement root, DraftLibrary library)
         {
             this.library = library;
+            catalog = root.Q("catalog");
             overlay = root.Q("overlay");
             workspace = root.Q("workspace");
         }
@@ -29,6 +30,7 @@ namespace Hxls.Player
             overlay.Clear();
             overlay.style.display = DisplayStyle.Flex;
             workspace.SetEnabled(false);
+            catalog.SetEnabled(false);
             window = new VisualElement();
             window.AddToClassList("window");
             if (wide) window.AddToClassList("wide");
@@ -47,6 +49,7 @@ namespace Hxls.Player
             overlay.Clear();
             overlay.style.display = DisplayStyle.None;
             workspace.SetEnabled(true);
+            catalog.SetEnabled(true);
         }
 
         private void Body(VisualElement content) => window.Insert(window.childCount - 1, content);
@@ -86,9 +89,10 @@ namespace Hxls.Player
             if (copy != null) ActionButton("copy-instead", T("另存副本", "Save a copy"), copy, "accent");
         }
 
-        public void NewMap(Action<int, int, bool> create)
+        public void NewMap(Action<int, int, bool> create, string destination = null)
         {
             Show(T("新建地图", "New map"));
+            if (destination != null) Message(T("保存位置  ", "Save to  ") + destination);
             bool roads = false;
             var modes = new VisualElement { name = "modes" };
             modes.AddToClassList("section-head");

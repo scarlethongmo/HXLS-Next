@@ -1,27 +1,27 @@
 # HXLS Next
 
-一个面向玩家创作的 3D 策略塔防原型。使用 Unity 6.3 LTS 的独立工程，离线运行。内置 **Tideway** 方格关和 **Twinwake（双汐汇流）** 双入口路网关。
+一个面向玩家创作的 3D 策略塔防原型。使用 Unity 6.3 LTS 的独立工程，离线运行。工坊首页可直接试玩折光湾、双汐汇流、Tideway 和灯塔湾。
 
 ## 从空白图画出自由路网
 
-打开 **关卡工坊 → 新建 → 自由路网**。点一下放置入口，沿路点击几个转角，再选 **核心** 落下终点。打开 **吸附** 可对齐格心。想画支路时，从已有路点开始，点击另一段路即可合流。两条线直接交叉会各走各的，用 **画路** 点击交叉处才会接通。
+打开 **关卡工坊 → 新建关卡 → 自由路网**。点一下放置入口，沿路点击几个转角，再选 **核心** 落下终点。打开 **吸附** 可对齐格心。想画支路时，从已有路点开始，点击另一段路即可合流。两条线直接交叉会各走各的，用 **画路** 点击交叉处才会接通。
 
 画到一半可以按 Ctrl + S 保存。右侧的路网检查会标出待修位置。连通后按 F5，系统会为试玩临时安排部署位和编队。[折光湾练习](docs/creator-guide.md#折光湾练习) 演示如何画出双入口、分岔、跨线和合流，还可导入[示例草稿](examples/prism-bay.json)对照。
 
 ## 试玩双汐汇流
 
-运行 `builds/Windows/HxlsNext.exe`，点击 **关卡工坊 → 双汐汇流 → 试玩**。在两个金色高台和合流点各点一下部署，开始波次。第一波从上路出发，第二波上下两路错时进入同一段栈桥。按 R 重置后试试只放两座高台，观察防线的变化。
+运行 `builds/Windows/HxlsNext.exe`，点击 **关卡工坊 → 双汐汇流 → 编辑副本 → 试玩**。在两个金色高台和合流点各点一下部署，开始波次。第一波从上路出发，第二波上下两路错时进入同一段栈桥。按 R 重置后试试只放两座高台，观察防线的变化。
 
 按 Esc 返回工坊。拖动盾形阻挡位，两条支路共享的合流点会跟着移动。打开 **方格吸附** 再拖动，比较两种放置方式。右侧箭头可以在三组出兵设置之间切换。详见[双汐汇流练习](docs/creator-guide.md#双汐汇流)和[关卡数据](content/base/stages/twinwake.json)。
 
 ## 五分钟做一张方格地图
 
 1. 已有 Windows 试玩包时，完整解压 `HXLS-Next-Windows.zip`，双击 `HxlsNext.exe`。本地构建也可直接启动 `builds/Windows/HxlsNext.exe`。无需安装 Unity、.NET SDK 或原版客户端。
-2. 点击右上角的 **关卡工坊**。第一次进入时会打开 Tideway 的副本。点 **新建 → 方格路线** 可换成空白地图。
+2. 点击右上角的 **关卡工坊**。在地图管理页选 **Tideway → 编辑副本**，或点 **新建关卡 → 方格路线** 从空白图开始。左侧可按章节建文件夹，拖到另一行的上沿或下沿排序，拖到中间移入。
 3. 点击入口，沿相邻格拖出路线。松开后可以点 **+** 延伸。右键可从选中格截断，Ctrl + Z 撤销一次操作。
 4. 在右侧设置波次，点 **试玩**。在空地部署两座信标，开始波次。点 **返回编辑** 或按 Esc 继续修改，Ctrl + S 保存草稿。
 
-[创作指南](docs/creator-guide.md) 包含完整的画图示范和附赠地图 [灯塔湾](examples/lantern-bay.json) 的导入练习。程序优先使用系统中的中文字体，缺少合适字体时回退到英文。可用 `-hxlsEnglish` 强制使用英文界面。
+[创作指南](docs/creator-guide.md) 包含完整的画图示范和附赠地图 [灯塔湾](examples/lantern-bay.json) 的试玩提示。程序优先使用系统中的中文字体，缺少合适字体时回退到英文。可用 `-hxlsEnglish` 强制使用英文界面。
 
 ## 从源码开发
 
@@ -56,7 +56,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity.ps1 Studio
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/package.ps1
 ```
 
-也可在 Unity 菜单 **HXLS** 中检查工程、构建 Windows x64。完整回归会验证标准回放在独立 .NET、Unity 编辑器和 Windows Player 的结果。工坊回归使用临时草稿目录，覆盖导入、3D 选格部署、新建、画线、撤销、保存、重载、试玩、返回原关卡和 32 × 32 地图。截图在 `local/`，打包输出在 `builds/HXLS-Next-Windows.zip`。不要把 `local/` 或 `builds/` 加入版本控制。
+也可在 Unity 菜单 **HXLS** 中检查工程、构建 Windows x64。完整回归会验证标准回放在独立 .NET、Unity 编辑器和 Windows Player 的结果。工坊回归使用临时草稿目录，覆盖首页直达、文件夹拖动、地图归档、导入、3D 选格部署、新建、画线、撤销、保存、重载、试玩、返回原关卡和 32 × 32 地图。截图在 `local/`，打包输出在 `builds/HXLS-Next-Windows.zip`。不要把 `local/` 或 `builds/` 加入版本控制。
 
 ## 目录与指南
 
@@ -65,7 +65,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/package.ps1
 | [src/Core](src/Core) | 本地 UPM 包。内容定义、校验与战斗模拟，不引用 UnityEngine |
 | [dotnet](dotnet) | 独立构建共享源码的项目文件，入口为 `HxlsNext.sln` |
 | [unity/Assets/_Project](unity/Assets/_Project) | 可执行场景、输入、表现、UI Toolkit、编辑器构建工具及 EditMode 测试 |
-| [content/base](content/base) | 内置示例关卡，作为第二个本地 UPM 包引用 |
+| [content/base](content/base) | 基础关卡，本地 UPM 包 |
+| [examples](examples) | 工坊示例，本地 UPM 包与试玩压缩包共用同一份地图 JSON |
 | [tools/Sim](tools/Sim) | 命令行关卡校验器和模拟器 |
 | [tests/Core.Tests](tests/Core.Tests) | NUnit 逻辑与数据回归 |
 

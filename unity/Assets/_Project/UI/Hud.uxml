@@ -1,6 +1,7 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <Style src="Hud.uss" />
     <Style src="Studio.uss" />
+    <Style src="Catalog.uss" />
     <ui:VisualElement name="battle" class="screen" picking-mode="Ignore">
         <ui:VisualElement class="row">
             <ui:VisualElement class="stage-heading">
@@ -21,6 +22,62 @@
     </ui:VisualElement>
 
     <ui:VisualElement name="studio" class="studio" style="display: none;">
+        <ui:VisualElement name="catalog" class="workspace">
+            <ui:VisualElement class="bar">
+                <ui:Button name="home-exit" class="icon-btn" />
+                <ui:VisualElement name="home-logo" />
+                <ui:Label name="home-heading" class="heading" />
+                <ui:VisualElement class="separator" />
+                <ui:Label name="home-page" class="subtle" />
+                <ui:VisualElement class="spacer" />
+                <ui:Button name="home-new" class="accent" />
+            </ui:VisualElement>
+            <ui:VisualElement class="catalog-body">
+                <ui:VisualElement name="sidebar">
+                    <ui:VisualElement class="section-head">
+                        <ui:Label name="directory-title" class="subtle" />
+                        <ui:VisualElement class="spacer" />
+                        <ui:Button name="folder-add" class="quiet" />
+                    </ui:VisualElement>
+                    <ui:ScrollView name="directory" horizontal-scroller-visibility="Hidden" />
+                    <ui:Button name="folder-edit" />
+                </ui:VisualElement>
+                <ui:VisualElement name="shelf">
+                    <ui:Label name="shelf-title" class="subtle clip" enable-rich-text="false" />
+                    <ui:ScrollView name="home-list" horizontal-scroller-visibility="Hidden" />
+                </ui:VisualElement>
+                <ui:VisualElement name="detail" class="sheet">
+                    <ui:VisualElement class="tools">
+                        <ui:Label name="home-title" class="clip section-title" enable-rich-text="false" />
+                        <ui:VisualElement class="spacer" />
+                        <ui:Label name="home-dim" class="subtle" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="home-map" />
+                    <ui:VisualElement name="map-key" />
+                    <ui:Label name="home-stats" />
+                    <ui:VisualElement class="map-footer">
+                        <ui:Button name="home-file" class="quiet" />
+                        <ui:VisualElement class="spacer" />
+                        <ui:Button name="home-edit" />
+                        <ui:Button name="home-play" class="accent" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement name="home-empty" class="sheet">
+                    <ui:Label name="empty-title" class="heading" />
+                    <ui:Label name="empty-note" class="subtle" enable-rich-text="false" />
+                    <ui:VisualElement class="actions">
+                        <ui:Button name="empty-copy" />
+                        <ui:Button name="empty-new" class="accent" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement class="foot">
+                <ui:Label name="home-note" class="clip" enable-rich-text="false" />
+                <ui:VisualElement class="spacer" />
+                <ui:Button name="home-folder" class="quiet" />
+                <ui:Button name="home-refresh" class="quiet" />
+            </ui:VisualElement>
+        </ui:VisualElement>
         <ui:VisualElement name="workspace" class="workspace">
             <ui:VisualElement class="bar">
                 <ui:Button name="exit" class="icon-btn" />

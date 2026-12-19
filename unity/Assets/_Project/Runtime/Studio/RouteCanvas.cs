@@ -48,11 +48,11 @@ namespace Hxls.Player
         private Grid Layout => new Grid(canvas.contentRect, editor.Current, 76);
         internal Vector2 PanelPoint(int cell) => canvas.LocalToWorld(Layout.Center(cell));
 
-        public RouteCanvas(VisualElement canvas, Action<RouteIssue> changed)
+        public RouteCanvas(VisualElement canvas, Action<RouteIssue> changed, bool preview = false)
         {
             this.canvas = canvas;
             this.changed = changed;
-            canvas.focusable = true;
+            canvas.focusable = !preview;
             canvas.generateVisualContent += context =>
             {
                 if (editor == null) return;
@@ -63,6 +63,7 @@ namespace Hxls.Player
                 else Paint(context.painter2D, Layout, editor.Current, hover, rejected, eraser);
             };
             canvas.RegisterCallback<GeometryChangedEvent>(_ => Axes());
+            if (preview) return;
             canvas.RegisterCallback<PointerDownEvent>(Down);
             canvas.RegisterCallback<PointerMoveEvent>(Move);
             canvas.RegisterCallback<PointerUpEvent>(e =>

@@ -29,7 +29,8 @@ namespace Hxls.Player
         internal Vector2 PanelPoint(int cell) => canvas.PanelPoint(cell);
         internal Vector2 PanelPoint(MapPosition at) => canvas.PanelPoint(at);
 
-        public StageStudio(VisualElement root, StageDraft sample, StageDraft twinwake, DraftLibrary library,
+        public StageStudio(VisualElement root, StageDraft sample, StageDraft twinwake,
+            StageDraft prism, StageDraft lantern, DraftLibrary library,
             Action exit, Action<Stage> trial)
         {
             this.root = root;
@@ -84,6 +85,7 @@ namespace Hxls.Player
             Bind("redo", T("重做", "Redo"), () => Edit(Editor.Redo));
             Bind("clear", T("清空", "Clear"), () => Edit(Editor.ClearRoute));
             Load(sample.CopyAs(DraftLibrary.NewId()), null);
+            SetupCatalog(new[] { prism, twinwake, sample, lantern });
         }
 
         private void Label(string name, string text) => root.Q<Label>(name).text = text;
@@ -105,6 +107,7 @@ namespace Hxls.Player
         {
             Visible = true;
             root.style.display = DisplayStyle.Flex;
+            if (InCatalog) { ShowCatalog(); return; }
             Refresh();
             Guide();
             root.Q("map").Focus();
@@ -119,13 +122,13 @@ namespace Hxls.Player
         private void Leave() => Guard(() =>
         {
             if (Editor.Dirty) Load(initial, file);
-            Hide();
-            exit();
+            ShowCatalog();
         });
 
         // Closing the game from either the editor or a trial protects the same session.
         public bool CanQuit(Action returnToStudio, Action finishQuit)
         {
+            if (InCatalog) return true;
             if (Visible && !dialogs.Visible) CommitFields();
             if (!Editor.Dirty) return true;
             if (!Visible) returnToStudio();
@@ -141,6 +144,9 @@ namespace Hxls.Player
 
         private void Load(StageDraft draft, DraftFile saved)
         {
+            InCatalog = false;
+            root.Q("catalog").style.display = DisplayStyle.None;
+            root.Q("workspace").style.display = DisplayStyle.Flex;
             initial = draft;
             file = saved;
             waveIndex = groupIndex = 0;
@@ -168,11 +174,18 @@ namespace Hxls.Player
             try
             {
                 var opened = library.Read(name);
+                if (!InCatalog) SelectFile(name);
                 if (opened.Owned) Load(opened.Draft, opened);
                 else Load(opened.Draft.CopyAs(DraftLibrary.NewId()), null);
             }
             catch (Exception e) when (StudioDialogs.FileError(e))
             {
+                if (InCatalog)
+                {
+                    ShowCatalog();
+                    Note(T("无法打开这张地图，已刷新列表。", "Could not open the map. List refreshed."), true);
+                    return;
+                }
                 Hint(T("读取失败，当前地图已保留。", "Could not open the file. Your map is still here."), true);
             }
         });
@@ -185,6 +198,7 @@ namespace Hxls.Player
                 var saved = copy
                     ? library.Save(draft.CopyAs(DraftLibrary.NewId()), null)
                     : library.Save(draft, file);
+                bool filed = FileSaved(saved.Name, copy || file == null);
                 if (copy) Load(saved.Draft, saved);
                 else
                 {
@@ -192,6 +206,11 @@ namespace Hxls.Player
                     file = saved;
                     Editor.MarkSaved();
                     Refresh();
+                }
+                if (!filed)
+                {
+                    Hint(T("地图已保存，目录已变化，请刷新后检查归属。", "Map saved. Refresh to check its folder."), true);
+                    return true;
                 }
                 Hint(copy ? T("已另存并打开副本。", "Saved and opened a copy.")
                     : T("已保存到草稿箱。", "Saved to drafts."), success: true);
@@ -366,6 +385,16 @@ namespace Hxls.Player
             if (dialogs.Visible)
             {
                 if (keys.escapeKey.wasPressedThisFrame) dialogs.Close();
+                return;
+            }
+            if (InCatalog)
+            {
+                if (keys.escapeKey.wasPressedThisFrame)
+                {
+                    if (dragSource != null) EndDrag();
+                    else ExitCatalog();
+                }
+                else if (keys.f5Key.wasPressedThisFrame) PreviewTrial();
                 return;
             }
             var focus = root.panel.focusController.focusedElement as VisualElement;

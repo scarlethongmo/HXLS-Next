@@ -16,6 +16,7 @@ namespace Hxls.Player
     {
         [SerializeField] private TextAsset stage;
         [SerializeField] private TextAsset twinwake;
+        [SerializeField] private TextAsset prism, lantern;
         [SerializeField] private Material surface;
         [SerializeField] private Camera view;
         private Battle battle, suspended;
@@ -75,7 +76,8 @@ namespace Hxls.Player
             string storage = studioSmoke ? Path.Combine(Application.temporaryCachePath,
                 "hx-studio-" + Guid.NewGuid().ToString("N")) : Application.persistentDataPath;
             var library = new DraftLibrary(storage, Path.GetDirectoryName(Application.dataPath));
-            Studio = new StageStudio(root.Q("studio"), sample, StageDraft.Parse(twinwake.text), library,
+            Studio = new StageStudio(root.Q("studio"), sample, StageDraft.Parse(twinwake.text),
+                StageDraft.Parse(prism.text), StageDraft.Parse(lantern.text), library,
                 ResumeGame, StartTrial);
             Attach(new Battle(new Stage(sample)));
             if (studioSmoke)
@@ -157,7 +159,8 @@ namespace Hxls.Player
         {
             hud.Q<Label>("title").text = battle.Map.Title;
             hud.Q<Label>("mode").text = InTrial ? T("关卡工坊    /    试玩", "STAGE STUDIO   /   PLAYTEST") : "HXLS   /   NEXT      +      01";
-            workshop.text = InTrial ? T("返回编辑   Esc", "Back to editor   Esc") : T("关卡工坊", "Stage Studio");
+            workshop.text = !InTrial ? T("关卡工坊", "Stage Studio") : Studio.InCatalog
+                ? T("返回工坊   Esc", "Back to studio   Esc") : T("返回编辑   Esc", "Back to editor   Esc");
             pace.style.display = InTrial ? DisplayStyle.Flex : DisplayStyle.None;
             pace.text = T($"{multiplier}×  速度", $"{multiplier}×  Speed");
             readout.text = T($"核心   {battle.Health}       /       击退   {battle.Defeated:D2}  /  {battle.Map.UnitCount:D2}",

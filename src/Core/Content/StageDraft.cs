@@ -105,9 +105,11 @@ namespace Hxls.Content
         internal StageDraft WithSketch(RoadSketch sketch, string title, int travelTicks, int health) =>
             new StageDraft(Id, title, Width, Height, travelTicks, health, null, sketch);
 
-        public StageDraft CopyAs(string id) =>
-            !IsGrid ? new StageDraft(id, Title, Width, Height, TravelTicks, Health, Network, Sketch) :
-            new StageDraft(id, Title, Width, Height, Route, WaveSize, SpawnInterval, TravelTicks, Health);
+        public StageDraft CopyAs(string id) => CopyAs(id, Title);
+
+        public StageDraft CopyAs(string id, string title) =>
+            !IsGrid ? new StageDraft(id, title, Width, Height, TravelTicks, Health, Network, Sketch) :
+            new StageDraft(id, title, Width, Height, Route, WaveSize, SpawnInterval, TravelTicks, Health);
 
         public string ToJson() => !IsGrid ? RoadJson.Write(this).ToString(Formatting.Indented) : new JObject
         {

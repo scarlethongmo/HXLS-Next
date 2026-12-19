@@ -415,6 +415,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Hxls.Player::Hxls.Player.TidewayPlayer
   stage: {fileID: 4900000, guid: fb212f238d3aa944b87dc682f7740537, type: 3}
   twinwake: {fileID: 4900000, guid: 9f7e3405002d40b5a1f0ceb0ff9bbcfa, type: 3}
+  prism: {fileID: 4900000, guid: 43dd634abf804f26a6bc611bd33af731, type: 3}
+  lantern: {fileID: 4900000, guid: d1f66316718542cfbe016c534962b213, type: 3}
   surface: {fileID: 2100000, guid: ae0f1c4bbb31bc9458999cd59df2918e, type: 2}
   view: {fileID: 330585545}
 --- !u!114 &675820607

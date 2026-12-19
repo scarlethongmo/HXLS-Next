@@ -14,6 +14,12 @@
         "com.unity.nuget.newtonsoft-json": "3.2.2"
       }
     },
+    "com.hxls.examples": {
+      "version": "file:../../examples",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {}
+    },
     "com.unity.addressables": {
       "version": "2.10.3",
       "depth": 0,

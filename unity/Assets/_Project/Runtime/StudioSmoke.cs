@@ -455,6 +455,135 @@ namespace Hxls.Player
             Debug.Log("HXLS_IMPORT Passed");
         }
 
+        private void DragRow(string from, string to, float fraction = .5f)
+        {
+            var source = root.Q<Button>(from);
+            var rect = root.Q(to).worldBound;
+            var start = source.worldBound.center;
+            var end = new Vector2(rect.center.x, rect.yMin + rect.height * fraction);
+            Require(root.panel.Pick(start) == source, "drag source " + from);
+            Event Mouse(EventType type, Vector2 at) => new Event { type = type, mousePosition = at, button = 0 };
+            using (var down = PointerDownEvent.GetPooled(Mouse(EventType.MouseDown, start))) source.SendEvent(down);
+            using (var move = PointerMoveEvent.GetPooled(Mouse(EventType.MouseDrag, end))) source.SendEvent(move);
+            using (var up = PointerUpEvent.GetPooled(Mouse(EventType.MouseUp, end))) source.SendEvent(up);
+        }
+
+        private IEnumerator Catalog()
+        {
+            Require(host.Studio.InCatalog && root.Q("home-map").contentRect.width > 100, "map library landing");
+            Tap("home-play");
+            Require(host.ActiveBattle.Map.Id == "examples:prism-bay", "built-in Prism Bay");
+            Click("workshop");
+            yield return null;
+            Require(host.Studio.InCatalog, "direct trial returns to catalog");
+            void Create(string name)
+            {
+                Click("folder-add");
+                root.Q<TextField>("folder-name").value = name;
+                Click("apply-folder");
+            }
+            MapFolders Reload() => new MapFolders(files);
+            Create("第一章 · 潮汐");
+            string first = Reload().Children("").Single().Id;
+            Create("滨海");
+            string bay = Reload().Children(first).Single().Id;
+            Click("dir-all");
+            Create("第二章 · 暮色");
+            string second = Reload().Children("").Last().Id;
+            yield return null;
+            yield return null;
+            DragRow("dir-" + second, "node-" + first, .1f);
+            Require(Reload().Children("").First().Id == second, "edge drop before");
+            yield return null;
+            DragRow("dir-" + second, "node-" + first, .9f);
+            Require(Reload().Children("").Last().Id == second, "edge drop after");
+            yield return null;
+            DragRow("dir-" + bay, "node-" + second);
+            Require(Reload().Find(bay).Parent == second, "move to another chapter");
+            yield return null;
+            DragRow("dir-" + second, "node-" + bay);
+            Require(Reload().Find(second).Parent == "", "reject cycle");
+            DragRow("dir-" + bay, "top-level");
+            Require(Reload().Find(bay).Parent == "", "move to root");
+            yield return null;
+            DragRow("dir-" + bay, "node-" + first);
+            Require(Reload().Find(bay).Parent == first, "return to first chapter");
+            Click("dir-samples");
+            yield return null;
+            yield return null;
+            if (preview) yield return host.CapturePreview("studio-home");
+            DragRow("map-card-0", "node-" + bay);
+            yield return null;
+            string copy = files.Files().Single().Name;
+            Require(Reload().Location(copy) == bay, "example copied into folder");
+            if (preview) yield return host.CapturePreview("studio-folders");
+            DragRow("map-card-0", "node-" + first);
+            Require(Reload().Location(copy) == first, "move copy");
+            yield return null;
+            Tap("home-play");
+            Require(host.ActiveBattle.Map.Id == files.Read(copy).Draft.Id, "trial from folder");
+            Click("workshop");
+            yield return null;
+            Require(root.Q("node-" + first).ClassListContains("chosen"), "restore folder");
+            Click("home-file");
+            Click("into-");
+            Click("apply-folder");
+            Require(Reload().Location(copy) == "", "unfile via dialog");
+            File.Delete(Path.Combine(files.Folder, copy));
+            Click("home-refresh");
+            Click("dir-" + bay);
+            Click("folder-edit");
+            root.Q<TextField>("folder-name").value = "港区";
+            Click("apply-folder");
+            Require(Reload().Find(bay).Name == "港区", "rename folder");
+            yield return null;
+            Tap("empty-new");
+            yield return null;
+            Tap("create");
+            yield return null;
+            Click("save");
+            string unfinished = files.Files().Single().Name;
+            Require(Reload().Location(unfinished) == bay, "new map uses current folder");
+            Click("exit");
+            yield return null;
+            Require(!root.Q("home-play").enabledSelf, "incomplete draft cannot play");
+            Click("dir-" + first);
+            Click("home-edit");
+            Click("exit");
+            Require(root.Q("node-" + first).ClassListContains("chosen"), "restore parent folder after edit");
+            Click("dir-" + bay);
+            Click("home-file");
+            Click("into-");
+            Click("apply-folder");
+            File.Delete(Path.Combine(files.Folder, unfinished));
+            Click("home-refresh");
+            Click("dir-" + bay);
+            Click("folder-edit");
+            Click("remove-folder");
+            Click("delete-folder");
+            Require(Reload().Find(bay) == null, "delete empty folder");
+            Click("dir-samples");
+            Click("home-file");
+            root.Q<TextField>("folder-name").value = "拷贝";
+            Click("into-" + first);
+            Click("apply-folder");
+            var named = files.Read(files.Files().Single().Name);
+            Require(named.Draft.Title == "拷贝" && Reload().Location(named.Name) == first, "named example copy");
+            File.Delete(Path.Combine(files.Folder, named.Name));
+            Click("home-refresh");
+            Click("dir-samples");
+            yield return null;
+            Tap("map-card-1");
+            yield return null;
+            Require(root.Q("map-key").Query<Label>().ToList().Count == 5, "Twinwake legend");
+            if (preview) yield return host.CapturePreview("studio-home-twinwake");
+            Tap("map-card-2");
+            Tap("home-edit");
+            yield return null;
+            yield return null;
+            Debug.Log("HXLS_CATALOG Passed");
+        }
+
         private IEnumerator Check()
         {
             yield return null;
@@ -466,6 +595,7 @@ namespace Hxls.Player
             Tap("workshop");
             yield return null;
             yield return null;
+            yield return Catalog();
             Require(host.Studio.Visible && Editor.Current.Id != original.Map.Id, "independent template");
             Require(root.Q("map").contentRect.width > 100, "map layout");
             if (preview) yield return host.CapturePreview("studio");
@@ -572,6 +702,7 @@ namespace Hxls.Player
             Click("exit");
             yield return null;
             Click("discard");
+            Click("home-exit");
             host.Advance(30);
             Require(host.ActiveBattle == original && original.Tick == 18, "restore paused original");
             Click("start");
@@ -580,6 +711,7 @@ namespace Hxls.Player
 
             // Only this run's unique, non-player draft is removed.
             File.Delete(Path.Combine(files.Folder, path));
+            File.Delete(Path.Combine(files.Folder, MapFolders.IndexName));
             Directory.Delete(files.Folder);
             Directory.Delete(Path.GetDirectoryName(files.Folder));
         }

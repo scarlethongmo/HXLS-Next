@@ -21,6 +21,8 @@ namespace Hxls.Tests
                 var host = scene.GetRootGameObjects().Select(g => g.GetComponent<TidewayPlayer>()).Single(c => c != null);
                 var serialized = new SerializedObject(host);
                 Assert.AreEqual(ProjectBuild.StageAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("stage").objectReferenceValue));
+                Assert.AreEqual(ProjectBuild.PrismAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("prism").objectReferenceValue));
+                Assert.AreEqual(ProjectBuild.LanternAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("lantern").objectReferenceValue));
                 Assert.AreEqual(ProjectBuild.TwinwakeAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("twinwake").objectReferenceValue));
                 Assert.IsInstanceOf<Camera>(serialized.FindProperty("view").objectReferenceValue);
                 Assert.IsInstanceOf<Material>(serialized.FindProperty("surface").objectReferenceValue);
