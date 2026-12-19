@@ -207,6 +207,7 @@ namespace Hxls.Player
             "examples:bellport" => (T("钟楼港", "Bellport"), T("手选路线与波次", "Routes & waves")),
             "examples:skyreach" => (T("掠风港", "Skyreach"), T("空中路线与对空", "Air routes & defense")),
             "examples:breakwater" => (T("叠浪堤", "Breakwater"), T("四种波形预设", "Four formations")),
+            "examples:moonhook" => (T("弦月岬", "Moonhook"), T("四种敌人与战中换防", "Mixed waves & trades")),
             _ => (d.Title, Kind(d))
         };
 

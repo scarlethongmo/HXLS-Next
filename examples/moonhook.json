@@ -1,0 +1,144 @@
+{
+  "formatVersion": 7,
+  "id": "examples:moonhook",
+  "title": "弦月岬 · Moonhook",
+  "width": 9,
+  "height": 6,
+  "health": 6,
+  "travelTicks": 32,
+  "core": "p4",
+  "points": [
+    {
+      "id": "p1",
+      "x": 50,
+      "y": 350
+    },
+    {
+      "id": "p2",
+      "x": 350,
+      "y": 350
+    },
+    {
+      "id": "p3",
+      "x": 550,
+      "y": 450
+    },
+    {
+      "id": "p4",
+      "x": 850,
+      "y": 450
+    },
+    {
+      "id": "stand1",
+      "x": 450,
+      "y": 250
+    },
+    {
+      "id": "stand2",
+      "x": 650,
+      "y": 350
+    }
+  ],
+  "roads": [
+    {
+      "id": "r1",
+      "from": "p1",
+      "to": "p2"
+    },
+    {
+      "id": "r2",
+      "from": "p2",
+      "to": "p3"
+    },
+    {
+      "id": "r3",
+      "from": "p3",
+      "to": "p4"
+    }
+  ],
+  "draftType": "sketch",
+  "entrances": [
+    "p1"
+  ],
+  "sites": [
+    {
+      "id": "ground1",
+      "kind": "ground",
+      "point": "p2"
+    },
+    {
+      "id": "platform1",
+      "kind": "platform",
+      "point": "stand1"
+    },
+    {
+      "id": "platform2",
+      "kind": "platform",
+      "point": "stand2"
+    }
+  ],
+  "routes": [
+    {
+      "id": "path1",
+      "name": "南堤 · Dike",
+      "roads": [
+        "r1",
+        "r2",
+        "r3"
+      ]
+    },
+    {
+      "id": "path2",
+      "name": "北弧 · Arc",
+      "air": {
+        "entry": "p1",
+        "controls": [
+          {
+            "x": 449,
+            "y": 50
+          }
+        ]
+      }
+    }
+  ],
+  "waves": [
+    {
+      "delay": 0,
+      "groups": [
+        {
+          "route": "path1",
+          "count": 2,
+          "interval": 72,
+          "delay": 0,
+          "enemy": "base:brute",
+          "pattern": "single"
+        },
+        {
+          "route": "path1",
+          "count": 2,
+          "interval": 72,
+          "delay": 60,
+          "enemy": "base:raider",
+          "pattern": "pairs"
+        },
+        {
+          "route": "path2",
+          "count": 3,
+          "interval": 72,
+          "delay": 64,
+          "enemy": "base:glider",
+          "pattern": "alternating"
+        },
+        {
+          "route": "path2",
+          "count": 2,
+          "interval": 72,
+          "delay": 96,
+          "enemy": "base:striker",
+          "pattern": "scatter",
+          "seed": 1
+        }
+      ]
+    }
+  ]
+}

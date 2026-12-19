@@ -16,7 +16,7 @@ namespace Hxls.Player
     {
         [SerializeField] private TextAsset stage;
         [SerializeField] private TextAsset twinwake;
-        [SerializeField] private TextAsset prism, lantern, tidegate, bellport, breakwater, skyreach;
+        [SerializeField] private TextAsset prism, lantern, tidegate, bellport, breakwater, skyreach, moonhook;
         [SerializeField] private Material surface;
         [SerializeField] private Camera view;
         private Battle battle, suspended;
@@ -90,7 +90,7 @@ namespace Hxls.Player
             Studio = new StageStudio(root.Q("studio"), sample, StageDraft.Parse(twinwake.text),
                 StageDraft.Parse(prism.text), library, ResumeGame, StartTrial,
                 StageDraft.Parse(lantern.text), StageDraft.Parse(tidegate.text), StageDraft.Parse(bellport.text),
-                StageDraft.Parse(breakwater.text), StageDraft.Parse(skyreach.text));
+                StageDraft.Parse(breakwater.text), StageDraft.Parse(skyreach.text), StageDraft.Parse(moonhook.text));
             Attach(new Battle(new Stage(sample)));
             if (studioSmoke)
                 StartCoroutine(new StudioSmoke(this, root, library, preview != null).Run());
@@ -274,6 +274,23 @@ namespace Hxls.Player
             prompt.text = prefix + T($"信标 {count}   ·   ", $"Beacons {count}   ·   ") + hint;
         }
 
+        // A studio shortcut can open a trial. Do not also advance it on that frame.
+        internal bool HandleShortcuts(Keyboard keys)
+        {
+            if (Studio.Visible)
+            {
+                Studio.Shortcuts(keys);
+                return true;
+            }
+            if (!smoke && InTrial && keys?.escapeKey.wasPressedThisFrame == true)
+            {
+                OpenStudio();
+                return true;
+            }
+            if (!smoke && keys?.rKey.wasPressedThisFrame == true) ResetStage();
+            return false;
+        }
+
         private void Update()
         {
             if (quitState == QuitState.Queued)
@@ -282,19 +299,7 @@ namespace Hxls.Player
                 Application.Quit();
                 return;
             }
-            if (battle == null || studioSmoke) return;
-            var keys = Keyboard.current;
-            if (Studio.Visible)
-            {
-                Studio.Shortcuts(keys);
-                return;
-            }
-            if (!smoke && InTrial && keys?.escapeKey.wasPressedThisFrame == true)
-            {
-                OpenStudio();
-                return;
-            }
-            if (!smoke && keys?.rKey.wasPressedThisFrame == true) ResetStage();
+            if (battle == null || studioSmoke || HandleShortcuts(Keyboard.current)) return;
             int hover = -1;
             if (!smoke && Trading && Mouse.current != null && enteredFrame != Time.frameCount)
             {

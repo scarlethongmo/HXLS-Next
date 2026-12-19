@@ -1,6 +1,14 @@
 # HXLS Next
 
-一个面向玩家创作的 3D 策略塔防原型。使用 Unity 6.3 LTS 的独立工程，离线运行。工坊首页可直接试玩折光湾、双汐汇流、Tideway、灯塔湾、潮闸、钟楼港、叠浪堤和掠风港。
+一个面向玩家创作的 3D 策略塔防原型。使用 Unity 6.3 LTS 的独立工程，离线运行。工坊首页可直接试玩九张地图，包括折光湾、双汐汇流、Tideway、灯塔湾、潮闸、钟楼港、叠浪堤、掠风港和弦月岬。
+
+## 先试一局弦月岬
+
+完整解压 Windows 试玩包，双击 `HxlsNext.exe`，选择 **关卡工坊 → 示例关卡 → 弦月岬 → 直接试玩**。在右侧列表中向下滚动可找到这张图。
+
+1. 在 1 号位放决斗员，2、3 号位各放信标塔。初始 400，部署后余 60。点 **开始波次**，观察两条路线上的敌人、拦截和守方耐久。
+2. 按 R 重开。试着先留一个高台，开战后点 **暂停**，再选位置买塔。此时可以换防，收入也会暂停。信标塔换瞭望塔净花费 80，随后撤回瞭望塔可收回 70。
+3. 按 Esc 回到工坊，选 **编辑副本 → 编排 → 波次**。四行分别是重装兵、突袭兵、滑翔机、攻击机。[从空白图复做弦月岬](docs/creator-guide.md#弦月岬练习) 只用工坊控件。
 
 ## 从空白图画出自由路网
 
@@ -24,7 +32,7 @@
 
 在 **编排 → 波次** 选择一行，右侧可换成同类路线允许的敌种。突袭兵与重装兵会攻击拦截者，滑翔机飞越地面位，攻击机只在攻击前摇时停飞。导入[横风渡](examples/crosswind.json)可在同一关对比两套阵容，见[横风渡练习](docs/creator-guide.md#横风渡练习)。
 
-## 地编设位置，战前选单位
+## 设计部署点与战中换防
 
 运行 `builds/Windows/HxlsNext.exe`，点 **关卡工坊 → 示例关卡 → 潮闸 → 直接试玩**。点战场标记或右侧编号，在地面位选 **迟滞陷阱**，在高台选 **瞭望塔**，再开始波次。按 R 重置，改用 **决斗员** 和同一座瞭望塔，比较通关时间。详见[潮闸练习](docs/creator-guide.md#潮闸练习)。
 
@@ -74,13 +82,26 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity.ps1 Studio -Head
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity.ps1 Preview
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity.ps1 Studio
 # 可指定工坊窗口尺寸，检查窄窗口下的工具栏、滚动条和第二排部署编号
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity.ps1 Studio -English -StudioWidth 1024 -StudioHeight 768
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity.ps1 Studio -English -StudioWidth 960 -StudioHeight 600
 
 # 从已验证的 Windows 构建生成离线试玩包
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/package.ps1
+
+# 在新目录中验证压缩包。播放器使用解压目录内的示例和独立日志
+$isolated = Join-Path (Resolve-Path local).Path ("zip-" + [guid]::NewGuid().ToString('N'))
+Expand-Archive -LiteralPath builds/HXLS-Next-Windows.zip -DestinationPath $isolated
+.\tools\unity.ps1 Smoke -PlayerDirectory $isolated
+.\tools\unity.ps1 Studio -Headless -PlayerDirectory $isolated
+.\tools\unity.ps1 Preview -PlayerDirectory $isolated
+.\tools\unity.ps1 Studio -PlayerDirectory $isolated
+.\tools\unity.ps1 Studio -English -StudioWidth 960 -StudioHeight 600 -PlayerDirectory $isolated
 ```
 
-也可在 Unity 菜单 **HXLS** 中检查工程、构建 Windows x64。完整回归会验证标准回放在独立 .NET、Unity 编辑器和 Windows Player 的结果。工坊回归使用临时草稿目录，覆盖手选路线、时间轴拖放和取消、四种波形与散列复现、工作区缩放、编队敌种与换路、横风渡两种结局、战前选位与单位替换、用波前收入补足八点部署、首页直达、文件夹拖动、地图归档、导入、3D 选格部署、新建、画线、撤销、保存、重载、试玩、返回原关卡和 32 × 32 地图。截图在 `local/`，打包输出在 `builds/HXLS-Next-Windows.zip`。不要把 `local/` 或 `builds/` 加入版本控制。
+也可在 Unity 菜单 **HXLS** 中检查工程、构建 Windows x64。工坊回归使用临时草稿目录，覆盖新建、画线、部署点、路线与波次、四种波形、敌种、保存重载、导入、归档、窗口缩放、3D 选位、战中交易、暂停、阵亡、倍速与返回原关卡。`HXLS_KEYS` 检查 Unity Input System 内的 F5 试玩、R 重置和 Esc 返回，实体键盘及窗口焦点仍需手动检查。
+
+先运行 `check.ps1` 生成 `local/moonhook-core.trace`。每次 `Studio` 都生成 `local/moonhook-unity.trace`，有参考文件时自动比较逐步状态和事件，差异会报告首个不同的行号。单独运行 Studio 缺少 .NET 参考文件时会警告，不能算作跨端验收。两种语言的截图同名，切换前可先留存 `local/` 中的 PNG 和 `Studio.log`。不要把 `local/` 或 `builds/` 加入版本控制。
+
+弦月岬用于验收工坊出图和战斗交互。空场与布防均须正常结算，同一换防输入在不同速度与宿主下应得出一致结果。胜负、结束步数和击退数随平衡调整而变化，当前观测值见[跨端对照](docs/architecture.md#combat-hosts)。历史回放另作规则对照。
 
 ## 目录与指南
 
@@ -97,6 +118,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/package.ps1
 - [架构与约束](docs/architecture.md)
 - [关卡格式与创作练习](docs/creator-guide.md)
 - [开发里程碑与验收](docs/roadmap.md)
+- [工坊能力评估与最终复核](docs/workshop-gap-assessment.md)
 - [协作、依赖升级与提交检查](AGENTS.md)
 
 本工程只包含自主示例和 Unity 模板设置。v1 方格地图保留单路单波和空地部署。路网地图兼容 v2–v7。手动编排默认写 v4，使用并排、交替或散列时写 v5，含空中路线时写 v6。选用重装兵或攻击机时优先写 v7。地面位和高台只记录位置，出战单位由玩家选择。读取 v2 时会验证原有参数，首次覆盖保存时备份原文件并升级。动态内容包、玩家进度存档与脚本系统留待后续。

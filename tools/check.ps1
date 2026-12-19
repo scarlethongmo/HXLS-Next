@@ -7,8 +7,14 @@ try {
     if ($LASTEXITCODE) { throw 'Restore failed. Check SDK, sources and lock files.' }
     dotnet build HxlsNext.sln -c Release --no-restore
     if ($LASTEXITCODE) { throw 'Build failed.' }
+    $started = [DateTime]::UtcNow
     dotnet test HxlsNext.sln -c Release --no-build
     if ($LASTEXITCODE) { throw 'Tests failed.' }
+    $trace = Get-Item -LiteralPath 'tests/Core.Tests/bin/Release/net8.0/moonhook-core.trace'
+    if ($trace.LastWriteTimeUtc -lt $started) { throw 'Missing fresh Moonhook reference.' }
+    New-Item -ItemType Directory -Force -Path local | Out-Null
+    Copy-Item -LiteralPath $trace.FullName -Destination local/moonhook-core.trace
+    Write-Host "Moonhook .NET trace SHA256 $((Get-FileHash -LiteralPath $trace.FullName).Hash)"
     foreach ($stage in Get-ChildItem content/base/stages/*.json,examples/*.json -Exclude package.json) {
         dotnet run -c Release --project tools/Sim --no-build -- $stage.FullName --validate
         if ($LASTEXITCODE) { throw "Stage validation failed: $stage" }
@@ -61,6 +67,19 @@ try {
     $crosswind
     if ($LASTEXITCODE -or $crosswind[-2] -ne 'wave=1  spawned=6  blocked=2' -or
         $crosswind[-1] -ne 'Victory  tick=316  defeated=2  health=1') { throw 'Crosswind mixed enemies changed.' }
+    # This workshop exercise must finish with either layout. Balance changes may flip the result.
+    function Test-MoonhookRun([string[]]$Slots) {
+        $output = dotnet run -c Release --project tools/Sim --no-build -- examples/moonhook.json @Slots
+        $code = $LASTEXITCODE
+        $output
+        if ($output.Count -lt 3 -or $output[-2] -cnotmatch '^wave=1  spawned=[1-9]  blocked=\d+$' -or
+            !(($code -eq 0 -and $output[-1] -cmatch '^Victory  tick=[1-9]\d*  defeated=\d+  health=[1-9]\d*$') -or
+              ($code -eq 1 -and $output[-1] -cmatch '^Defeat  tick=[1-9]\d*  defeated=\d+  health=0$'))) {
+            throw "Moonhook did not finish normally for slots [$Slots]."
+        }
+    }
+    Test-MoonhookRun @()
+    Test-MoonhookRun @('ground1=base:guard','platform1','platform2')
 } finally {
     Pop-Location
 }

@@ -238,7 +238,8 @@ namespace Hxls.Player
                 : T("点地图或编号选位，点卡片部署。", "Pick a site, then a unit.");
             if (Selected < 0)
             {
-                title.text = T("单位阵亡，请重新选位", "Unit lost. Select a site.");
+                title.text = Trading ? T("单位阵亡，请重新选位", "Unit lost. Select a site.")
+                    : T("该单位已阵亡", "Unit lost.");
                 withdraw.SetEnabled(false);
                 foreach (var card in cards.Values) card.SetEnabled(false);
                 return;

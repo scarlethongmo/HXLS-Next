@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using Stage = Hxls.Content.Stage;
 using UnityEditor;
 using UnityEditor.Build;
@@ -15,6 +16,7 @@ namespace Hxls.Editor
         public const string TwinwakeAsset = "Packages/com.hxls.base/stages/twinwake.json";
 
         public const string SkyreachAsset = "Packages/com.hxls.examples/skyreach.json";
+        public const string MoonhookAsset = "Packages/com.hxls.examples/moonhook.json";
         public const string BreakwaterAsset = "Packages/com.hxls.examples/breakwater.json";
         public const string BellportAsset = "Packages/com.hxls.examples/bellport.json";
         public const string PrismAsset = "Packages/com.hxls.examples/prism-bay.json";
@@ -33,6 +35,7 @@ namespace Hxls.Editor
             Stage.Parse(Require<TextAsset>(BellportAsset).text);
             Stage.Parse(Require<TextAsset>(BreakwaterAsset).text);
             Stage.Parse(Require<TextAsset>(SkyreachAsset).text);
+            Stage.Parse(Require<TextAsset>(MoonhookAsset).text);
             Stage.Parse(Require<TextAsset>(LanternAsset).text);
             Stage.Parse(Require<TextAsset>(TidegateAsset).text);
             var root = Require<VisualTreeAsset>("Assets/_Project/UI/Hud.uxml").CloneTree();
@@ -43,7 +46,8 @@ namespace Hxls.Editor
                 "pattern-single", "pattern-pairs", "pattern-alternating", "pattern-scatter", "pattern-reroll",
                 "edit-roads", "edit-sites", "site-ground", "site-platform", "site-list", "site-empty", "site-keep" })
                 if (root.Q(id) == null) throw new BuildFailedException("HUD element missing: " + id);
-            foreach (var asset in new[] { StageAsset, TwinwakeAsset, PrismAsset, BellportAsset, BreakwaterAsset, SkyreachAsset, LanternAsset, TidegateAsset })
+            foreach (var asset in new[] { StageAsset, TwinwakeAsset, PrismAsset, BellportAsset, BreakwaterAsset,
+                SkyreachAsset, LanternAsset, TidegateAsset, MoonhookAsset })
                 if (!File.ReadAllText(Scene).Contains(AssetDatabase.AssetPathToGUID(asset)))
                     throw new BuildFailedException("Scene does not reference " + asset);
             Debug.Log("HXLS_VALID " + map.Id + " " + network.Id);
@@ -55,10 +59,23 @@ namespace Hxls.Editor
             Validate();
             string path = Path.GetFullPath("../builds/Windows/HxlsNext.exe");
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            var report = BuildPipeline.BuildPlayer(new[] { Scene }, path,
-                BuildTarget.StandaloneWindows64, BuildOptions.None);
-            if (report.summary.result != BuildResult.Succeeded)
-                throw new BuildFailedException(report.summary.result.ToString());
+            // Roslyn embeds a CodeView path even when PDBs are not shipped.
+            // Map the local project root only while compiling the Windows player.
+            var target = NamedBuildTarget.Standalone;
+            var previous = PlayerSettings.GetAdditionalCompilerArguments(target);
+            try
+            {
+                string map = $"/pathmap:\"{Directory.GetCurrentDirectory()}\"=.";
+                PlayerSettings.SetAdditionalCompilerArguments(target, previous.Append(map).ToArray());
+                var report = BuildPipeline.BuildPlayer(new[] { Scene }, path,
+                    BuildTarget.StandaloneWindows64, BuildOptions.None);
+                if (report.summary.result != BuildResult.Succeeded)
+                    throw new BuildFailedException(report.summary.result.ToString());
+            }
+            finally
+            {
+                PlayerSettings.SetAdditionalCompilerArguments(target, previous);
+            }
             Debug.Log("HXLS_BUILT " + path);
         }
     }
