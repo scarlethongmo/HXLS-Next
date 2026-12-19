@@ -80,6 +80,7 @@ namespace Hxls.Player
             BindSketchTools();
             BindSiteTools();
             BindPlanTools();
+            BindInspection();
             Bind("save", T("保存", "Save"), () => Save());
             Bind("save-copy", T("另存为新草稿", "Save as new draft"), () => Save(true));
             Bind("test", T("试玩", "Playtest"), Play);
@@ -178,23 +179,15 @@ namespace Hxls.Player
 
         private void OpenFile(string name) => Guard(() =>
         {
-            try
+            if (!dialogs.TryOpen(name, out var opened, out var error))
             {
-                var opened = library.Read(name);
-                if (!InCatalog) SelectFile(name);
-                if (opened.Owned) Load(opened.Draft, opened);
-                else Load(opened.Draft.CopyAs(DraftLibrary.NewId()), null);
+                if (InCatalog) ShowCatalog();
+                dialogs.OpenProblem(error);
+                return;
             }
-            catch (Exception e) when (StudioDialogs.FileError(e))
-            {
-                if (InCatalog)
-                {
-                    ShowCatalog();
-                    Note(T("无法打开这张地图，已刷新列表。", "Could not open the map. List refreshed."), true);
-                    return;
-                }
-                Hint(T("读取失败，当前地图已保留。", "Could not open the file. Your map is still here."), true);
-            }
+            if (!InCatalog) SelectFile(name);
+            if (opened.Owned) Load(opened.Draft, opened);
+            else Load(opened.Draft.CopyAs(DraftLibrary.NewId()), null);
         });
 
         private bool Save(bool copy = false)
@@ -344,6 +337,7 @@ namespace Hxls.Player
         {
             var d = Editor.Current;
             ClampPlanSelection(d.Plan);
+            RefreshInspection(d);
             canvas.Refresh();
             title.SetValueWithoutNotify(d.Title);
             speed.Set(d.TravelTicks, Seconds(d.TravelTicks) + T(" / 格", " / tile"));

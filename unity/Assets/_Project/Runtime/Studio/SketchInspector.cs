@@ -51,7 +51,10 @@ namespace Hxls.Player
             int n = graph.Points.Count, r = graph.Roads.Count, e = graph.Entrances.Count;
             Label("sketch-counts", T($"入口  {e} / 8     路点  {n} / 48     道路  {r} / 48",
                 $"Entries {e}/8     Points {n}/48     Links {r}/48"));
-            Label("sketch-check", SketchStatus(graph));
+            var focused = canvas.LocatedPoint == null ? null :
+                DraftDiagnostics.Inspect(Editor.Current).FirstOrDefault(p => p.PointId == canvas.LocatedPoint);
+            Label("sketch-check", focused == null ? SketchStatus(graph) :
+                ProblemText.Location(focused, Editor.Current) + "\n" + ProblemText.Advice(focused.Code));
             int routes = graph.Preview?.Routes.Count ?? 0;
             Label("length", ready ? T($"{routes} 条路线", routes == 1 ? "1 path" : $"{routes} paths")
                 : T($"{r} 段道路", r == 1 ? "1 link" : $"{r} links"));

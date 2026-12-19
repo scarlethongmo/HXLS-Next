@@ -138,9 +138,7 @@ namespace Hxls.Player
         {
             Show(T("草稿箱", "Drafts"), true);
             Message(T("点击地图继续编辑。示例和导入文件会以副本打开。", "Choose a map. Examples and imports open as copies."));
-            var list = new ScrollView(ScrollViewMode.Vertical);
-            list.AddToClassList("library");
-            Body(list);
+            var list = List();
             if (page == 0)
                 foreach (var sample in samples)
                     list.Add(Card(list.childCount == 0 ? "template" : "template-" + list.childCount,
@@ -153,23 +151,15 @@ namespace Hxls.Player
                 next = files.Length > PageSize;
                 foreach (var f in files.Take(PageSize))
                 {
-                    try
+                    if (!TryOpen(f.Name, out var file, out var error))
                     {
-                        var file = library.Read(f.Name);
-                        string label = file.Owned
-                            ? f.LastWriteTime.ToString("MM/dd  HH:mm") + "\n" + f.Name.Substring(0, 13)
-                            : T("导入", "Import");
-                        list.Add(Card("item-" + ++row, file.Draft, label, () => { Close(); select(file.Name); }));
+                        list.Add(error);
+                        continue;
                     }
-                    catch (Exception e) when (FileError(e))
-                    {
-                        var broken = new Label(T("无法载入 · ", "Unreadable · ") + f.Name) { enableRichText = false };
-                        broken.AddToClassList("caption");
-                        broken.AddToClassList("problem");
-                        broken.AddToClassList("tight");
-                        broken.AddToClassList("clip");
-                        list.Add(broken);
-                    }
+                    string label = file.Owned
+                        ? f.LastWriteTime.ToString("MM/dd  HH:mm") + "\n" + f.Name.Substring(0, 13)
+                        : T("导入", "Import");
+                    list.Add(Card("item-" + ++row, file.Draft, label, () => { Close(); select(file.Name); }));
                 }
             }
             catch (Exception e) when (FileError(e))

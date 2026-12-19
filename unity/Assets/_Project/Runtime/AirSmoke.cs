@@ -214,8 +214,13 @@ namespace Hxls.Player
             yield return RevealPlanControl("air-assign");
             Tap("air-assign");
             yield return null;
+            Require(root.Q("use-0-1") != null && root.Q("use-1-0") != null, "choose either air wave");
+            Tap("use-0-1");
+            yield return null;
             Require(!Editor.Dirty && Editor.Current.Plan.Waves[0].Groups.Count == 2 &&
-                root.Q("plan-timeline").resolvedStyle.display == DisplayStyle.Flex, "navigate to existing air wave");
+                root.Q("plan-timeline").resolvedStyle.display == DisplayStyle.Flex &&
+                root.Q("wave-tab-0").ClassListContains("selected") && root.Q<Label>("group-number").text.EndsWith("2"),
+                "navigate to existing air wave");
             if (preview) yield return host.CapturePreview("studio-air-waves");
             Tap("test");
             yield return null;

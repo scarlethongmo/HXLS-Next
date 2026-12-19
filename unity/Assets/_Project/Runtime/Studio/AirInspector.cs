@@ -26,10 +26,13 @@ namespace Hxls.Player
         private (int wave, int group, string label) FlightTarget(RoadPlan plan)
         {
             var waves = plan.Waves;
-            for (int w = 0; w < waves.Count; w++)
-                for (int i = 0; i < waves[w].Groups.Count; i++)
-                    if (waves[w].Groups[i].Route == routeIndex)
-                        return (w, i, T($"查看第 {w + 1} 波", $"View wave {w + 1}"));
+            var uses = DraftDiagnostics.RouteUses(Editor.Current, plan.Routes[routeIndex].Id);
+            if (uses.Count > 1) return (-1, -1, T("引用编队", "Groups"));
+            if (uses.Count == 1)
+            {
+                var use = uses[0];
+                return (use.WaveIndex, use.GroupIndex, T($"查看第 {use.WaveIndex + 1} 波", $"View wave {use.WaveIndex + 1}"));
+            }
             for (int offset = 0; offset < waves.Count; offset++)
             {
                 int w = (waveIndex + offset) % waves.Count;
@@ -45,6 +48,7 @@ namespace Hxls.Player
         {
             var plan = Editor.Current.Plan;
             var target = FlightTarget(plan);
+            if (target.wave < 0) { ShowUses(); return; }
             var result = PlanIssue.None;
             if (target.wave == plan.Waves.Count) result = Editor.AddWave(routeIndex);
             else if (target.group < 0) result = Editor.AddGroup(target.wave, routeIndex);
@@ -84,7 +88,7 @@ namespace Hxls.Player
         private static string TravelInfo(int length, int travelTicks)
         {
             string time = Seconds(RoadRoute.TravelTime(length, travelTicks));
-            return T($"{length / (float)MapPosition.Scale:0.##} 格   ·   耗时 {time}", $"{length / (float)MapPosition.Scale:0.##} tiles   ·   {time} travel");
+            return T($"{length / (float)MapPosition.Scale:0.##} 格   ·   无干扰约 {time}", $"{length / (float)MapPosition.Scale:0.##} tiles   ·   ~{time} unblocked");
         }
     }
 }

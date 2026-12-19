@@ -141,6 +141,7 @@ namespace Hxls.Player
                     Dot(p, Mint, at, size * .25f);
             }
             PaintAirHandles(p, grid);
+            PaintProgress(p, grid);
         }
     }
 }

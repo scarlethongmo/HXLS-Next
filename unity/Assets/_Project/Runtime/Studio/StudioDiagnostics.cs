@@ -1,0 +1,169 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Hxls.Content;
+using UnityEngine.UIElements;
+using static Hxls.Player.PlayerText;
+
+namespace Hxls.Player
+{
+    internal static class ProblemText
+    {
+        public static string Advice(DraftProblemCode code) => code switch
+        {
+            DraftProblemCode.GridTooShort => T("路线太短。用绘制工具连接至少两个相邻方格。", "Path too short. Draw across at least two adjacent tiles."),
+            DraftProblemCode.MissingEntrance => T("缺少入口。选择入口后点击空地或起点。", "Missing entry. Use Entry on open space or a starting point."),
+            DraftProblemCode.MissingCore => T("缺少核心。选择核心后点击空地或终点。", "Missing core. Use Core on open space or a dead end."),
+            DraftProblemCode.DeadEnd => T("断头路。从红圈继续画路，通往核心。", "Dead end. Link the circled point towards the core."),
+            DraftProblemCode.Unreachable => T("没有来路。接入一条道路，或标为入口。", "Unreachable. Link a road into this point or mark it as an entry."),
+            DraftProblemCode.Cycle => T("道路成环。删除环上的一段，让道路单向通往核心。", "Loop detected. Delete one link so roads lead to the core."),
+            DraftProblemCode.TooManyRoutes => T("自动路线超过 8 条。在编排中点「自行选路」。", "Over 8 paths. Choose Trace first in Plan."),
+            DraftProblemCode.NoSite => T("缺少部署点。在部署点页布设地面位或高台。", "No sites. Add a ground site or platform in Sites."),
+            DraftProblemCode.UnknownReference => T("找不到引用对象。请核对标识或恢复缺失对象。", "Missing reference. Check the ID or restore the missing object."),
+            DraftProblemCode.UnknownEnemy => T("未知敌种。请检查敌种标识。", "Unknown enemy. Check the enemy ID."),
+            DraftProblemCode.EnemyRouteMismatch => T("敌种与路线不符。请核对地面或空中类别。", "Enemy and route differ. Check the ground or air type."),
+            DraftProblemCode.InvalidPattern => T("波形无效。请检查预设和散列参数。", "Invalid formation. Check the preset and scatter settings."),
+            DraftProblemCode.InvalidGroup => T("编队无效。请核对人数、间隔和延迟。", "Invalid group. Check size, interval and delay."),
+            DraftProblemCode.InvalidJson => T("文件语法有误。请检查 JSON 或重新获取完整文件。", "Invalid JSON. Check the syntax or get a complete copy."),
+            DraftProblemCode.UnsupportedVersion => T("版本不兼容。请使用支持此版本的工坊。", "Unsupported version. Use a compatible studio."),
+            _ => T("地图数据无效。请检查格式和字段，或恢复备份。", "Invalid map. Check the format and fields or restore a backup.")
+        };
+
+        // Display identifiers, never arbitrary paths, control sequences or unbounded input.
+        private static string Token(string value)
+        {
+            if (value.Contains('/') || value.Contains('\\') || value.Any(char.IsControl))
+                return T("（已隐藏）", "(hidden)");
+            return value.Length <= 80 ? value : value.Substring(0, 79) + "…";
+        }
+
+        public static string Location(DraftProblem p, StageDraft draft = null)
+        {
+            var parts = new List<string>();
+            if (p.WaveIndex >= 0) parts.Add(T($"第 {p.WaveIndex + 1} 波", $"Wave {p.WaveIndex + 1}"));
+            if (p.GroupIndex >= 0) parts.Add(T($"第 {p.GroupIndex + 1} 队", $"Group {p.GroupIndex + 1}"));
+            if (p.PointId != null)
+            {
+                var point = draft?.Sketch?.Points.FirstOrDefault(x => x.Id == p.PointId);
+                if (point?.Id != null)
+                {
+                    var at = point.Value.Position;
+                    int x = at.X / MapPosition.Scale;
+                    parts.Add((x >= 26 ? "A" : "") + (char)('A' + x % 26) + (at.Y / MapPosition.Scale + 1));
+                }
+                parts.Add(T("路点 ", "Point ") + Token(p.PointId));
+            }
+            if (p.RoadId != null) parts.Add(T("道路 ", "Link ") + Token(p.RoadId));
+            if (p.RouteId != null) parts.Add(T("路线 ", "Route ") + Token(p.RouteId));
+            if (p.FieldPath != null) parts.Add(Token(p.FieldPath));
+            if (p.ReferenceId != null) parts.Add(T("失效标识 ", "Invalid ID ") + Token(p.ReferenceId));
+            return string.Join("  ·  ", parts);
+        }
+
+        public static string FileMessage(string name, DraftProblem problem)
+        {
+            string detail = problem == null
+                ? T("请检查文件权限、UTF-8 编码和 64 KiB 大小限制。", "Check access, UTF-8 encoding and the 64 KiB limit.")
+                : (Location(problem) + "\n" + Advice(problem.Code)).TrimStart();
+            return T("无法读取  ", "Unreadable  ") + System.IO.Path.GetFileName(name) + "\n" + detail;
+        }
+    }
+
+    internal sealed partial class StudioDialogs
+    {
+        public bool TryOpen(string name, out DraftFile file, out Label error)
+        {
+            error = null;
+            DraftProblem problem = null;
+            try
+            {
+                if (library.TryRead(name, out file, out problem)) return true;
+            }
+            catch (Exception e) when (FileError(e)) { file = null; }
+            error = new Label(ProblemText.FileMessage(name, problem)) { enableRichText = false };
+            error.AddToClassList("file-error");
+            return false;
+        }
+
+        public void OpenProblem(Label error)
+        {
+            Show(T("打开失败", "Could not open"));
+            Message(T("原文件和当前地图已保留。", "The file and your current map are unchanged."));
+            var list = List();
+            list.Add(error);
+            ActionButton("cancel", T("返回", "Back"));
+        }
+
+        private ScrollView List()
+        {
+            var list = new ScrollView(ScrollViewMode.Vertical) { horizontalScrollerVisibility = ScrollerVisibility.Hidden };
+            list.AddToClassList("library");
+            Body(list);
+            return list;
+        }
+
+        private void Choice(ScrollView list, string id, string title, string detail, Action select)
+        {
+            var row = new Button(() => { Close(); select(); }) { name = id };
+            row.AddToClassList("jump");
+            var text = new VisualElement { pickingMode = PickingMode.Ignore };
+            text.AddToClassList("spacer");
+            void Add(string value, string style)
+            {
+                if (value.Length == 0) return;
+                var label = new Label(value) { enableRichText = false, pickingMode = PickingMode.Ignore };
+                label.AddToClassList(style);
+                text.Add(label);
+            }
+            Add(title, "jump-title");
+            Add(detail, "body");
+            row.Add(text);
+            row.Add(new Label("›") { pickingMode = PickingMode.Ignore });
+            list.Add(row);
+        }
+
+        public void Inspect(StageDraft draft, Action<DraftProblem> locate)
+        {
+            var problems = DraftDiagnostics.Inspect(draft);
+            Show(T("地图检查", "Map check"), true);
+            Message(problems.Count == 0 ? T("可以试玩。当前地图没有阻塞问题。", "Ready to playtest. No blocking issues.")
+                : T($"有 {problems.Count} 项问题，暂时无法试玩，仍可保存。点击问题定位。",
+                    $"Playtest blocked. You can still save. Select an issue to locate it ({problems.Count})."));
+            if (problems.Count > 0)
+            {
+                var list = List();
+                foreach (var problem in problems)
+                {
+                    string location = ProblemText.Location(problem, draft);
+                    string advice = problem.Code == DraftProblemCode.GridTooShort
+                        ? draft.Route.Count == 0 ? T("尚无路线。点击方格放置入口，再拖到相邻格。", "Empty path. Place an entry and drag to the next tile.")
+                            : T("只有入口。选择相邻格作为核心。", "Entry only. Draw to an adjacent tile for the core.")
+                        : ProblemText.Advice(problem.Code);
+                    Choice(list, "issue-" + list.childCount, location, advice, () => locate(problem));
+                }
+            }
+            ActionButton("cancel", T("返回", "Back"));
+        }
+
+        public void Uses(StageDraft draft, RoadRoute route, Action<RouteUse> select)
+        {
+            var uses = DraftDiagnostics.RouteUses(draft, route.Id);
+            Show(T("引用编队", "Groups on route"));
+            Message(StudioArt.RouteLabel(route) + "\n" + (uses.Count == 0
+                ? T("尚无编队使用，可继续预览。", "No groups assigned. Preview is still available.")
+                : T("选择编队，跳转到对应波次。", "Select a group to open its wave.")));
+            if (uses.Count != 0)
+            {
+                var list = List();
+                foreach (var use in uses)
+                {
+                    int w = use.WaveIndex, g = use.GroupIndex;
+                    var group = draft.Plan.Waves[w].Groups[g];
+                    Choice(list, $"use-{w}-{g}", T($"第 {w + 1} 波   ·   第 {g + 1} 队", $"Wave {w + 1}   ·   Group {g + 1}"),
+                        $"{EnemyPicker.Name(group.Enemy)}  ×  {group.Count}", () => select(use));
+                }
+            }
+            ActionButton("cancel", T("返回", "Back"));
+        }
+    }
+}

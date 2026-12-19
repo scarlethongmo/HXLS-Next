@@ -510,6 +510,7 @@ namespace Hxls.Player
             Click("workshop");
             yield return null;
             Require(host.Studio.InCatalog, "direct trial returns to catalog");
+            yield return CheckDiagnostics();
             yield return CheckSites();
             yield return CheckPlans();
             void Create(string name)

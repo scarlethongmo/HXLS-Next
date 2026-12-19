@@ -197,3 +197,18 @@
     white-space: nowrap;
     text-overflow: ellipsis;
 }
+
+.studio #trace-guide { -unity-text-align: middle-center; white-space: normal; }
+.studio #trace-guide, .studio #route-preview {
+    height: 52px;
+    padding: 0 14px;
+    background-color: #152b3e;
+    color: #c4deec;
+    font-size: 14px;
+}
+.studio #route-progress { flex-grow: 1; margin: 0 12px; height: 30px; }
+.studio #route-progress .unity-base-slider__tracker { background-color: #557a90; height: 4px; }
+.studio #route-progress .unity-base-slider__dragger { background-color: #ffcf74; width: 16px; height: 16px; border-radius: 8px; }
+.studio #preview-percent { width: 55px; color: #ffcf74; -unity-text-align: middle-center; }
+.studio #route-uses, .studio #show-route { color: #95f1dc; height: 32px; margin-left: 8px; font-size: 14px; }
+.studio #canvas-frame.stacked #plan-info { font-size: 12px; margin-left: 6px; }

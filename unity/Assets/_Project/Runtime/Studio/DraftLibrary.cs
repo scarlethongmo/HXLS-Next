@@ -68,8 +68,14 @@ namespace Hxls.Player
                 .OrderByDescending(f => f.LastWriteTimeUtc);
         }
 
-        public DraftFile Read(string name)
+        public DraftFile Read(string name) =>
+            TryRead(name, out var file, out _) ? file : throw new InvalidDataException("Invalid draft.");
+
+        // Keep I/O failures separate from content problems. Only a parsed draft gets a revision handle.
+        public bool TryRead(string name, out DraftFile file, out DraftProblem problem)
         {
+            file = null;
+            problem = null;
             if (string.IsNullOrEmpty(name) || name != Path.GetFileName(name) ||
                 name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
                 !name.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
@@ -82,9 +88,9 @@ namespace Hxls.Player
             if (stream.Length > MaxBytes) throw new InvalidDataException("Draft exceeds 64 KiB.");
             using var reader = new StreamReader(stream, Utf8, false);
             string source = reader.ReadToEnd().TrimStart('\uFEFF');
-            if (!StageDraft.TryParse(source, out var draft, out int version))
-                throw new InvalidDataException("Invalid draft.");
-            return new DraftFile(name, source, draft, version == 2);
+            if (!StageDraft.TryParse(source, out var draft, out int version, out problem)) return false;
+            file = new DraftFile(name, source, draft, version == 2);
+            return true;
         }
 
         public DraftFile Save(StageDraft draft, DraftFile previous)

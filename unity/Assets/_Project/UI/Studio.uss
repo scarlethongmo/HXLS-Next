@@ -394,3 +394,21 @@
 .studio #inspector #site-location { font-size: 14px; }
 .studio #site-list Button { font-size: 15px; }
 .studio #site-list .number { font-size: 14px; }
+
+.studio #check-map { margin: 0 12px 0 0; height: 32px; color: #8af1d5; border-color: #34736f; }
+.studio #check-map.blocked { color: #ffce9a; border-color: #ad674f; background-color: #492f31; }
+.studio #check-map.blocked:hover { background-color: #613b38; }
+.studio .window .jump { height: auto; margin: 4px 2px; padding: 13px 16px; }
+.studio .jump .spacer { flex-basis: 0; min-width: 0; margin-right: 14px; }
+.studio .jump .jump-title { color: #86f1d8; -unity-font-style: bold; white-space: normal; margin-bottom: 4px; }
+.studio .window .jump .body { font-size: 15px; }
+.studio .file-error {
+    flex-shrink: 0;
+    white-space: normal;
+    font-size: 14px;
+    color: #ffd1b9;
+    background-color: #392b31;
+    padding: 10px;
+    margin: 4px 0;
+    border-radius: 8px;
+}
