@@ -25,6 +25,10 @@ try {
     if ($LASTEXITCODE -or $example[-1] -ne 'Victory  tick=551  defeated=10  health=2') {
         throw 'Lantern Bay replay changed.'
     }
+    $sketch = dotnet run -c Release --project tools/Sim --no-build -- examples/prism-bay.json gate tower1 tower2
+    $sketch
+    if ($LASTEXITCODE -or $sketch[-2] -ne 'wave=1  spawned=6  blocked=2' -or
+        $sketch[-1] -ne 'Victory  tick=314  defeated=6  health=3') { throw 'Prism Bay preview changed.' }
 } finally {
     Pop-Location
 }

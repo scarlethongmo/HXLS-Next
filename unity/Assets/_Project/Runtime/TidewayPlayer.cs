@@ -185,6 +185,8 @@ namespace Hxls.Player
                         T($"已出发  {battle.Spawned}      ·      拦截  {battle.Blocks} 次",
                             $"Launched  {battle.Spawned}      ·      Interceptions  {battle.Blocks}"),
                     Phase.Victory => T($"防守成功      ·      拦截 {battle.Blocks} 次", $"Victory      ·      Interceptions  {battle.Blocks}"),
+                    _ when platforms == 0 => T("核心失守     /     试着在路边留出高台空间。", "Core offline    /    Leave space for a beacon beside a road."),
+                    _ when gates == 0 => T("核心失守     /     尝试延长高台射程内的路线。", "Core offline    /    Extend the path inside beacon range."),
                     _ => T("核心失守     /     让高台覆盖阻挡位。", "Core offline    /    Cover the gate with beacons.")
                 };
                 return;

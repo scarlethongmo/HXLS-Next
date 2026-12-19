@@ -74,6 +74,7 @@ namespace Hxls.Player
             Bind("open", T("草稿箱", "Drafts"), () => dialogs.Library(samples, OpenSample, OpenFile));
             Bind("twinwake", T("双汐汇流", "Twinwake"), () => OpenSample(twinwake));
             BindNetworkTools();
+            BindSketchTools();
             Bind("save", T("保存", "Save"), () => Save());
             Bind("save-copy", T("另存为新草稿", "Save as new draft"), () => Save(true));
             Bind("test", T("试玩", "Playtest"), Play);
@@ -144,14 +145,20 @@ namespace Hxls.Player
             file = saved;
             waveIndex = groupIndex = 0;
             root.EnableInClassList("network", draft.Network != null);
+            root.EnableInClassList("sketch", draft.Sketch != null);
             Editor = new DraftEditor(draft);
             canvas.Bind(Editor);
             root.Q<ScrollView>("inspector").scrollOffset = Vector2.zero;
             Tool(false);
         }
 
-        private void NewMap(int width, int height) => Guard(() =>
-            Load(new StageDraft(DraftLibrary.NewId(), T("我的地图", "My map"), width, height), null));
+        private void NewMap(int width, int height, bool roads) => Guard(() =>
+        {
+            string id = DraftLibrary.NewId();
+            string name = T("我的地图", "My map");
+            Load(roads ? StageDraft.BlankRoads(id, name, width, height)
+                : new StageDraft(id, name, width, height), null);
+        });
 
         private void OpenSample(StageDraft sample) => Guard(() =>
             Load(sample.CopyAs(DraftLibrary.NewId()), null));
@@ -209,7 +216,9 @@ namespace Hxls.Player
         {
             string text = title.value.Trim();
             if (text.Length == 0) text = Editor.Current.Title;
-            if (Editor.Current.Network == null)
+            if (Editor.Current.Sketch != null)
+                Edit(() => Editor.SketchSettings(text, speed.Value, health.Value));
+            else if (Editor.Current.IsGrid)
                 Edit(() => Editor.Settings(text, count.Value, gap.Value, speed.Value, health.Value));
             else
                 Edit(() => Editor.GroupSettings(text, waveIndex, groupIndex, count.Value, gap.Value, delay.Value,
@@ -218,7 +227,9 @@ namespace Hxls.Player
 
         private void Edit(Action action)
         {
+            var graph = Editor.Current.Sketch;
             action();
+            if (graph != Editor.Current.Sketch) canvas.EndLink();
             Tool(erasing);
         }
 
@@ -238,7 +249,15 @@ namespace Hxls.Player
             if (issue == RouteIssue.None) { Guide(); return; }
             Hint(issue switch
             {
+                RouteIssue.Overlap when Editor.Current.Sketch != null =>
+                    T("点之间至少留半格，入口和核心之间至少留一格。", "Leave half a tile between points, one tile between entrances and the core."),
                 RouteIssue.Overlap => T("路点太近，或高台压住了道路。请留出空间。", "Separate markers and keep platforms off the road."),
+                RouteIssue.Direction => T("道路不能通向入口，也不能从核心出发。", "Roads cannot lead into an entrance or out of the core."),
+                RouteIssue.HasCore => T("已有一个核心。用移动工具拖动它，或先取消原标记。", "Use Move to drag the core, or unmark it first."),
+                RouteIssue.Repeated when Editor.Current.Sketch != null =>
+                    T("这条路已经接通。请换一个路点。", "Already connected. Choose a different point."),
+                RouteIssue.NoSpace when Editor.Current.Sketch != null =>
+                    T("最多 8 个入口、48 个路点和 48 段道路。", "Up to 8 entrances, 48 points and 48 roads."),
                 RouteIssue.Outside => T("请在地图边界内放置。", "Keep the point inside the map."),
                 RouteIssue.Protected => T("只能删除普通拐点。入口、核心、站位和路口会保留。", "Only ordinary bends can be removed. Junctions and sites are protected."),
                 RouteIssue.NoSpace when Editor.Current.Network != null => T("已达到路点或路段数量上限。", "Waypoint or road limit reached."),
@@ -257,6 +276,7 @@ namespace Hxls.Player
 
         private void Guide()
         {
+            if (Editor.Current.Sketch != null) { SketchGuide(); return; }
             if (Editor.Current.Network != null)
             {
                 Hint(T("拖动路点或站位。双击道路添加拐点，右键删除普通拐点。",
@@ -284,13 +304,15 @@ namespace Hxls.Player
             canvas.Refresh();
             title.SetValueWithoutNotify(d.Title);
             speed.Set(d.TravelTicks, Seconds(d.TravelTicks) + T(" / 格", " / tile"));
-            Label("speed-caption", d.Network != null ? T("单位耗时 (帧)", "Travel (ticks)") : T("每格耗时 (帧)", "Tile time (ticks)"));
+            Label("speed-caption", !d.IsGrid ? T("单位耗时 (帧)", "Travel (ticks)") : T("每格耗时 (帧)", "Tile time (ticks)"));
+            Label("wave-heading", d.Sketch != null ? T("试玩设置", "Playtest") : T("波次设置", "Wave settings"));
             health.Set(d.Health);
             bool pending = Editor.Dirty || file == null;
             Label("saved", pending ? T("未保存", "Unsaved") : T("已保存", "Saved"));
             root.Q("saved").EnableInClassList("pending", pending);
             Label("dimensions", $"{d.Width} × {d.Height}");
-            if (d.Network != null) RefreshNetwork(d);
+            if (d.Sketch != null) RefreshSketch(d.Sketch);
+            else if (d.Network != null) RefreshNetwork(d);
             else
             {
                 count.Set(d.WaveSize, maximum: StageDraft.MaxWave);
@@ -310,6 +332,7 @@ namespace Hxls.Player
         private void Timeline(MeshGenerationContext c)
         {
             var d = Editor.Current;
+            if (d.Sketch != null) return;
             var r = c.visualElement.contentRect;
             if (d.Network != null) { NetworkTimeline(c.painter2D, r, d); return; }
             float travel = Mathf.Max(0, d.Route.Count - 1) * d.TravelTicks;
@@ -351,6 +374,7 @@ namespace Hxls.Player
             if (keys.escapeKey.wasPressedThisFrame)
             {
                 if (typing) CommitFields();
+                else if (canvas.Linking) { canvas.EndLink(); Refresh(); Guide(); }
                 else { canvas.Finish(); Leave(); }
             }
             else if (keys.f5Key.wasPressedThisFrame) { CommitFields(); Play(); }

@@ -47,6 +47,28 @@ namespace Hxls.Tests
         }
 
         [Test]
+        public void RoadSketchSavesWithoutCoreAndBuildsAPreviewWhenReopened()
+        {
+            var source = StageDraft.BlankRoads(DraftLibrary.NewId(), "路网", 8, 6);
+            var e = new DraftEditor(source);
+            Assert.AreEqual(RouteIssue.None, e.PlacePoint(PointKind.Entrance, 59, 120, false, out int start));
+            Assert.AreEqual(RouteIssue.None, e.PlacePoint(PointKind.Waypoint, 415, 246, true, out int mid, start));
+            var file = library.Save(e.Current, null);
+            var fresh = library.Read(file.Name);
+            Assert.AreEqual(SketchIssue.MissingCore, fresh.Draft.Sketch.Issue);
+            Assert.Throws<InvalidDataException>(() => Stage.Parse(fresh.Source));
+            var edit = new DraftEditor(fresh.Draft);
+            Assert.AreEqual(RouteIssue.None, edit.PlacePoint(PointKind.Core, 749, 250, false, out int end, mid));
+            var ready = library.Save(edit.Current, fresh);
+            var preview = Stage.Parse(ready.Source).Network;
+            CollectionAssert.AreEqual(new[] { start, mid, end }, preview.Routes.Single().Nodes);
+            Assert.AreEqual(3, library.Read(file.Name).Draft.Sketch.Points.Count);
+            Assert.AreEqual(450, preview.Points[mid].Position.X);
+            Assert.AreEqual(59, preview.Points[start].Position.X);
+            Assert.Throws<DraftConflictException>(() => library.Save(source, fresh));
+        }
+
+        [Test]
         public void SaveReopenAndReplaceAnIncompleteMap()
         {
             var first = library.Save(draft, null);

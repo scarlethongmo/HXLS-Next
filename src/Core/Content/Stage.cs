@@ -14,7 +14,7 @@ namespace Hxls.Content
         public int Width => snapshot.Width;
         public int Height => snapshot.Height;
         public IReadOnlyList<int> Route => snapshot.Route;
-        public RoadNetwork Network => snapshot.Network;
+        public RoadNetwork Network => snapshot.Network ?? snapshot.Sketch?.Preview;
         public int UnitCount => snapshot.UnitCount;
         public int WaveSize => snapshot.WaveSize;
         public int SpawnInterval => snapshot.SpawnInterval;
@@ -25,7 +25,8 @@ namespace Hxls.Content
         {
             if (draft == null) throw new ArgumentNullException(nameof(draft));
             if (!draft.IsPlayable)
-                throw new InvalidDataException("route needs two or more cells");
+                throw new InvalidDataException(draft.Sketch == null ? "route needs two or more cells" :
+                    $"Road sketch is incomplete: {draft.Sketch.Issue}");
             snapshot = draft;
         }
 

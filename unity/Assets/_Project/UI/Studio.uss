@@ -240,3 +240,32 @@
 .studio.network.compact #map-title { margin-top: 8px; }
 .studio.network.compact #group-picker { margin-top: 8px; }
 .studio.network.compact #inspector { padding-top: 15px; padding-bottom: 15px; }
+
+.studio #modes { margin-bottom: 16px; }
+.studio #modes Button { flex-grow: 1; flex-basis: 0; height: 54px; }
+.studio #modes Button.selected { background-color: #1b494b; color: #79f4d6; border-color: #45bda7; }
+.studio .sketch-only { display: none; }
+.studio.sketch .sketch-only { display: flex; flex-shrink: 0; }
+.studio.sketch #draw, .studio.sketch #erase, .studio.sketch #clear, .studio.sketch #timeline,
+.studio.sketch #count-row, .studio.sketch #gap-row { display: none; }
+.studio.sketch .route-badge { color: #102a3d; -unity-font-style: bold; }
+.studio.sketch .tools Button { padding: 0 10px; margin: 0 1px; font-size: 17px; }
+.studio.sketch .tools .separator { margin: 0 12px; }
+.studio.sketch .tools .with-text { margin-right: 7px; }
+.studio.sketch .tools #remove.selected { background-color: #523243; color: #ffb8a7; border-color: #804555; }
+.studio.sketch .map-footer { padding: 0 20px; font-size: 16px; }
+.studio.sketch #crossing-symbol, .studio.sketch #junction-symbol { margin-left: 22px; }
+.studio.sketch #inlet { margin-right: 22px; }
+.studio.sketch .divider { margin: 18px 0; }
+.studio.sketch #sketch-counts { margin: 12px 0 10px; font-size: 16px; color: #afc8d9; }
+.studio.sketch #network-state { padding: 4px 9px; border-radius: 6px; font-size: 16px; background-color: #443836; color: #ffcd92; }
+.studio.sketch #network-state.ready { background-color: #173f45; color: #75e9cb; }
+.studio.sketch #sketch-help { background-color: #0e1e2d; padding: 15px 17px; margin-top: 18px; border-radius: 12px; }
+.studio.sketch #tip-heading { color: #79e9d2; margin-bottom: 7px; font-size: 17px; -unity-font-style: bold; }
+.studio.sketch .body { font-size: 17px; }
+.studio.sketch .stepper { max-height: 64px; margin-top: 10px; }
+.studio.sketch.compact .divider { margin: 12px 0; }
+.studio.sketch.compact #map-title { margin-top: 10px; }
+.studio.sketch.compact #sketch-help { padding: 11px 14px; margin-top: 12px; }
+.studio.sketch.compact .stepper { max-height: 50px; margin-top: 6px; }
+.studio.sketch.compact .body { font-size: 16px; }

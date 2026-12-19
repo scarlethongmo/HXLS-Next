@@ -56,7 +56,9 @@ namespace Hxls.Player
             canvas.generateVisualContent += context =>
             {
                 if (editor == null) return;
-                if (editor.Current.Network != null)
+                if (editor.Current.Sketch != null)
+                    PaintSketch(context.painter2D, Layout, editor.Current.Sketch, this);
+                else if (editor.Current.Network != null)
                     PaintNetwork(context.painter2D, Layout, editor.Current.Network, Snap, Ranges, hover, false);
                 else Paint(context.painter2D, Layout, editor.Current, hover, rejected, eraser);
             };
@@ -66,7 +68,7 @@ namespace Hxls.Player
             canvas.RegisterCallback<PointerUpEvent>(e =>
             {
                 if (pointer != e.pointerId) return;
-                if (editor.Current.Network != null)
+                if (!editor.Current.IsGrid)
                 {
                     DragPoint(e.localPosition);
                     Finish();
@@ -78,7 +80,7 @@ namespace Hxls.Player
             });
             canvas.RegisterCallback<PointerCancelEvent>(e => { if (pointer == e.pointerId) Finish(); });
             canvas.RegisterCallback<PointerCaptureOutEvent>(e => { if (pointer == e.pointerId) Finish(); });
-            canvas.RegisterCallback<PointerLeaveEvent>(_ => { hover = -1; canvas.MarkDirtyRepaint(); });
+            canvas.RegisterCallback<PointerLeaveEvent>(_ => { hover = -1; inside = false; canvas.MarkDirtyRepaint(); });
         }
 
         public void Bind(DraftEditor next)
@@ -88,16 +90,35 @@ namespace Hxls.Player
             Snap = false;
             Ranges = true;
             hover = rejected = -1;
+            EndLink();
+            Tool = next.Current.Sketch?.Entrances.Count == 0 ? SketchTool.Entrance : SketchTool.Link;
             Refresh();
         }
 
         public void Refresh()
         {
-            if (drawn == null || drawn.Width != editor.Current.Width || drawn.Height != editor.Current.Height ||
-                (drawn != editor.Current && (drawn.Network != null || editor.Current.Network != null)))
-                Axes();
+            if (LabelsChanged(editor.Current)) Axes();
             drawn = editor.Current;
             canvas.MarkDirtyRepaint();
+        }
+
+        // Keep the axis labels alive through drags. Only the entrance badges can
+        // move while editing a sketch at a fixed size.
+        private bool LabelsChanged(StageDraft next)
+        {
+            if (drawn == next) return false;
+            if (drawn == null || drawn.Width != next.Width || drawn.Height != next.Height) return true;
+            var a = drawn.Sketch;
+            var b = next.Sketch;
+            if (a == null || b == null) return !drawn.IsGrid || !next.IsGrid;
+            if (a.Entrances.Count != b.Entrances.Count) return true;
+            for (int i = 0; i < a.Entrances.Count; i++)
+            {
+                var before = a.Points[a.Entrances[i]].Position;
+                var after = b.Points[b.Entrances[i]].Position;
+                if (before.X != after.X || before.Y != after.Y) return true;
+            }
+            return false;
         }
 
         public void SetEraser(bool enabled)
@@ -123,6 +144,11 @@ namespace Hxls.Player
         private void Down(PointerDownEvent e)
         {
             if (pointer >= 0 || e.button > 1 || editor == null) return;
+            if (editor.Current.Sketch != null)
+            {
+                SketchDown(e);
+                return;
+            }
             if (editor.Current.Network != null)
             {
                 PointDown(e);
@@ -141,12 +167,13 @@ namespace Hxls.Player
         private void Move(PointerMoveEvent e)
         {
             if (editor == null) return;
-            if (editor.Current.Network != null)
+            if (!editor.Current.IsGrid)
             {
                 if (pointer == e.pointerId) DragPoint(e.localPosition);
                 else
                 {
                     hover = PickPoint(e.localPosition);
+                    if (editor.Current.Sketch != null) HoverSketch(e.localPosition);
                     canvas.MarkDirtyRepaint();
                 }
                 return;
@@ -197,6 +224,10 @@ namespace Hxls.Player
                 Caption((y + 1).ToString(), new Vector2(grid.Origin.x - 20, grid.Center(y * grid.Width).y));
             }
             var network = editor.Current.Network;
+            var sketch = editor.Current.Sketch;
+            if (sketch != null && grid.Pitch >= 26)
+                for (int i = 0; i < sketch.Entrances.Count; i++)
+                    Caption(((char)('A' + i)).ToString(), grid.At(sketch.Points[sketch.Entrances[i]].Position), true);
             if (network == null || grid.Pitch < 26) return;
             var seen = new HashSet<int>();
             for (int i = 0; i < network.Routes.Count; i++)
@@ -212,6 +243,11 @@ namespace Hxls.Player
             {
                 var grid = new Grid(target.contentRect, draft, 4);
                 var p = c.painter2D;
+                if (draft.Sketch != null)
+                {
+                    PaintSketch(p, grid, draft.Sketch, null);
+                    return;
+                }
                 if (draft.Network != null)
                 {
                     PaintNetwork(p, grid, draft.Network, false, false, -1, true);

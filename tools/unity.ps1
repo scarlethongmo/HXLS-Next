@@ -73,11 +73,18 @@ if ($Task -eq 'Test') {
     if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_TWINWAKE Passed' -SimpleMatch -Quiet)) {
         throw "Twinwake regression did not pass. See $log"
     }
+    if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_SKETCH Passed' -SimpleMatch -Quiet)) {
+        throw "Free road creation did not pass. See $log"
+    }
+    if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_PRISM_IMPORT Passed' -SimpleMatch -Quiet)) {
+        throw "Free road example does not match the studio. Check examples/prism-bay.json and $log"
+    }
     $pictures = @()
     if ($Task -eq 'Preview') { $pictures = @('tideway') }
     if ($Task -eq 'Studio' -and !$Headless) {
         $pictures = @('studio', 'studio-import', 'studio-new', 'studio-error', 'studio-library', 'studio-trial',
-            'studio-large', 'lantern-bay', 'studio-twinwake', 'twinwake-deploy', 'twinwake')
+            'studio-large', 'lantern-bay', 'studio-twinwake', 'twinwake-deploy', 'twinwake',
+            'studio-roads', 'studio-unfinished', 'studio-sketch', 'studio-junction', 'prism-bay')
     }
     foreach ($picture in $pictures) {
         $file = Get-Item "$logs/$picture.png"

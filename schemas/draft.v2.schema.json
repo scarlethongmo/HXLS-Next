@@ -1,6 +1,37 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "HXLS Next · editable road network",
-  "description": "The waypoint editor preserves a connected playable network at each revision.",
-  "$ref": "stage.v2.schema.json"
+  "description": "An authored stage or an editable graph. Only the latter can have unfinished paths.",
+  "oneOf": [
+    { "$ref": "stage.v2.schema.json" },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["formatVersion", "draftType", "id", "title", "width", "height", "health",
+                   "travelTicks", "core", "entrances", "points", "roads"],
+      "properties": {
+        "formatVersion": { "const": 2 },
+        "draftType": { "const": "sketch" },
+        "id": { "$ref": "stage.v2.schema.json#/properties/id" },
+        "title": { "$ref": "stage.v2.schema.json#/properties/title" },
+        "width": { "$ref": "stage.v2.schema.json#/properties/width" },
+        "height": { "$ref": "stage.v2.schema.json#/properties/height" },
+        "health": { "$ref": "stage.v2.schema.json#/properties/health" },
+        "travelTicks": { "$ref": "stage.v2.schema.json#/properties/travelTicks" },
+        "core": { "oneOf": [{ "type": "null" }, { "$ref": "stage.v2.schema.json#/$defs/key" }] },
+        "entrances": {
+          "type": "array", "maxItems": 8, "uniqueItems": true,
+          "items": { "$ref": "stage.v2.schema.json#/$defs/key" }
+        },
+        "points": {
+          "type": "array", "maxItems": 48,
+          "items": { "$ref": "stage.v2.schema.json#/$defs/point" }
+        },
+        "roads": {
+          "type": "array", "maxItems": 48,
+          "items": { "$ref": "stage.v2.schema.json#/$defs/road" }
+        }
+      }
+    }
+  ]
 }

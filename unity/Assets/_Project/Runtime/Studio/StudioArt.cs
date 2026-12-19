@@ -15,6 +15,13 @@ namespace Hxls.Player
 
         public static Color Branch(int index) => index % 2 == 0 ? Coral : Blue;
 
+        public static void Junction(Painter2D p, Vector2 at, float size)
+        {
+            Dot(p, Mint, at, size);
+            Dot(p, Ink, at, size * .73f);
+            Dot(p, Mint, at, size * .4f);
+        }
+
         public static void Post(Painter2D p, Vector2 at, float size, bool gate)
         {
             if (!gate)
@@ -110,7 +117,16 @@ namespace Hxls.Player
                 case "twinwake":
                     Draw(V(2,4), V(6,4), V(12,11), V(20,11)); Draw(V(2,18), V(6,18), V(12,11));
                     Draw(V(17,8), V(20,11), V(17,14)); break;
-                case "snap":
+                case "place-entry": Marker(p, V(11,11),9,true); break;
+                case "place-core": Marker(p, V(11,11),10,false); break;
+                case "link":
+                    Draw(V(3,17), V(11,5), V(19,13));
+                    Dot(p,c,V(3,17),3); Dot(p,c,V(11,5),3); Dot(p,c,V(19,13),3); break;
+                case "move-point":
+                    Draw(V(11,2),V(11,20)); Draw(V(2,11),V(20,11));
+                    Draw(V(8,5),V(11,2),V(14,5)); Draw(V(8,17),V(11,20),V(14,17));
+                    Draw(V(5,8),V(2,11),V(5,14)); Draw(V(17,8),V(20,11),V(17,14)); break;
+                case "sketch-snap": case "snap":
                     Draw(V(7,2), V(7,20)); Draw(V(15,2), V(15,20));
                     Draw(V(2,7), V(20,7)); Draw(V(2,15), V(20,15)); break;
                 case "ranges":
@@ -136,7 +152,7 @@ namespace Hxls.Player
                     float X(float x) => icon == "undo" ? x : 22 - x;
                     Draw(V(X(9),3), V(X(3),9), V(X(9),15));
                     Draw(V(X(3),9), V(X(15),9), V(X(19),13), V(X(19),18)); break;
-                case "clear":
+                case "remove": case "clear":
                     Draw(V(3,6), V(19,6)); Draw(V(8,3), V(14,3));
                     Draw(V(5,6), V(6,19), V(16,19), V(17,6));
                     Draw(V(9,10), V(9,15)); Draw(V(13,10), V(13,15)); break;

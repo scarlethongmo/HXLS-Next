@@ -29,7 +29,8 @@ namespace Hxls.Tests
                 var tree = hud.visualTreeAsset.CloneTree();
                 foreach (var id in new[] { "start", "reset", "workshop", "pace", "draw", "erase", "clear",
                     "undo", "redo", "save", "save-copy", "new", "open", "test", "exit", "snap", "ranges",
-                    "prev-group", "next-group", "twinwake" }) Assert.IsNotNull(tree.Q<Button>(id));
+                    "prev-group", "next-group", "twinwake", "place-entry", "place-core", "link",
+                    "move-point", "remove", "sketch-snap" }) Assert.IsNotNull(tree.Q<Button>(id));
                 Assert.IsNotNull(tree.Q<TextField>("map-title"));
                 Assert.IsNotNull(tree.Q<ScrollView>("inspector"));
                 Assert.IsNotNull(tree.Q("map"));
@@ -61,6 +62,32 @@ namespace Hxls.Tests
             Assert.AreEqual(stops, battle.Defeated);
             Assert.AreEqual(health, battle.Health);
             Assert.AreEqual(held, battle.Blocks);
+        }
+
+        [Test]
+        public void CrossingRequiresInteriorIntersectionInBothRoads()
+        {
+            var e = new Content.DraftEditor(Content.StageDraft.BlankRoads("local:lines", "Lines", 8, 7));
+            void Point(int x, int y, int from = -1) => Assert.AreEqual(Content.RouteIssue.None,
+                e.PlacePoint(Content.PointKind.Waypoint, x, y, false, out _, from));
+            Point(50, 50);
+            Point(650, 650, 0);
+            Point(50, 650);
+            Point(650, 50, 2);
+            Point(50, 150);
+            Point(550, 650, 4);
+            Point(450, 450);
+            Point(750, 450, 6);
+            e.Connect(1, 2);
+            var points = e.Current.Sketch.Points;
+            var roads = e.Current.Sketch.Roads;
+            Assert.IsTrue(RoadGeometry.Crossing(points, roads[0], roads[1], out float along));
+            Assert.AreEqual(.5f, along);
+            Assert.IsTrue(RoadGeometry.Crossing(points, roads[1], roads[0], out _));
+            Assert.IsFalse(RoadGeometry.Crossing(points, roads[0], roads[2], out _), "parallel");
+            Assert.IsFalse(RoadGeometry.Crossing(points, roads[0], roads[3], out _), "touching end");
+            Assert.IsFalse(RoadGeometry.Crossing(points, roads[0], roads[4], out _), "shared node");
+            Assert.IsFalse(RoadGeometry.Crossing(points, roads[3], roads[1], out _), "only infinite lines cross");
         }
 
         [Test]

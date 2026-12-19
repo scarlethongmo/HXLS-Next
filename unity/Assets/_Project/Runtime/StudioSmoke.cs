@@ -226,6 +226,188 @@ namespace Hxls.Player
             Debug.Log("HXLS_TWINWAKE Passed speeds=1,2,4 shots=44 blocks=7 tick=592 noGate=662");
         }
 
+        private void Point(int x, int y, bool right = false)
+        {
+            var map = root.Q("map");
+            var cursor = host.Studio.PanelPoint(new MapPosition(x, y));
+            Require(root.panel.Pick(cursor) == map, $"map hit {x}, {y}");
+            Event Pointer(EventType type) => new Event { type = type, button = right ? 1 : 0,
+                clickCount = 1, mousePosition = cursor };
+            using (var move = PointerMoveEvent.GetPooled(Pointer(EventType.MouseMove))) map.SendEvent(move);
+            using (var down = PointerDownEvent.GetPooled(Pointer(EventType.MouseDown))) map.SendEvent(down);
+            using (var up = PointerUpEvent.GetPooled(Pointer(EventType.MouseUp))) map.SendEvent(up);
+        }
+
+        private IEnumerator PrismBay()
+        {
+            Tap("new");
+            yield return null;
+            Tap("road-mode");
+            root.Q<IntegerField>("width").value = 11;
+            root.Q<IntegerField>("height").value = 7;
+            yield return null;
+            if (preview) yield return host.CapturePreview("studio-roads");
+            Tap("create");
+            yield return null;
+            yield return null;
+            Require(Editor.Current.Sketch?.Points.Count == 0 && !root.Q("test").enabledSelf,
+                "blank road sketch");
+            root.Q<TextField>("map-title").value = PlayerText.T("折光湾", "Prism Bay");
+            // Default tools let a beginner finish a map without switching tools for each bend.
+            Point(150, 250);
+            Point(450, 250);
+            Tap("place-core");
+            Point(850, 250);
+            Require(Editor.Current.Sketch.Preview?.Routes.Single().Nodes.Count == 3, "finish with core tool");
+            Tap("place-entry");
+            Point(650, 550);
+            Point(650, 250);
+            Require(Editor.Current.Sketch.Preview?.Routes.Count == 2 && Editor.Current.Sketch.Points.Count == 5,
+                "merge into the middle of a road");
+            for (int i = 0; i < 5; i++) Click("undo");
+            Require(Editor.Current.Sketch.Points.Count == 0, "undo all starter edits");
+            Tap("place-core");
+            Point(1050, 350);
+            Tap("place-entry");
+            Point(50, 150);
+            Point(250, 150);
+            Point(650, 550);
+            Point(850, 350);
+            Point(850, 350, true);
+            Require(Editor.Current.Sketch.Issue == SketchIssue.DeadEnd &&
+                Editor.Current.Sketch.ProblemPoint == 4 && !root.Q("test").enabledSelf, "unfinished branch");
+            Tap("save");
+            string saved = files.Files().Single().Name;
+            var first = files.Read(saved);
+            Require(first.Draft.ToJson() == Editor.Current.ToJson() && !Editor.Dirty, "save half-built network");
+            yield return null;
+            if (preview) yield return host.CapturePreview("studio-unfinished");
+
+            Tap("twinwake");
+            yield return null;
+            Tap("open");
+            yield return null;
+            yield return null;
+            Tap("item-1");
+            yield return null;
+            Require(Editor.Current.ToJson() == first.Draft.ToJson(), "reopen graph without a preview");
+            Tap("sketch-snap");
+            Tap("link");
+            Point(850, 350);
+            Point(1050, 350);
+            Require(Editor.Current.IsPlayable, "first complete route");
+            Tap("place-entry");
+            Point(50, 550);
+            Point(250, 550);
+            Point(650, 150);
+            Point(850, 350);
+            Point(250, 150);
+            Point(850, 50);
+            Point(850, 350);
+            var drawn = Editor.Current;
+            var graph = drawn.Sketch;
+            Require(graph.Points.Count == 9 && graph.Roads.Count == 9 &&
+                graph.Preview?.Routes.Count == 3 && root.Q("test").enabledSelf, "fork and overpass");
+            Require(graph.Preview.Routes.All(r => r.Roads.Last() == 3), "shared final road");
+            yield return null;
+            if (preview) yield return host.CapturePreview("studio-sketch");
+            Point(431, 328);
+            Require(Editor.Current.Sketch.Preview?.Routes.Count == 5 &&
+                Editor.Current.Sketch.Roads.Count == 11, "click crossing connects both roads");
+            Point(450, 350, true);
+            yield return null;
+            if (preview) yield return host.CapturePreview("studio-junction");
+            Tap("undo");
+            Require(Editor.Current == drawn, "one undo separates the roads");
+            Tap("redo");
+            Require(Editor.Current.Sketch.Preview?.Routes.Count == 5, "redo junction");
+            Tap("undo");
+            Tap("move-point");
+            MovePoint(new MapPosition(650, 150), new MapPosition(550, 150));
+            Tap("link");
+            Point(421, 321);
+            Require(Editor.Current.Sketch.Preview?.Routes.Count == 5 &&
+                Editor.Current.Sketch.Points[9].Position.Equals(new MapPosition(450, 350)),
+                "snap an off-centre intersection without losing either road");
+            Tap("undo");
+            Tap("undo");
+            Require(Editor.Current == drawn, "restore crossing");
+            Tap("remove");
+            Point(950, 350);
+            Require(Editor.Current.Sketch.Roads.Count == 8 && !Editor.Current.IsPlayable, "delete road only");
+            Tap("undo");
+            Point(850, 350);
+            Require(Editor.Current.Sketch.Roads.Count == 5 && !Editor.Current.IsPlayable, "delete junction");
+            Tap("undo");
+            Tap("move-point");
+            Tap("sketch-snap");
+            var before = new MapPosition(850, 50);
+            MovePoint(before, new MapPosition(719, 82));
+            Require(Editor.Current.Sketch.Points[8].Position.Equals(new MapPosition(719, 82)), "free move");
+            Tap("undo");
+            Tap("sketch-snap");
+            MovePoint(before, new MapPosition(721, 82));
+            Require(Editor.Current.Sketch.Points[8].Position.Equals(new MapPosition(750, 50)), "snap move");
+            Tap("undo");
+            Tap("sketch-snap");
+            Click("health-plus");
+            Require(Editor.Current.Health == 4 && Editor.Current.Sketch == graph, "sketch settings");
+            Click("undo");
+            Require(Editor.Current == drawn && Editor.CanRedo, "back to authored graph");
+            Tap("save");
+            Require(files.Read(saved).Draft.ToJson() == drawn.ToJson(), "overwrite saved sketch");
+            Tap("test");
+            yield return null;
+            host.Advance(0);
+            var b = host.ActiveBattle;
+            Require(b.Map.Network.Sites.Count == 3 && b.Map.Network.Routes.Count == 3, "derived playtest");
+            for (int i = 0; i < 3; i++)
+                Require(host.PointAtBoard(host.ScreenPoint(i), true) == i, "automatic site picking");
+            Click("start");
+            for (int i = 0; i < 26; i++) { host.Advance(5); if (preview) yield return null; }
+            if (preview) yield return host.CapturePreview("prism-bay");
+            host.Advance(800);
+            Require(b.State == Phase.Victory && b.Tick == 314 && b.Blocks == 2 && b.Defeated == 6 && b.Health == 3,
+                "Prism Bay replay");
+            Click("workshop");
+            yield return null;
+            Require(Editor.Current == drawn && Editor.CanRedo && !Editor.Dirty, "restore road history");
+            Click("open");
+            yield return null;
+            Click("template");
+            yield return null;
+            Require(Editor.Current.IsGrid, "back to grid mode");
+            File.Delete(Path.Combine(files.Folder, saved));
+            if (File.Exists("examples/prism-bay.json"))
+            {
+                var import = File.ReadAllText("examples/prism-bay.json");
+                string path = Path.Combine(files.Folder, "prism-bay.json");
+                File.WriteAllText(path, import);
+                Click("open");
+                yield return null;
+                yield return null;
+                Tap("item-1");
+                yield return null;
+                var copy = Editor.Current;
+                Require(copy.Sketch?.Preview?.Routes.Count == 3 && copy.Id.StartsWith("local:", StringComparison.Ordinal),
+                    "import a road sketch as a copy");
+                Require(graph.Points.Select(p => p.Position).SequenceEqual(copy.Sketch.Points.Select(p => p.Position)) &&
+                    graph.Roads.Select(r => (r.From, r.To)).SequenceEqual(copy.Sketch.Roads.Select(r => (r.From, r.To))),
+                    "every point and link matches the example");
+                Click("save");
+                Require(File.ReadAllText(path) == import, "keep sketch import intact");
+                string local = files.Files().Single(f => f.Name != "prism-bay.json").FullName;
+                Click("open");
+                yield return null;
+                Click("template");
+                yield return null;
+                File.Delete(local);
+                File.Delete(path);
+                Debug.Log("HXLS_PRISM_IMPORT Passed");
+            }
+            Debug.Log("HXLS_SKETCH Passed paths=3 joined=5 units=6 blocks=2 tick=314");
+        }
+
         private IEnumerator ImportExample()
         {
             files.EnsureFolder();
@@ -290,6 +472,7 @@ namespace Hxls.Player
 
             if (File.Exists("examples/lantern-bay.json")) yield return ImportExample();
             yield return Twinwake();
+            yield return PrismBay();
             Tap("new");
             yield return null;
             if (preview) yield return host.CapturePreview("studio-new");

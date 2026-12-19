@@ -146,6 +146,7 @@ namespace Hxls.Content
     public sealed class RoadNetwork
     {
         public const int MaxGroupSize = 25, MaxDelay = 900, MaxPoints = 48, MaxRoads = 48, MaxSteps = 48;
+        public const int MaxRoutes = 8, MaxGroups = 4;
         public IReadOnlyList<Waypoint> Points { get; }
         public IReadOnlyList<Road> Roads { get; }
         public IReadOnlyList<RoadRoute> Routes { get; }
@@ -176,7 +177,7 @@ namespace Hxls.Content
         public bool IsEntrance(int point) => Routes.Any(r => r.Nodes[0] == point);
 
         // A stand needs room beside the road. Compare squared distances without rounding a projection.
-        private static bool NearRoad(MapPosition p, MapPosition a, MapPosition b)
+        internal static bool NearRoad(MapPosition p, MapPosition a, MapPosition b)
         {
             long dx = b.X - a.X, dy = b.Y - a.Y, x = p.X - a.X, y = p.Y - a.Y;
             long dot = x * dx + y * dy, length2 = dx * dx + dy * dy;
@@ -187,15 +188,21 @@ namespace Hxls.Content
             return cross * cross < clearance2 * length2;
         }
 
-        internal bool Fits(IReadOnlyList<Waypoint> points)
+        internal static bool Spaced(IReadOnlyList<Waypoint> points, Func<int, bool> marker)
         {
             for (int i = 0; i < points.Count; i++)
                 for (int j = 0; j < i; j++)
                 {
                     int square = points[i].Position.DistanceSquared(points[j].Position);
                     if (square < 50 * 50) return false;
-                    if (square < 100 * 100 && IsMarker(i) && IsMarker(j)) return false;
+                    if (square < 100 * 100 && marker(i) && marker(j)) return false;
                 }
+            return true;
+        }
+
+        internal bool Fits(IReadOnlyList<Waypoint> points)
+        {
+            if (!Spaced(points, IsMarker)) return false;
             foreach (var site in Sites)
                 if (site.Kind == SiteKind.Platform)
                     foreach (var road in Roads)
@@ -216,7 +223,7 @@ namespace Hxls.Content
             return new RoadNetwork(updated, Roads, Array.AsReadOnly(routes), Sites, Waves, Core);
         }
 
-        private static string FreshId(string prefix, IEnumerable<string> existing)
+        internal static string FreshId(string prefix, IEnumerable<string> existing)
         {
             var used = new HashSet<string>(existing);
             for (int i = 1; ; i++)

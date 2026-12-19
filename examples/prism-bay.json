@@ -1,0 +1,34 @@
+{
+  "formatVersion": 2,
+  "draftType": "sketch",
+  "id": "examples:prism-bay",
+  "title": "折光湾 · Prism Bay",
+  "width": 11,
+  "height": 7,
+  "health": 3,
+  "travelTicks": 16,
+  "entrances": ["north", "south"],
+  "core": "light",
+  "points": [
+    { "id": "light", "x": 1050, "y": 350 },
+    { "id": "north", "x": 50, "y": 150 },
+    { "id": "fork",  "x": 250, "y": 150 },
+    { "id": "ebb",   "x": 650, "y": 550 },
+    { "id": "join",  "x": 850, "y": 350 },
+    { "id": "south", "x": 50, "y": 550 },
+    { "id": "turn",  "x": 250, "y": 550 },
+    { "id": "flow",  "x": 650, "y": 150 },
+    { "id": "cape",  "x": 850, "y": 50 }
+  ],
+  "roads": [
+    { "id": "r1", "from": "north", "to": "fork" },
+    { "id": "r2", "from": "fork",  "to": "ebb" },
+    { "id": "r3", "from": "ebb",   "to": "join" },
+    { "id": "r4", "from": "join",  "to": "light" },
+    { "id": "r5", "from": "south", "to": "turn" },
+    { "id": "r6", "from": "turn",  "to": "flow" },
+    { "id": "r7", "from": "flow",  "to": "join" },
+    { "id": "r8", "from": "fork",  "to": "cape" },
+    { "id": "r9", "from": "cape",  "to": "join" }
+  ]
+}

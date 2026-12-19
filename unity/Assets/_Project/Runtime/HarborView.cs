@@ -9,6 +9,7 @@ namespace Hxls.Player
         private const string Sky = "72CAFF", Slate = "254459", Rim = "618399";
         private Transform[] vacant;
         private Transform reach;
+        private readonly Dictionary<RoadRoute, int> sources = new Dictionary<RoadRoute, int>();
 
         private Vector3 World(MapPosition p) => new Vector3(
             p.X / (float)MapPosition.Scale - map.Width * .5f, 0, map.Height * .5f - p.Y / (float)MapPosition.Scale);
@@ -22,12 +23,8 @@ namespace Hxls.Player
             return Node(site.Point) + Vector3.up * (site.Kind == SiteKind.Block ? .09f : .25f);
         }
 
-        private string RouteColor(RoadRoute route)
-        {
-            for (int i = 0; i < map.Network.Routes.Count; i++)
-                if (map.Network.Routes[i] == route) return i % 2 == 0 ? Coral : Sky;
-            return Teal;
-        }
+        private static string LaneColor(int source) => source < 0 ? Teal : source % 2 == 0 ? Coral : Sky;
+        private string RouteColor(RoadRoute route) => LaneColor(sources[route]);
 
         private Transform Disk(string name, Vector3 center, float width, float height, string color) =>
             Shape(name, PrimitiveType.Cylinder, center, new Vector3(width, height/2, width), color);
@@ -54,24 +51,55 @@ namespace Hxls.Player
                 Shape("Ripple", PrimitiveType.Cube, at, new Vector3(.2f+i%5*.1f,.012f,.036f),
                     i%3 == 0 ? "34728A" : "2A5C72");
             }
-            var owners = new Dictionary<int, RoadRoute>();
+            var entries = new Dictionary<int, int>();
+            var owners = new Dictionary<int, int>();
             foreach (var route in net.Routes)
+            {
+                int entry = route.Nodes[0];
+                if (!entries.ContainsKey(entry)) entries.Add(entry, entries.Count);
+                int source = sources[route] = entries[entry];
                 foreach (int road in route.Roads)
-                    owners[road] = owners.TryGetValue(road, out var first) && first != route ? null : route;
+                    owners[road] = owners.TryGetValue(road, out int first) && first != source ? -1 : source;
+            }
+            var degrees = new int[net.Points.Count];
             for (int i = 0; i < net.Roads.Count; i++)
             {
                 var road = net.Roads[i];
+                degrees[road.From]++;
+                degrees[road.To]++;
                 var a = Node(road.From);
                 var b = Node(road.To);
-                var color = owners[i] == null ? Teal : RouteColor(owners[i]);
+                var color = LaneColor(owners[i]);
                 Bar("Pier", a-up*.19f, b-up*.19f, 1.02f, .35f, Slate);
                 Bar("Kerb", a-up*.04f, b-up*.04f, 1.06f, .09f, Rim);
                 Bar("Road", a, b, .92f, .06f, "28485B");
                 Bar("Lane", a+up*.038f, b+up*.038f, .068f, .014f, color);
-                if ((b-a).magnitude < 1.25f) continue;
+                float length = (b-a).magnitude;
                 var along = (b-a).normalized;
                 var side = Vector3.Cross(along, up);
-                var mid = (a+b)/2 + up*.054f;
+                var crossings = new List<float>();
+                for (int j = 0; j < net.Roads.Count; j++)
+                {
+                    if (!RoadGeometry.Crossing(net.Points, road, net.Roads[j], out float t)) continue;
+                    crossings.Add(t);
+                    if (j >= i) continue;
+                    // Lift just the stripe and its border above the lower lane.
+                    var center = Vector3.Lerp(a, b, t);
+                    var span = along * Mathf.Min(.72f, length * Mathf.Min(t, 1-t));
+                    Bar("Overpass", center-span+up*.062f, center+span+up*.062f, .33f, .048f, "142D40");
+                    Bar("Stripe", center-span+up*.095f, center+span+up*.095f, .085f, .018f, color);
+                }
+                if (length < 1.25f) continue;
+                float mark = .5f;
+                bool Clear(float t) => !crossings.Exists(c => Mathf.Abs(c-t) * length < .8f);
+                if (!Clear(mark))
+                {
+                    if (length < 2.4f) continue;
+                    if (Clear(.72f)) mark = .72f;
+                    else if (Clear(.28f)) mark = .28f;
+                    else continue;
+                }
+                var mid = Vector3.Lerp(a, b, mark) + up*.054f;
                 foreach (int sign in new[] { -1, 1 })
                 {
                     Bar("Chevron", mid-along*.09f+side*(sign*.14f), mid+along*.09f, .068f, .024f, color);
@@ -89,6 +117,11 @@ namespace Hxls.Player
                         Disk("Junction", p-up*.01f, .92f, .072f, "28485B");
                         if (point == net.Core) Landmark(p, "Harbor core", Teal);
                         else if (net.IsEntrance(point)) Landmark(p, "Inlet", RouteColor(path));
+                        else if (degrees[point] > 2 && net.SiteAt(point) < 0)
+                        {
+                            Disk("Junction ring", p+up*.06f, .44f, .024f, Teal);
+                            Disk("Junction centre", p+up*.08f, .26f, .023f, "142D40");
+                        }
                         else Disk("Stud", p+up*.05f, .15f, .022f, "CAFCED");
                     }
 

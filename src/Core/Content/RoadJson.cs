@@ -32,10 +32,10 @@ namespace Hxls.Content
             return value;
         }
 
-        private static JArray Items(JObject obj, string key, int max)
+        private static JArray Items(JObject obj, string key, int max, int min = 1)
         {
-            if (!(obj[key] is JArray a) || a.Count == 0 || a.Count > max)
-                throw new InvalidDataException($"Expected 1 to {max} entries in {obj.Path}.{key}");
+            if (!(obj[key] is JArray a) || a.Count < min || a.Count > max)
+                throw new InvalidDataException($"Expected {min} to {max} entries in {obj.Path}.{key}");
             return a;
         }
 
@@ -60,6 +60,47 @@ namespace Hxls.Content
             }
         }
 
+        private static List<Waypoint> Points(JObject obj, int width, int height, Ids pointIds, int min)
+        {
+            var points = new List<Waypoint>();
+            foreach (var token in Items(obj, "points", RoadNetwork.MaxPoints, min))
+            {
+                var o = Fields(token, "id", "x", "y");
+                int x = StageDraft.InRange(Int(o, "x"), "x", width * MapPosition.Scale - 50, 50);
+                int y = StageDraft.InRange(Int(o, "y"), "y", height * MapPosition.Scale - 50, 50);
+                points.Add(new Waypoint(pointIds.Add(o), new MapPosition(x, y)));
+            }
+            return points;
+        }
+
+        private static List<Road> Roads(JObject obj, Ids pointIds, Ids roadIds, int min)
+        {
+            var roads = new List<Road>();
+            foreach (var token in Items(obj, "roads", RoadNetwork.MaxRoads, min))
+            {
+                var o = Fields(token, "id", "from", "to");
+                int from = pointIds.Resolve(o["from"]), to = pointIds.Resolve(o["to"]);
+                if (from == to || roads.Any(r => r.From == from && r.To == to))
+                    throw new InvalidDataException($"Empty or duplicate road at {o.Path}");
+                roads.Add(new Road(roadIds.Add(o), from, to));
+            }
+            return roads;
+        }
+
+        public static RoadSketch ReadSketch(JObject obj, int width, int height)
+        {
+            Fields(obj, "formatVersion", "draftType", "id", "title", "width", "height", "travelTicks",
+                "health", "points", "roads", "entrances", "core");
+            var ids = new Ids();
+            var points = Points(obj, width, height, ids, 0);
+            var roads = Roads(obj, ids, new Ids(), 0);
+            var entrances = Items(obj, "entrances", RoadNetwork.MaxRoutes, 0).Select(ids.Resolve).ToList();
+            int core = obj["core"].Type == JTokenType.Null ? -1 : ids.Resolve(obj["core"]);
+            var issue = RoadSketch.Create(points, roads, entrances, core, width, height, out var sketch);
+            if (issue != RouteIssue.None) throw new InvalidDataException($"Invalid road sketch: {issue}");
+            return sketch;
+        }
+
         public static RoadNetwork Read(JObject obj, int width, int height)
         {
             Fields(obj, "formatVersion", "id", "title", "width", "height", "travelTicks", "health",
@@ -68,27 +109,12 @@ namespace Hxls.Content
             var roadIds = new Ids();
             var routeIds = new Ids();
             var siteIds = new Ids();
-            var points = new List<Waypoint>();
-            foreach (var token in Items(obj, "points", RoadNetwork.MaxPoints))
-            {
-                var o = Fields(token, "id", "x", "y");
-                int x = StageDraft.InRange(Int(o, "x"), "x", width * MapPosition.Scale - 50, 50);
-                int y = StageDraft.InRange(Int(o, "y"), "y", height * MapPosition.Scale - 50, 50);
-                points.Add(new Waypoint(pointIds.Add(o), new MapPosition(x, y)));
-            }
+            var points = Points(obj, width, height, pointIds, 1);
             int core = pointIds.Resolve(obj["core"]);
-            var roads = new List<Road>();
-            foreach (var token in Items(obj, "roads", RoadNetwork.MaxRoads))
-            {
-                var o = Fields(token, "id", "from", "to");
-                int from = pointIds.Resolve(o["from"]), to = pointIds.Resolve(o["to"]);
-                if (from == to || roads.Any(r => r.From == from && r.To == to))
-                    throw new InvalidDataException($"Empty or duplicate road at {o.Path}");
-                roads.Add(new Road(roadIds.Add(o), from, to));
-            }
+            var roads = Roads(obj, pointIds, roadIds, 1);
             var routes = new List<RoadRoute>();
             var nodes = points.AsReadOnly();
-            foreach (var token in Items(obj, "routes", 8))
+            foreach (var token in Items(obj, "routes", RoadNetwork.MaxRoutes))
             {
                 var o = Fields(token, "id", "roads");
                 var path = Items(o, "roads", RoadNetwork.MaxSteps).Select(roadIds.Resolve).ToArray();
@@ -122,7 +148,7 @@ namespace Hxls.Content
             {
                 var o = Fields(token, "delay", "groups");
                 var groups = new List<SpawnGroup>();
-                foreach (var entry in Items(o, "groups", 4))
+                foreach (var entry in Items(o, "groups", RoadNetwork.MaxGroups))
                 {
                     var g = Fields(entry, "route", "count", "interval", "delay");
                     groups.Add(new SpawnGroup(routeIds.Resolve(g["route"]), Int(g, "count"),
@@ -140,7 +166,10 @@ namespace Hxls.Content
         public static JObject Write(StageDraft draft)
         {
             var n = draft.Network;
-            string Point(int i) => n.Points[i].Id;
+            var sketch = draft.Sketch;
+            var points = n?.Points ?? sketch.Points;
+            var roads = n?.Roads ?? sketch.Roads;
+            string Point(int i) => points[i].Id;
             JObject Site(DeploymentSite s)
             {
                 bool platform = s.Kind == SiteKind.Platform;
@@ -150,28 +179,36 @@ namespace Hxls.Content
                     [platform ? "range" : "holdTicks"] = platform ? s.Range : s.HoldTicks
                 };
             }
-            return new JObject
+            int core = n?.Core ?? sketch.Core;
+            var doc = new JObject
             {
                 ["formatVersion"] = 2, ["id"] = draft.Id, ["title"] = draft.Title,
                 ["width"] = draft.Width, ["height"] = draft.Height, ["health"] = draft.Health,
-                ["travelTicks"] = draft.TravelTicks, ["core"] = Point(n.Core),
-                ["points"] = new JArray(n.Points.Select(p => new JObject
+                ["travelTicks"] = draft.TravelTicks, ["core"] = core < 0 ? null : Point(core),
+                ["points"] = new JArray(points.Select(p => new JObject
                     { ["id"] = p.Id, ["x"] = p.Position.X, ["y"] = p.Position.Y })),
-                ["roads"] = new JArray(n.Roads.Select(r => new JObject
-                    { ["id"] = r.Id, ["from"] = Point(r.From), ["to"] = Point(r.To) })),
-                ["routes"] = new JArray(n.Routes.Select(r => new JObject
-                    { ["id"] = r.Id, ["roads"] = new JArray(r.Roads.Select(i => n.Roads[i].Id)) })),
-                ["sites"] = new JArray(n.Sites.Select(Site)),
-                ["waves"] = new JArray(n.Waves.Select(w => new JObject
-                {
-                    ["delay"] = w.Delay,
-                    ["groups"] = new JArray(w.Groups.Select(g => new JObject
-                    {
-                        ["route"] = n.Routes[g.Route].Id, ["count"] = g.Count,
-                        ["interval"] = g.Interval, ["delay"] = g.Delay
-                    }))
-                }))
+                ["roads"] = new JArray(roads.Select(r => new JObject
+                    { ["id"] = r.Id, ["from"] = Point(r.From), ["to"] = Point(r.To) }))
             };
+            if (sketch != null)
+            {
+                doc["draftType"] = "sketch";
+                doc["entrances"] = new JArray(sketch.Entrances.Select(Point));
+                return doc;
+            }
+            doc["routes"] = new JArray(n.Routes.Select(r => new JObject
+                { ["id"] = r.Id, ["roads"] = new JArray(r.Roads.Select(i => roads[i].Id)) }));
+            doc["sites"] = new JArray(n.Sites.Select(Site));
+            doc["waves"] = new JArray(n.Waves.Select(w => new JObject
+            {
+                ["delay"] = w.Delay,
+                ["groups"] = new JArray(w.Groups.Select(g => new JObject
+                {
+                    ["route"] = n.Routes[g.Route].Id, ["count"] = g.Count,
+                    ["interval"] = g.Interval, ["delay"] = g.Delay
+                }))
+            }));
+            return doc;
         }
     }
 }

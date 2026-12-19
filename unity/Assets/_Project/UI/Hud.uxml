@@ -41,6 +41,13 @@
                     <ui:VisualElement class="tools">
                         <ui:Button name="draw" />
                         <ui:Button name="erase" />
+                        <ui:Button name="place-entry" class="sketch-only" />
+                        <ui:Button name="place-core" class="sketch-only" />
+                        <ui:Button name="link" class="sketch-only" />
+                        <ui:Button name="move-point" class="sketch-only" />
+                        <ui:Button name="remove" class="sketch-only" />
+                        <ui:VisualElement class="spacer sketch-only" />
+                        <ui:Button name="sketch-snap" class="sketch-only" />
                         <ui:Button name="snap" class="network-only" />
                         <ui:Button name="ranges" class="network-only" />
                         <ui:VisualElement class="separator" />
@@ -60,6 +67,10 @@
                         <ui:Label name="gate-label" class="network-only" />
                         <ui:VisualElement name="platform-symbol" class="network-only symbol" />
                         <ui:Label name="platform-label" class="network-only" />
+                        <ui:VisualElement name="junction-symbol" class="sketch-only symbol" />
+                        <ui:Label name="junction-label" class="sketch-only" />
+                        <ui:VisualElement name="crossing-symbol" class="sketch-only symbol" />
+                        <ui:Label name="crossing-label" class="sketch-only" />
                         <ui:VisualElement class="spacer" />
                         <ui:Label name="dimensions" />
                         <ui:VisualElement class="separator" />
@@ -74,6 +85,16 @@
                     </ui:VisualElement>
                     <ui:TextField name="map-title" />
                     <ui:VisualElement class="divider" />
+                    <ui:VisualElement name="sketch-info" class="sketch-only">
+                        <ui:VisualElement class="section-head">
+                            <ui:Label name="network-title" class="section-title" />
+                            <ui:VisualElement class="spacer" />
+                            <ui:Label name="network-state" />
+                        </ui:VisualElement>
+                        <ui:Label name="sketch-counts" />
+                        <ui:Label name="sketch-check" class="body" />
+                        <ui:VisualElement class="divider" />
+                    </ui:VisualElement>
                     <ui:VisualElement class="section-head">
                         <ui:Label name="wave-heading" class="section-title" />
                         <ui:VisualElement class="spacer" />
@@ -85,6 +106,10 @@
                         <ui:Button name="next-group" text="›" />
                     </ui:VisualElement>
                     <ui:VisualElement name="settings" />
+                    <ui:VisualElement name="sketch-help" class="sketch-only">
+                        <ui:Label name="tip-heading" />
+                        <ui:Label name="sketch-tip" class="body" />
+                    </ui:VisualElement>
                     <ui:VisualElement name="timeline">
                         <ui:Label name="timing-label" class="caption" />
                         <ui:VisualElement name="timing-graph" />

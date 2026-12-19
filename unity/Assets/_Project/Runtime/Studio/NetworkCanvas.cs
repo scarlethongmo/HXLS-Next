@@ -17,9 +17,9 @@ namespace Hxls.Player
         private int PickPoint(Vector2 cursor)
         {
             var grid = Layout;
-            var points = editor.Current.Network.Points;
+            var points = editor.Current.Network?.Points ?? editor.Current.Sketch.Points;
             int best = -1;
-            float distance = Mathf.Max(10, grid.Pitch * .43f);
+            float distance = editor.Current.Sketch != null ? Mathf.Max(5, grid.Pitch * .35f) : Mathf.Max(10, grid.Pitch * .43f);
             for (int i = 0; i < points.Count; i++)
             {
                 float d = Vector2.Distance(cursor, grid.At(points[i].Position));
@@ -59,6 +59,11 @@ namespace Hxls.Player
                 return;
             }
             if (hover < 0) return;
+            StartMove(e);
+        }
+
+        private void StartMove(PointerDownEvent e)
+        {
             canvas.Focus();
             pointer = e.pointerId;
             dragged = false;
@@ -69,22 +74,35 @@ namespace Hxls.Player
             e.StopPropagation();
         }
 
-        private int PickRoad(Vector2 cursor)
+        private int PickRoad(Vector2 cursor, List<int> junction = null)
         {
             var grid = Layout;
-            var network = editor.Current.Network;
-            float best = Mathf.Max(6, grid.Pitch * .25f);
+            var graph = editor.Current.Sketch;
+            var roads = graph?.Roads ?? editor.Current.Network.Roads;
+            var points = graph?.Points ?? editor.Current.Network.Points;
+            float best = graph == null ? Mathf.Max(6, grid.Pitch * .25f) : Mathf.Max(4, grid.Pitch * .16f);
             int picked = -1;
-            for (int i = 0; i < network.Roads.Count; i++)
+            for (int i = 0; i < roads.Count; i++)
             {
-                var road = network.Roads[i];
-                var start = grid.At(network.Points[road.From].Position);
-                var delta = grid.At(network.Points[road.To].Position) - start;
+                var road = roads[i];
+                var start = grid.At(points[road.From].Position);
+                var delta = grid.At(points[road.To].Position) - start;
                 float t = Mathf.Clamp01(Vector2.Dot(cursor - start, delta) / delta.sqrMagnitude);
                 float d = Vector2.Distance(cursor, start + delta * t);
                 if (d >= best) continue;
                 best = d;
                 picked = i;
+            }
+            if (picked >= 0 && junction != null)
+            {
+                junction.Add(picked);
+                var first = roads[picked];
+                for (int i = 0; i < roads.Count; i++)
+                {
+                    if (!RoadGeometry.Crossing(points, first, roads[i], out float t)) continue;
+                    var crossing = Vector2.Lerp(grid.At(points[first.From].Position), grid.At(points[first.To].Position), t);
+                    if (Vector2.Distance(cursor, crossing) < Mathf.Max(4, grid.Pitch * .16f)) junction.Add(i);
+                }
             }
             return picked;
         }
@@ -104,6 +122,26 @@ namespace Hxls.Player
             Sample(editor.MoveTo(point.X, point.Y, Snap));
         }
 
+        private static void PaintGrid(Painter2D p, Grid grid, bool snap)
+        {
+            float size = grid.Pitch;
+            var axis = new Color32(46, 76, 96, 255);
+            var dot = new Color32(69, 103, 129, 255);
+            for (int i = 0; i < grid.Width * grid.Height; i++)
+                Dot(p, dot, grid.Center(i), snap ? 2.4f : 1.5f);
+            if (!snap) return;
+            for (int x = 0; x <= grid.Width; x++)
+            {
+                var pos = grid.Origin + Vector2.right * (size * x);
+                Line(p, axis, 1, pos, pos + Vector2.up * (size * grid.Height));
+            }
+            for (int y = 0; y <= grid.Height; y++)
+            {
+                var pos = grid.Origin + Vector2.up * (size * y);
+                Line(p, axis, 1, pos, pos + Vector2.right * (size * grid.Width));
+            }
+        }
+
         private static void PaintNetwork(Painter2D p, Grid grid, RoadNetwork net, bool snap, bool ranges,
             int highlight, bool mini)
         {
@@ -111,23 +149,7 @@ namespace Hxls.Player
             Vector2 At(int point) => grid.At(net.Points[point].Position);
             if (!mini)
             {
-                var axis = new Color32(46, 76, 96, 255);
-                var dot = new Color32(69, 103, 129, 255);
-                for (int i = 0; i < grid.Width * grid.Height; i++)
-                    Dot(p, dot, grid.Center(i), snap ? 2.4f : 1.5f);
-                if (snap)
-                {
-                    for (int x = 0; x <= grid.Width; x++)
-                    {
-                        var pos = grid.Origin + Vector2.right * (size * x);
-                        Line(p, axis, 1, pos, pos + Vector2.up * (size * grid.Height));
-                    }
-                    for (int y = 0; y <= grid.Height; y++)
-                    {
-                        var pos = grid.Origin + Vector2.up * (size * y);
-                        Line(p, axis, 1, pos, pos + Vector2.right * (size * grid.Width));
-                    }
-                }
+                PaintGrid(p, grid, snap);
                 foreach (var site in net.Sites)
                 {
                     if (site.Kind != SiteKind.Platform || (!ranges && highlight != site.Point)) continue;

@@ -86,10 +86,36 @@ namespace Hxls.Player
             if (copy != null) ActionButton("copy-instead", T("另存副本", "Save a copy"), copy, "accent");
         }
 
-        public void NewMap(Action<int, int> create)
+        public void NewMap(Action<int, int, bool> create)
         {
             Show(T("新建地图", "New map"));
-            Message(T("选择地图大小。第一格是入口，最后一格是核心。", "Choose the grid size. The first tile is the entrance and the last is the core."));
+            bool roads = false;
+            var modes = new VisualElement { name = "modes" };
+            modes.AddToClassList("section-head");
+            Body(modes);
+            var grid = new Button { name = "grid-mode" };
+            var free = new Button { name = "road-mode" };
+            StudioArt.ButtonIcon(grid, "snap", T("方格路线", "Grid path"));
+            StudioArt.ButtonIcon(free, "twinwake", T("自由路网", "Free roads"));
+            modes.Add(grid);
+            modes.Add(free);
+            var note = new Label();
+            note.AddToClassList("body");
+            Body(note);
+            void Select(bool sketch)
+            {
+                roads = sketch;
+                grid.EnableInClassList("selected", !sketch);
+                free.EnableInClassList("selected", sketch);
+                note.text = sketch
+                    ? T("放置入口和核心，点击连路。可以分岔、合流或跨线。",
+                        "Place entrances and a core. Click to draw forks, merges and crossings.")
+                    : T("沿相邻方格拖出路线，首格是入口，末格是核心。",
+                        "Drag through adjacent tiles. The first tile is the entrance and the last is the core.");
+            }
+            grid.clicked += () => Select(false);
+            free.clicked += () => Select(true);
+            Select(false);
             var sizes = new VisualElement();
             Body(sizes);
             var w = new NumberControl(sizes, "width", T("列数", "Columns"), StageDraft.MinSize, StageDraft.MaxSize);
@@ -97,7 +123,7 @@ namespace Hxls.Player
             w.Set(9);
             h.Set(6);
             ActionButton("cancel", T("取消", "Cancel"));
-            ActionButton("create", T("创建地图", "Create"), () => create(w.Value, h.Value), "accent");
+            ActionButton("create", T("创建地图", "Create"), () => create(w.Value, h.Value, roads), "accent");
         }
 
         public static bool FileError(Exception e) => e is IOException || e is InvalidDataException ||
@@ -182,7 +208,15 @@ namespace Hxls.Player
             if (draft.Network != null)
                 state = T($"{draft.Network.Routes.Count} 路 · {draft.Network.Waves.Count} 波",
                     $"{draft.Network.Routes.Count} routes · {draft.Network.Waves.Count} waves");
-            var info = new Label($"{draft.Width} × {draft.Height}     /     {state}     /     " + T($"{draft.UnitCount} 个目标", $"{draft.UnitCount} units"))
+            string count = T($"{draft.UnitCount} 个目标", $"{draft.UnitCount} units");
+            if (draft.Sketch != null)
+            {
+                int paths = draft.Sketch.Preview?.Routes.Count ?? 0;
+                state = draft.IsPlayable ? T($"自由路网 · {paths} 路", $"Free roads · {paths} paths")
+                    : T("自由路网 · 未完成", "Free roads · Incomplete");
+                count = T($"{draft.Sketch.Roads.Count} 段", $"{draft.Sketch.Roads.Count} links");
+            }
+            var info = new Label($"{draft.Width} × {draft.Height}     /     {state}     /     {count}")
                 { pickingMode = PickingMode.Ignore };
             info.AddToClassList("caption");
             details.Add(info);

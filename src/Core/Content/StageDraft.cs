@@ -7,9 +7,9 @@ using Newtonsoft.Json.Linq;
 
 namespace Hxls.Content
 {
-    public enum RouteIssue { None, Outside, Repeated, Gap, NoSpace, Overlap, Protected }
+    public enum RouteIssue { None, Outside, Repeated, Gap, NoSpace, Overlap, Protected, HasCore, Direction }
 
-    // A draft may have an empty path or just an inlet. All other v1 rules still apply.
+    // A draft can be a grid path, a fully authored v2 stage, or a work-in-progress road sketch.
     // Each edit creates a new value, so a running game can safely share an older one.
     public sealed class StageDraft
     {
@@ -25,8 +25,13 @@ namespace Hxls.Content
         public int TravelTicks { get; }
         public int Health { get; }
         public RoadNetwork Network { get; }
-        public bool IsPlayable => Network != null || Route.Count >= 2;
-        public int UnitCount => Network?.UnitCount ?? WaveSize;
+        public RoadSketch Sketch { get; }
+        public bool IsGrid => Network == null && Sketch == null;
+        public bool IsPlayable => Network != null || Sketch?.Preview != null || Route.Count >= 2;
+        public int UnitCount => Network?.UnitCount ?? Sketch?.Preview?.UnitCount ?? WaveSize;
+
+        public static StageDraft BlankRoads(string id, string title, int width, int height) =>
+            new StageDraft(id, title, width, height, 16, 3, null, RoadSketch.Empty);
 
         public StageDraft(string id, string title, int width, int height, IEnumerable<int> route = null,
             int waveSize = 8, int spawnInterval = 40, int travelTicks = 16, int health = 3)
@@ -48,7 +53,7 @@ namespace Hxls.Content
         }
 
         private StageDraft(string id, string title, int width, int height, int travelTicks, int health,
-            RoadNetwork network)
+            RoadNetwork network, RoadSketch sketch = null)
         {
             if (id == null || id.Length > 96 || !Regex.IsMatch(id, @"\A[a-z][a-z0-9_.-]*:[a-z][a-z0-9_.-]*\z"))
                 throw new InvalidDataException("id must be a namespace:slug (max 96 characters)");
@@ -61,6 +66,7 @@ namespace Hxls.Content
             TravelTicks = InRange(travelTicks, "travelTicks", MaxTravel);
             Health = InRange(health, "health", MaxHealth);
             Network = network;
+            Sketch = sketch;
             Route = Array.Empty<int>();
         }
 
@@ -86,21 +92,24 @@ namespace Hxls.Content
         }
 
         public StageDraft WithRoute(IEnumerable<int> route) =>
-            Network != null ? throw new InvalidOperationException("Use waypoint editing for v2") :
+            !IsGrid ? throw new InvalidOperationException("Use waypoint editing for v2") :
             new StageDraft(Id, Title, Width, Height, route, WaveSize, SpawnInterval, TravelTicks, Health);
 
         public StageDraft WithSettings(string title, int waveSize, int spawnInterval, int travelTicks, int health) =>
-            Network != null ? throw new InvalidOperationException("Select a group for v2") :
+            !IsGrid ? throw new InvalidOperationException("Use road settings for v2") :
             new StageDraft(Id, title, Width, Height, Route, waveSize, spawnInterval, travelTicks, health);
 
         internal StageDraft WithNetwork(RoadNetwork network, string title, int travelTicks, int health) =>
             new StageDraft(Id, title, Width, Height, travelTicks, health, network);
 
+        internal StageDraft WithSketch(RoadSketch sketch, string title, int travelTicks, int health) =>
+            new StageDraft(Id, title, Width, Height, travelTicks, health, null, sketch);
+
         public StageDraft CopyAs(string id) =>
-            Network != null ? new StageDraft(id, Title, Width, Height, TravelTicks, Health, Network) :
+            !IsGrid ? new StageDraft(id, Title, Width, Height, TravelTicks, Health, Network, Sketch) :
             new StageDraft(id, Title, Width, Height, Route, WaveSize, SpawnInterval, TravelTicks, Health);
 
-        public string ToJson() => Network != null ? RoadJson.Write(this).ToString(Formatting.Indented) : new JObject
+        public string ToJson() => !IsGrid ? RoadJson.Write(this).ToString(Formatting.Indented) : new JObject
         {
             ["formatVersion"] = 1, ["id"] = Id, ["title"] = Title, ["width"] = Width,
             ["height"] = Height, ["route"] = new JArray(Route), ["waveSize"] = WaveSize,
@@ -144,6 +153,9 @@ namespace Hxls.Content
             {
                 int width = InRange(Number("width"), "width", MaxSize, MinSize);
                 int height = InRange(Number("height"), "height", MaxSize, MinSize);
+                if (Text("draftType") == "sketch")
+                    return new StageDraft(Text("id"), Text("title"), width, height, Number("travelTicks"),
+                        Number("health"), null, RoadJson.ReadSketch(obj, width, height));
                 return new StageDraft(Text("id"), Text("title"), width, height, Number("travelTicks"),
                     Number("health"), RoadJson.Read(obj, width, height));
             }

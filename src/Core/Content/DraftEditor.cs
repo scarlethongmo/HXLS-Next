@@ -5,7 +5,7 @@ using System.Linq;
 namespace Hxls.Content
 {
     // One pointer stroke = one undo item, regardless of sampling rate.
-    public sealed class DraftEditor
+    public sealed partial class DraftEditor
     {
         private const int HistoryLimit = 128;
         private readonly List<StageDraft> undo = new List<StageDraft>();
@@ -66,7 +66,7 @@ namespace Hxls.Content
         public void BeginMove(int point)
         {
             EndStroke();
-            if (Current.Network == null || point < 0 || point >= Current.Network.Points.Count)
+            if (point < 0 || point >= (Current.Network?.Points.Count ?? Current.Sketch?.Points.Count ?? 0))
                 throw new ArgumentOutOfRangeException(nameof(point));
             moving = point;
             strokeStart = Current;
@@ -82,14 +82,17 @@ namespace Hxls.Content
                 Current = d;
                 return RouteIssue.Outside;
             }
-            var start = d.Network.Points[moving].Position;
+            var start = (d.Network?.Points ?? d.Sketch.Points)[moving].Position;
             if (start.X == to.X && start.Y == to.Y) { Current = d; return RouteIssue.None; }
+            var last = (Current.Network?.Points ?? Current.Sketch.Points)[moving].Position;
+            if (last.X == to.X && last.Y == to.Y) return RouteIssue.None;
+            if (d.Sketch != null) return MoveSketchPoint(d, to);
             var network = d.Network.Move(moving, to);
             Current = network == null ? d : d.WithNetwork(network, d.Title, d.TravelTicks, d.Health);
             return network == null ? RouteIssue.Overlap : RouteIssue.None;
         }
 
-        private bool TryPosition(int x, int y, bool snap, out MapPosition to)
+        public bool TryPosition(int x, int y, bool snap, out MapPosition to)
         {
             const int scale = MapPosition.Scale;
             to = default;
@@ -128,7 +131,7 @@ namespace Hxls.Content
         public RouteIssue BeginStroke(int cell, bool erase = false)
         {
             EndStroke();
-            if (Current.Network != null) throw new InvalidOperationException("Use BeginMove for waypoints");
+            if (!Current.IsGrid) throw new InvalidOperationException("Use BeginMove for waypoints");
             strokeStart = Current;
             erasing = erase;
             canBridge = false;
