@@ -195,7 +195,8 @@
                         <ui:Label name="saved" />
                     </ui:VisualElement>
                     <ui:TextField name="map-title" />
-                    <ui:VisualElement class="divider" />
+                    <ui:Button name="stage-rules" />
+                    <ui:VisualElement name="title-divider" class="divider" />
                     <ui:VisualElement name="plan-panel" class="plan-only">
                         <ui:VisualElement name="paths-panel">
                             <ui:VisualElement class="section-head">

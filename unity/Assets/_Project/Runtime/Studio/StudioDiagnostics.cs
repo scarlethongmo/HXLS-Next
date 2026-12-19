@@ -20,6 +20,7 @@ namespace Hxls.Player
             DraftProblemCode.TooManyRoutes => T("自动路线超过 8 条。在编排中点「自行选路」。", "Over 8 paths. Choose Trace first in Plan."),
             DraftProblemCode.NoSite => T("缺少部署点。在部署点页布设地面位或高台。", "No sites. Add a ground site or platform in Sites."),
             DraftProblemCode.UnknownReference => T("找不到引用对象。请核对标识或恢复缺失对象。", "Missing reference. Check the ID or restore the missing object."),
+            DraftProblemCode.UnknownDefender => T("未知守方。请核对守方 ID 和大小写。", "Unknown defender. Check the ID and its letter case."),
             DraftProblemCode.UnknownEnemy => T("未知敌种。请检查敌种标识。", "Unknown enemy. Check the enemy ID."),
             DraftProblemCode.EnemyRouteMismatch => T("敌种与路线不符。请核对地面或空中类别。", "Enemy and route differ. Check the ground or air type."),
             DraftProblemCode.InvalidPattern => T("波形无效。请检查预设和散列参数。", "Invalid formation. Check the preset and scatter settings."),
@@ -60,11 +61,28 @@ namespace Hxls.Player
             return string.Join("  ·  ", parts);
         }
 
+        public static string BalanceAdvice => T($"初始余额须为 0–{StageRules.MaxInitialBalance} 的整数。",
+            $"Enter a whole number from 0 to {StageRules.MaxInitialBalance} for the starting balance.");
+
+        private static string FileAdvice(DraftProblem problem)
+        {
+            if (problem.Code != DraftProblemCode.InvalidData) return Advice(problem.Code);
+            string field = problem.FieldPath;
+            if (field == "rules.initialBalance") return BalanceAdvice;
+            if (field == "rules.defenders" || field?.StartsWith("rules.defenders[", StringComparison.Ordinal) == true)
+                return T($"守方名册须包含 1–{StageRules.Default.DefenderIds.Count} 个不重复的守方 ID。",
+                    $"Use 1–{StageRules.Default.DefenderIds.Count} distinct defender IDs in the roster.");
+            if (field == "rules" || field?.StartsWith("rules.", StringComparison.Ordinal) == true)
+                return T("仅版本 8 的路网需要 rules，且只含 initialBalance 和 defenders，各一次。",
+                    "Only v8 road maps require rules. Include initialBalance and defenders exactly once and no other fields.");
+            return Advice(problem.Code);
+        }
+
         public static string FileMessage(string name, DraftProblem problem)
         {
             string detail = problem == null
                 ? T("请检查文件权限、UTF-8 编码和 64 KiB 大小限制。", "Check access, UTF-8 encoding and the 64 KiB limit.")
-                : (Location(problem) + "\n" + Advice(problem.Code)).TrimStart();
+                : (Location(problem) + "\n" + FileAdvice(problem)).TrimStart();
             return T("无法读取  ", "Unreadable  ") + System.IO.Path.GetFileName(name) + "\n" + detail;
         }
     }

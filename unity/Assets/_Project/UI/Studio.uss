@@ -208,6 +208,25 @@
 .studio .tight { margin-top: 12px; }
 
 .studio #settings { flex-shrink: 0; }
+.studio.network #title-divider, .studio.sketch #title-divider { display: none; }
+.studio #stage-rules { margin: 7px 0; height: 32px; color: #86f1d8; }
+.studio #initial-balance { width: 110px; }
+.studio #rule-options { margin: 14px 0 8px; }
+.studio #rule-options .terrain { flex-grow: 1; flex-basis: 0; margin: 0 4px; }
+.studio #rule-options Label { color: #86f1d8; margin-bottom: 5px; }
+.studio #rule-options Toggle {
+    background-color: #22394d;
+    border-radius: 7px;
+    padding: 8px 12px;
+    margin: 3px 0;
+    font-size: 16px;
+    color: #e8f3f6;
+}
+.studio #rule-options Toggle:checked { background-color: #1b494b; }
+.studio #rule-options Toggle:hover { background-color: #315069; }
+.studio #rule-options .unity-toggle__text { color: #e8f3f6; margin-left: 9px; }
+.studio #rules-error { min-height: 22px; color: #ffb597; white-space: normal; }
+.studio #rules-default { margin-right: auto; }
 .studio .stepper { height: 50px; margin-top: 10px; font-size: 15px; }
 .studio Scroller { width: 10px; margin-left: 5px; overflow: hidden; }
 .studio Scroller Button, .studio Scroller RepeatButton,
