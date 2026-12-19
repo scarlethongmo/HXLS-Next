@@ -224,10 +224,8 @@
                                 <ui:Label name="wave-number" class="section-title spacer" />
                                 <ui:Button name="wave-add" />
                                 <ui:Button name="wave-delete" class="negative" />
-                            </ui:VisualElement>
-                            <ui:VisualElement class="actions">
-                                <ui:Button name="wave-earlier" />
-                                <ui:Button name="wave-later" />
+                                <ui:Button name="wave-earlier" class="order-button" />
+                                <ui:Button name="wave-later" class="order-button" />
                             </ui:VisualElement>
                             <ui:VisualElement name="wave-delay-box" />
                             <ui:VisualElement class="divider" />
@@ -235,15 +233,30 @@
                                 <ui:Label name="group-number" class="section-title spacer" />
                                 <ui:Button name="squad-add" />
                                 <ui:Button name="squad-delete" class="negative" />
-                            </ui:VisualElement>
-                            <ui:VisualElement class="actions">
-                                <ui:Button name="squad-up" />
-                                <ui:Button name="squad-down" />
+                                <ui:Button name="squad-up" class="order-button" />
+                                <ui:Button name="squad-down" class="order-button" />
                             </ui:VisualElement>
                             <ui:VisualElement name="squad-path" class="section-head">
                                 <ui:Button name="path-prev" text="‹" />
                                 <ui:Label name="path-assignment" class="spacer" />
                                 <ui:Button name="path-next" text="›" />
+                            </ui:VisualElement>
+                            <ui:VisualElement name="enemy-picker">
+                                <ui:VisualElement class="section-head">
+                                    <ui:Label name="enemy-current" class="spacer" enable-rich-text="false" />
+                                    <ui:Label name="enemy-rule" />
+                                </ui:VisualElement>
+                                <ui:VisualElement name="enemy-ground" class="section-head enemy-row">
+                                    <ui:Label class="enemy-layer" />
+                                </ui:VisualElement>
+                                <ui:VisualElement name="enemy-air" class="section-head enemy-row">
+                                    <ui:Label class="enemy-layer" />
+                                </ui:VisualElement>
+                                <ui:VisualElement name="enemy-stats">
+                                    <ui:Label name="enemy-vitals" />
+                                    <ui:Label name="enemy-geometry" />
+                                    <ui:Label name="enemy-timing" />
+                                </ui:VisualElement>
                             </ui:VisualElement>
                             <ui:VisualElement name="pattern-header" class="section-head">
                                 <ui:Label name="pattern-title" class="spacer" />
@@ -302,7 +315,10 @@
                     </ui:VisualElement>
                     <ui:VisualElement name="group-picker" class="network-only section-head">
                         <ui:Button name="prev-group" text="‹" />
-                        <ui:Label name="group-label" class="spacer" />
+                        <ui:VisualElement name="group-summary" class="spacer">
+                            <ui:Label name="group-label" enable-rich-text="false" />
+                            <ui:Label name="group-route" enable-rich-text="false" />
+                        </ui:VisualElement>
                         <ui:Button name="next-group" text="›" />
                     </ui:VisualElement>
                     <ui:VisualElement name="settings" />

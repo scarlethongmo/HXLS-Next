@@ -13,13 +13,16 @@ namespace Hxls.Player
     internal sealed class WaveTimeline
     {
         private const float Right = 64, Top = 23;
-        private float Left => Mathf.Clamp(plot.contentRect.width * .2f, 132, 158);
+        // Keep the enemy and route number visible. Only the authored name can elide.
+        private const float RouteLeft = 91;
+        private float Left => Mathf.Clamp(plot.contentRect.width * .28f, 160, 240);
         private const int Divisions = 4;
         private readonly VisualElement plot;
         private readonly Button scale;
         private readonly Action<int> select, commit;
         private readonly Label[] marks = new Label[Divisions + 1];
         private readonly Label[] names = new Label[RoadNetwork.MaxGroups], times = new Label[RoadNetwork.MaxGroups];
+        private readonly Label[] routes = new Label[RoadNetwork.MaxGroups];
         private Wave wave;
         private RoadPlan plan;
         private int selected, span, preview, pointer = -1;
@@ -51,6 +54,8 @@ namespace Hxls.Player
             for (int i = 0; i < names.Length; i++)
             {
                 names[i] = Add("time-name");
+                routes[i] = Add("time-route");
+                routes[i].style.left = RouteLeft;
                 times[i] = Add("time-value");
             }
             scale.clicked += () => { Cancel(); expanded = !expanded; Scale(); };
@@ -92,11 +97,13 @@ namespace Hxls.Player
             for (int i = 0; i < names.Length; i++)
             {
                 bool show = i < wave.Groups.Count;
-                names[i].style.display = times[i].style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+                names[i].style.display = routes[i].style.display = times[i].style.display =
+                    show ? DisplayStyle.Flex : DisplayStyle.None;
                 if (!show) continue;
                 var group = wave.Groups[i];
-                names[i].text = $"{i + 1}   {RouteLabel(plan.Routes[group.Route])}";
-                names[i].style.color = RouteTint(plan, group.Route);
+                names[i].text = $"{i + 1}   {EnemyPicker.Name(group.Enemy)}";
+                names[i].EnableInClassList("selected", i == selected);
+                routes[i].style.color = RouteTint(plan, group.Route);
                 times[i].style.color = i == selected ? Mint : (Color)new Color32(161, 188, 208, 255);
             }
             Scale();
@@ -126,8 +133,13 @@ namespace Hxls.Player
             }
             for (int i = 0; i < wave.Groups.Count; i++)
             {
-                names[i].style.width = Left - 24;
-                names[i].style.top = times[i].style.top = Center(i) - 11;
+                int path = wave.Groups[i].Route;
+                var route = plan.Routes[path];
+                // At small widths even short names elide. The full label remains on the inspector.
+                string caption = Left >= 190 ? RouteLabel(route) : route.IsAir ? T("空", "Air") : T("地", "Road");
+                routes[i].text = $"{path + 1:00}  {caption}";
+                routes[i].style.width = Left - RouteLeft - 15;
+                names[i].style.top = routes[i].style.top = times[i].style.top = Center(i) - 11;
                 times[i].text = pointer >= 0 && i == selected ? T($"{preview} 帧", $"{preview} t")
                     : $"{Delay(i) / (float)Battle.TickRate:0.##} s";
             }
