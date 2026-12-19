@@ -39,6 +39,21 @@ namespace Hxls.Content
             return a;
         }
 
+        // Only walk parents on rejection. Indices come from the input arrays, never exception text.
+        private static InvalidDataException Error(JToken token, DraftProblemCode code, string message,
+            string referenceId = null, string routeId = null)
+        {
+            int wave = -1, group = -1;
+            for (var item = token; item != null; item = item.Parent)
+            {
+                if (!(item.Parent is JArray array) || !(array.Parent is JProperty property)) continue;
+                if (property.Name == "waves") wave = array.IndexOf(item);
+                if (property.Name == "groups") group = array.IndexOf(item);
+            }
+            return new DraftProblem(code, routeId: routeId, fieldPath: token.Path, referenceId: referenceId,
+                waveIndex: wave, groupIndex: group).Error(message);
+        }
+
         private sealed class Ids
         {
             private readonly Dictionary<string, int> index = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -55,7 +70,8 @@ namespace Hxls.Content
             public int Resolve(JToken token)
             {
                 if (token.Type != JTokenType.String || !index.TryGetValue((string)token, out int i))
-                    throw new InvalidDataException($"Unknown reference at {token.Path}");
+                    throw Error(token, DraftProblemCode.UnknownReference, $"Unknown reference at {token.Path}",
+                        token.Type == JTokenType.String ? (string)token : null);
                 return i;
             }
         }
@@ -278,7 +294,7 @@ namespace Hxls.Content
                     "pairs" => SpawnPattern.Pairs,
                     "alternating" => SpawnPattern.Alternating,
                     "scatter" => SpawnPattern.Scatter,
-                    _ => throw new InvalidDataException($"Unknown pattern at {obj.Path}")
+                    _ => throw Error(obj["pattern"], DraftProblemCode.InvalidPattern, $"Unknown pattern at {obj.Path}")
                 };
                 var keys = new[] { "route", "count", "interval", "delay", "pattern" };
                 if (version >= 7) keys = keys.Append("enemy").ToArray();
@@ -292,9 +308,11 @@ namespace Hxls.Content
             EnemyDefinition enemy;
             if (version < 7) enemy = EnemyCatalog.DefaultFor(path.IsAir);
             else if (!EnemyCatalog.TryGet(Text(g, "enemy"), out enemy))
-                throw new InvalidDataException($"Unknown enemy id at {g.Path}.enemy");
+                throw Error(g["enemy"], DraftProblemCode.UnknownEnemy, $"Unknown enemy id at {g.Path}.enemy",
+                    (string)g["enemy"], path.Id);
             if (enemy.Stats.IsAir != path.IsAir)
-                throw new InvalidDataException($"Enemy {enemy.Id} cannot use {(path.IsAir ? "air" : "ground")} route {path.Id} at {g.Path}");
+                throw Error(g["enemy"], DraftProblemCode.EnemyRouteMismatch,
+                    $"Enemy {enemy.Id} cannot use {(path.IsAir ? "air" : "ground")} route {path.Id} at {g.Path}", routeId: path.Id);
             return new SpawnGroup(route, Int(g, "count"), Int(g, "interval"), Int(g, "delay"), enemy, pattern, seed);
         }
 

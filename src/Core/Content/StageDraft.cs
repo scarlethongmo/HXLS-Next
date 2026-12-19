@@ -126,15 +126,21 @@ namespace Hxls.Content
 
         public static bool TryParse(string json, out StageDraft draft) => TryParse(json, out draft, out _);
 
-        public static bool TryParse(string json, out StageDraft draft, out int sourceVersion)
+        public static bool TryParse(string json, out StageDraft draft, out int sourceVersion) =>
+            TryParse(json, out draft, out sourceVersion, out _);
+
+        public static bool TryParse(string json, out StageDraft draft, out int sourceVersion, out DraftProblem problem)
         {
             try
             {
                 draft = Parse(json, out sourceVersion);
+                problem = null;
                 return true;
             }
             catch (Exception e) when (e is JsonException || e is InvalidDataException)
             {
+                problem = e.Data[typeof(DraftProblem)] as DraftProblem ??
+                    new DraftProblem(e is JsonException ? DraftProblemCode.InvalidJson : DraftProblemCode.InvalidData);
                 draft = null;
                 sourceVersion = 0;
                 return false;
@@ -173,7 +179,9 @@ namespace Hxls.Content
                 return new StageDraft(Text("id"), Text("title"), width, height, Number("travelTicks"),
                     Number("health"), RoadJson.Read(obj, width, height));
             }
-            if (version != 1) throw new InvalidDataException("Unsupported formatVersion");
+            if (version != 1)
+                throw new DraftProblem(DraftProblemCode.UnsupportedVersion, fieldPath: "formatVersion")
+                    .Error("Unsupported formatVersion");
             if (obj.Count != 10) throw new InvalidDataException("Expected the 10 fields of formatVersion 1");
             if (!(obj["route"] is JArray cells) || cells.Count > MaxSize * MaxSize - 2)
                 throw new InvalidDataException("Expected a bounded route array");

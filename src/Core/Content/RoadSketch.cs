@@ -20,6 +20,7 @@ namespace Hxls.Content
         public int Core { get; }
         public bool AutomaticSites { get; }
         public IReadOnlyList<DeploymentSite> Sites { get; }
+        internal IReadOnlyList<DraftProblem> Problems { get; }
         public SketchIssue Issue { get; }
         public int ProblemPoint { get; }
         public RoadNetwork Preview { get; }
@@ -62,7 +63,9 @@ namespace Hxls.Content
             Roads = roads;
             Entrances = entrances;
             Core = core;
-            Issue = Compile(width, height, ref plan, out var preview, out int problem);
+            var problems = new List<DraftProblem>();
+            Issue = Compile(width, height, ref plan, out var preview, out int problem, problems);
+            Problems = problems.AsReadOnly();
             Plan = plan;
             ProblemPoint = problem;
             Preview = preview;
@@ -81,18 +84,21 @@ namespace Hxls.Content
             Core = source.Core;
             AutomaticSites = false;
             Sites = sites;
+            Problems = source.Problems;
             Issue = source.Issue;
             ProblemPoint = source.ProblemPoint;
             Plan = source.Plan;
             Preview = source.Preview?.WithSiteValues(sites);
         }
 
-        private SketchIssue Compile(int width, int height, ref RoadPlan plan, out RoadNetwork preview, out int problem)
+        private SketchIssue Compile(int width, int height, ref RoadPlan plan, out RoadNetwork preview, out int problem,
+            List<DraftProblem> problems)
         {
             preview = null;
             problem = -1;
-            if (Entrances.Count == 0) return SketchIssue.MissingEntrance;
-            if (Core < 0) return SketchIssue.MissingCore;
+            if (Entrances.Count == 0) problems.Add(new DraftProblem(DraftProblemCode.MissingEntrance));
+            if (Core < 0) problems.Add(new DraftProblem(DraftProblemCode.MissingCore));
+            if (problems.Count > 0) return Entrances.Count == 0 ? SketchIssue.MissingEntrance : SketchIssue.MissingCore;
 
             // A flight connects its own entrance directly to the core without
             // creating any walkable links or making a broken ground branch valid.
@@ -120,14 +126,16 @@ namespace Hxls.Content
                     if (pending < 0) pending = i;
                     continue;
                 }
-                problem = i;
-                return SketchIssue.DeadEnd;
+                if (problem < 0) problem = i;
+                problems.Add(new DraftProblem(DraftProblemCode.DeadEnd, Points[i].Id));
             }
+            if (problem >= 0) return SketchIssue.DeadEnd;
             for (int i = 0; i < Points.Count; i++)
             {
                 if (incoming[i] != 0 || Entrances.Contains(i) || IsPlatform(i) || (i == Core && flightEntries.Length > 0))
                     continue;
                 problem = i;
+                problems.Add(new DraftProblem(DraftProblemCode.Unreachable, Points[i].Id));
                 return SketchIssue.Unreachable;
             }
 
@@ -145,6 +153,7 @@ namespace Hxls.Content
                 for (int i = 0; i < Points.Count; i++)
                     cycle = Roads.First(r => r.To == cycle && incoming[r.From] > 0).From;
                 problem = cycle;
+                problems.Add(new DraftProblem(DraftProblemCode.Cycle, Points[cycle].Id));
                 return SketchIssue.Cycle;
             }
 
@@ -152,10 +161,20 @@ namespace Hxls.Content
             if (plan == null)
             {
                 plan = TraceAll(outgoing);
-                if (plan == null) return SketchIssue.TooManyRoutes;
+                if (plan == null)
+                {
+                    problems.Add(new DraftProblem(DraftProblemCode.TooManyRoutes));
+                    return SketchIssue.TooManyRoutes;
+                }
             }
-            if (pending >= 0) { problem = pending; return SketchIssue.DeadEnd; }
+            if (pending >= 0)
+            {
+                problem = pending;
+                problems.Add(new DraftProblem(DraftProblemCode.DeadEnd, Points[pending].Id));
+                return SketchIssue.DeadEnd;
+            }
             preview = BuildPreview(width, height, plan);
+            if (preview == null) problems.Add(new DraftProblem(DraftProblemCode.NoSite, fieldPath: "sites"));
             return preview == null ? SketchIssue.NoSite : SketchIssue.None;
         }
 
