@@ -51,7 +51,7 @@ namespace Hxls.Content
             {
                 var issue = CheckNext(path, seen, cell);
                 if (issue != RouteIssue.None)
-                    throw new InvalidDataException($"route[{path.Count}] (cell {cell}): {issue}");
+                    throw DraftProblem.Invalid($"route[{path.Count}]", $"route[{path.Count}] (cell {cell}): {issue}");
                 path.Add(cell);
                 seen.Add(cell);
             }
@@ -62,9 +62,9 @@ namespace Hxls.Content
             RoadNetwork network, RoadSketch sketch = null)
         {
             if (id == null || id.Length > 96 || !Regex.IsMatch(id, @"\A[a-z][a-z0-9_.-]*:[a-z][a-z0-9_.-]*\z"))
-                throw new InvalidDataException("id must be a namespace:slug (max 96 characters)");
+                throw DraftProblem.Invalid("id", "id must be a namespace:slug (max 96 characters)");
             if (string.IsNullOrWhiteSpace(title) || title.Length > MaxTitle)
-                throw new InvalidDataException($"title must contain 1 to {MaxTitle} characters");
+                throw DraftProblem.Invalid("title", $"title must contain 1 to {MaxTitle} characters");
             Id = id;
             Title = title;
             Width = InRange(width, "width", MaxSize, MinSize);
@@ -76,10 +76,10 @@ namespace Hxls.Content
             Route = Array.Empty<int>();
         }
 
-        internal static int InRange(int value, string key, int max, int min = 1)
+        internal static int InRange(int value, string key, int max, int min = 1, string fieldPath = null)
         {
             if (value < min || value > max)
-                throw new InvalidDataException($"{key} must be an integer in [{min}, {max}]");
+                throw DraftProblem.Invalid(fieldPath ?? key, $"{key} must be an integer in [{min}, {max}]");
             return value;
         }
 
@@ -126,19 +126,36 @@ namespace Hxls.Content
 
         public static bool TryParse(string json, out StageDraft draft) => TryParse(json, out draft, out _);
 
-        public static bool TryParse(string json, out StageDraft draft, out int sourceVersion)
+        public static bool TryParse(string json, out StageDraft draft, out int sourceVersion) =>
+            TryParse(json ?? throw new ArgumentNullException(nameof(json)), out draft, out sourceVersion, out _);
+
+        public static bool TryParse(string json, out StageDraft draft, out int sourceVersion, out DraftProblem problem)
         {
             try
             {
-                draft = Parse(json, out sourceVersion);
+                draft = Parse(json ?? string.Empty, out sourceVersion);
+                problem = null;
                 return true;
             }
             catch (Exception e) when (e is JsonException || e is InvalidDataException)
             {
+                problem = DraftProblem.From(e) ?? (e is JsonException
+                    ? JsonProblem((e as JsonReaderException)?.Path)
+                    : new DraftProblem(DraftProblemCode.InvalidData));
                 draft = null;
                 sourceVersion = 0;
                 return false;
             }
+        }
+
+        private static DraftProblem JsonProblem(string path)
+        {
+            // Syntax failures can occur before a token tree exists.
+            var match = Regex.Match(path ?? "", @"^waves\[(\d+)\](?:\.groups\[(\d+)\])?");
+            int wave = int.TryParse(match.Groups[1].Value, out var w) ? w : -1;
+            int group = int.TryParse(match.Groups[2].Value, out var g) ? g : -1;
+            return new DraftProblem(DraftProblemCode.InvalidJson, fieldPath: string.IsNullOrEmpty(path) ? null : path,
+                waveIndex: wave, groupIndex: group);
         }
 
         public static StageDraft Parse(string json) => Parse(json, out _);
@@ -153,11 +170,11 @@ namespace Hxls.Content
             {
                 DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error
             });
-            if (reader.Read()) throw new InvalidDataException("Unexpected data following stage");
+            if (reader.Read()) throw JsonProblem(reader.Path).Error("Unexpected data following stage");
             int Number(string key)
             {
                 if (obj[key]?.Type != JTokenType.Integer || !int.TryParse(obj[key].ToString(), out var value))
-                    throw new InvalidDataException($"{key} must be an integer");
+                    throw DraftProblem.Invalid(key, $"{key} must be an integer");
                 return value;
             }
             string Text(string key) => obj[key]?.Type == JTokenType.String ? (string)obj[key] : "";
@@ -173,15 +190,17 @@ namespace Hxls.Content
                 return new StageDraft(Text("id"), Text("title"), width, height, Number("travelTicks"),
                     Number("health"), RoadJson.Read(obj, width, height));
             }
-            if (version != 1) throw new InvalidDataException("Unsupported formatVersion");
+            if (version != 1)
+                throw new DraftProblem(DraftProblemCode.UnsupportedVersion, fieldPath: "formatVersion")
+                    .Error("Unsupported formatVersion");
             if (obj.Count != 10) throw new InvalidDataException("Expected the 10 fields of formatVersion 1");
             if (!(obj["route"] is JArray cells) || cells.Count > MaxSize * MaxSize - 2)
-                throw new InvalidDataException("Expected a bounded route array");
+                throw DraftProblem.Invalid("route", "Expected a bounded route array");
             var route = new List<int>();
             foreach (var token in cells)
             {
                 if (token.Type != JTokenType.Integer || !int.TryParse(token.ToString(), out var cell))
-                    throw new InvalidDataException($"route[{route.Count}] must be an integer");
+                    throw DraftProblem.Invalid(token.Path, $"route[{route.Count}] must be an integer");
                 route.Add(cell);
             }
             return new StageDraft(Text("id"), Text("title"), Number("width"), Number("height"), route,

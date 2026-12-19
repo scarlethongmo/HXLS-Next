@@ -83,11 +83,14 @@ namespace Hxls.Content
             {
                 var road = roads[path[i]];
                 if (road.From != nodes[i] || road.From == core)
-                    throw new InvalidDataException($"Route {id} cannot continue onto road {road.Id}");
+                    throw new DraftProblem(DraftProblemCode.InvalidData, roadId: road.Id, fieldPath: $"roads[{i}]")
+                        .Error($"Route {id} cannot continue onto road {road.Id}");
                 nodes[i + 1] = road.To;
                 offsets[i + 1] = offsets[i] + points[road.From].Position.Distance(points[road.To].Position);
             }
-            if (nodes[path.Count] != core) throw new InvalidDataException($"Route {id} must end at the core");
+            if (nodes[path.Count] != core)
+                throw new DraftProblem(DraftProblemCode.InvalidData, roadId: roads[path[path.Count - 1]].Id,
+                    fieldPath: $"roads[{path.Count - 1}]").Error($"Route {id} must end at the core");
             Nodes = Array.AsReadOnly(nodes);
             Offsets = Array.AsReadOnly(offsets);
         }

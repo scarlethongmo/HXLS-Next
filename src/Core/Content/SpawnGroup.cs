@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 
 namespace Hxls.Content
@@ -76,9 +75,9 @@ namespace Hxls.Content
             SpawnPattern pattern = SpawnPattern.Single, int seed = 0)
         {
             Enemy = enemy ?? throw new ArgumentNullException(nameof(enemy));
-            if (!ValidCount(pattern, count)) throw new InvalidDataException($"Invalid count for {pattern}");
+            if (!ValidCount(pattern, count)) throw DraftProblem.Invalid("count", $"Invalid count for {pattern}");
             if (pattern == SpawnPattern.Scatter ? seed < 1 || seed > MaxSeed : seed != 0)
-                throw new InvalidDataException($"Invalid seed for {pattern}");
+                throw DraftProblem.Invalid("seed", $"Invalid seed for {pattern}");
             Route = route;
             Count = count;
             Interval = StageDraft.InRange(interval, "interval", StageDraft.MaxInterval);
@@ -149,7 +148,7 @@ namespace Hxls.Content
 
         internal Wave(int delay, IReadOnlyList<SpawnGroup> groups)
         {
-            Delay = StageDraft.InRange(delay, "wave delay", RoadNetwork.MaxDelay, 0);
+            Delay = StageDraft.InRange(delay, "wave delay", RoadNetwork.MaxDelay, 0, "delay");
             Groups = groups;
             var schedule = new List<Departure>();
             foreach (var group in groups)
