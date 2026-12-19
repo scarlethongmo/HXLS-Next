@@ -8,7 +8,7 @@ using Newtonsoft.Json.Linq;
 namespace Hxls.Content
 {
     public enum RouteIssue { None, Outside, Repeated, Gap, NoSpace, Overlap, Protected, HasCore, Direction,
-        GroundAnchor, PlatformLinked, SiteLimit, SiteOccupied, Clearance, MarkerSpacing }
+        GroundAnchor, PlatformLinked, SiteLimit, SiteOccupied, Clearance, MarkerSpacing, RoadInUse }
 
     // A draft can be a grid path, a fully authored road stage, or a work-in-progress road sketch.
     // Each edit creates a new value, so a running game can safely share an older one.
@@ -27,6 +27,7 @@ namespace Hxls.Content
         public int Health { get; }
         public RoadNetwork Network { get; }
         public RoadSketch Sketch { get; }
+        public RoadPlan Plan => Network?.Plan ?? Sketch?.Plan;
         public bool IsGrid => Network == null && Sketch == null;
         public bool IsPlayable => Network != null ? Network.Sites.Count > 0 : Sketch?.Preview != null || Route.Count >= 2;
         // Only authored sites belong to an edit. Suggested sites live in the compiled preview.
@@ -162,7 +163,7 @@ namespace Hxls.Content
             string Text(string key) => obj[key]?.Type == JTokenType.String ? (string)obj[key] : "";
             int version = Number("formatVersion");
             sourceVersion = version;
-            if (version == 2 || version == 3)
+            if (version == 2 || version == 3 || version == 4)
             {
                 int width = InRange(Number("width"), "width", MaxSize, MinSize);
                 int height = InRange(Number("height"), "height", MaxSize, MinSize);

@@ -22,7 +22,7 @@ try {
             }
         }
         [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,(Join-Path $root 'docs/play.txt'),'ReadMe.txt')
-        foreach ($example in 'examples/lantern-bay.json','examples/prism-bay.json','examples/tidegate.json') {
+        foreach ($example in 'examples/lantern-bay.json','examples/prism-bay.json','examples/tidegate.json','examples/bellport.json') {
             [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,(Join-Path $root $example),$example)
         }
     } finally {

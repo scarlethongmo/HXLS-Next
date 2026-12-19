@@ -14,12 +14,6 @@ namespace Hxls.Player
 
         private void BindSiteTools()
         {
-            void ButtonAction(string id, string text, Action action)
-            {
-                var button = root.Q<Button>(id);
-                button.text = text;
-                button.clicked += () => { canvas.Finish(); action(); };
-            }
             void ToolButton(string id, string text, SiteTool tool) =>
                 Bind(id, text, () => { canvas.ChoosePlacement(tool); OnPaint(RouteIssue.None); });
 
@@ -66,7 +60,9 @@ namespace Hxls.Player
 
         private void SitePage(bool enabled)
         {
-            if (canvas.EditingSites == enabled) return;
+            if (!canvas.EditingPlan && canvas.EditingSites == enabled) return;
+            lanes.Cancel();
+            canvas.SetPlanMode(false);
             canvas.SetSiteMode(enabled);
             root.Q<ScrollView>("inspector").scrollOffset = Vector2.zero;
             OnPaint(RouteIssue.None);
@@ -110,7 +106,7 @@ namespace Hxls.Player
         {
             bool editing = canvas.EditingSites;
             root.EnableInClassList("site-mode", editing);
-            root.Q("edit-roads").EnableInClassList("selected", !editing);
+            root.Q("edit-roads").EnableInClassList("selected", !editing && !canvas.EditingPlan);
             root.Q("edit-sites").EnableInClassList("selected", editing);
             if (!editing) return;
 

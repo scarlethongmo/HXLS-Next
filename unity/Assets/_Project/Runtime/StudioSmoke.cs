@@ -511,6 +511,7 @@ namespace Hxls.Player
             yield return null;
             Require(host.Studio.InCatalog, "direct trial returns to catalog");
             yield return CheckSites();
+            yield return CheckPlans();
             void Create(string name)
             {
                 Click("folder-add");

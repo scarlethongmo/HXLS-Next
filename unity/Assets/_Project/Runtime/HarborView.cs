@@ -52,13 +52,11 @@ namespace Hxls.Player
                 Shape("Ripple", PrimitiveType.Cube, at, new Vector3(.2f+i%5*.1f,.012f,.036f),
                     i%3 == 0 ? "34728A" : "2A5C72");
             }
-            var entries = new Dictionary<int, int>();
             var owners = new Dictionary<int, int>();
             foreach (var route in net.Routes)
             {
                 int entry = route.Nodes[0];
-                if (!entries.ContainsKey(entry)) entries.Add(entry, entries.Count);
-                int source = sources[route] = entries[entry];
+                int source = sources[route] = net.EntranceIndex(entry);
                 foreach (int road in route.Roads)
                     owners[road] = owners.TryGetValue(road, out int first) && first != source ? -1 : source;
             }
@@ -70,7 +68,7 @@ namespace Hxls.Player
                 degrees[road.To]++;
                 var a = Node(road.From);
                 var b = Node(road.To);
-                var color = LaneColor(owners[i]);
+                var color = owners.TryGetValue(i, out int owner) ? LaneColor(owner) : "546F80";
                 Bar("Pier", a-up*.19f, b-up*.19f, 1.02f, .35f, Slate);
                 Bar("Kerb", a-up*.04f, b-up*.04f, 1.06f, .09f, Rim);
                 Bar("Road", a, b, .92f, .06f, "28485B");
@@ -107,24 +105,22 @@ namespace Hxls.Player
                     Bar("Signal", mid-along*.24f+side*(sign*.49f), mid+along*.24f+side*(sign*.49f), .06f, .1f, color);
                 }
             }
-            var paved = new HashSet<int>();
-            foreach (var path in net.Routes)
-                foreach (int point in path.Nodes)
-                    if (paved.Add(point))
-                    {
-                        var p = Node(point);
-                        Disk("Pile", p-up*.19f, 1.03f, .35f, Slate);
-                        Disk("Kerb", p-up*.04f, 1.05f, .08f, Rim);
-                        Disk("Junction", p-up*.01f, .92f, .072f, "28485B");
-                        if (point == net.Core) Landmark(p, "Harbor core", Teal);
-                        else if (net.IsEntrance(point)) Landmark(p, "Inlet", RouteColor(path));
-                        else if (degrees[point] > 2 && net.SiteAt(point) < 0)
-                        {
-                            Disk("Junction ring", p+up*.06f, .44f, .024f, Teal);
-                            Disk("Junction centre", p+up*.08f, .26f, .023f, "142D40");
-                        }
-                        else Disk("Stud", p+up*.05f, .15f, .022f, "CAFCED");
-                    }
+            for (int point = 0; point < degrees.Length; point++)
+            {
+                if (degrees[point] == 0) continue;
+                var p = Node(point);
+                Disk("Pile", p-up*.19f, 1.03f, .35f, Slate);
+                Disk("Kerb", p-up*.04f, 1.05f, .08f, Rim);
+                Disk("Junction", p-up*.01f, .92f, .072f, "28485B");
+                if (point == net.Core) Landmark(p, "Harbor core", Teal);
+                else if (net.IsEntrance(point)) Landmark(p, "Inlet", LaneColor(net.EntranceIndex(point)));
+                else if (degrees[point] > 2 && net.SiteAt(point) < 0)
+                {
+                    Disk("Junction ring", p+up*.06f, .44f, .024f, Teal);
+                    Disk("Junction centre", p+up*.08f, .26f, .023f, "142D40");
+                }
+                else Disk("Stud", p+up*.05f, .15f, .022f, "CAFCED");
+            }
 
             vacant = new Transform[net.Sites.Count];
             for (int i = 0; i < net.Sites.Count; i++)

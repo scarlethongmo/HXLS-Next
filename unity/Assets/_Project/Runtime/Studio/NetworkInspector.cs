@@ -14,6 +14,7 @@ namespace Hxls.Player
         private void BindNetworkTools()
         {
             Bind("snap", T("吸附", "Snap"), () => { canvas.Snap = !canvas.Snap; Refresh(); Guide(); });
+            root.Q<Label>("group-label").enableRichText = false;
             Label("ground-label", T("地面", "Ground"));
             Label("platform-label", T("高台", "Platform"));
             root.Q("ground-symbol").generateVisualContent += c => Post(c.painter2D, new Vector2(11,11), 9, true);
@@ -51,7 +52,10 @@ namespace Hxls.Player
             var route = (char)('A' + group.Route);
             int n = waveIndex + 1;
             string suffix = wave.Groups.Count > 1 ? $"  ({groupIndex+1}/{wave.Groups.Count})" : "";
-            Label("group-label", T($"第 {n} 波  ·  {route} 路", $"Wave {n} · Route {route}") + suffix);
+            string summary = net.Plan.IsCustom
+                ? T($"第 {n} 波 · {net.Routes[group.Route].Name}", $"Wave {n} · {net.Routes[group.Route].Name}")
+                : T($"第 {n} 波  ·  {route} 路", $"Wave {n} · Route {route}");
+            Label("group-label", summary + suffix);
             root.Q("group-label").style.color = Branch(group.Route);
             bool multiple = net.Waves.Count > 1 || wave.Groups.Count > 1;
             root.Q("prev-group").SetEnabled(multiple);
@@ -59,8 +63,11 @@ namespace Hxls.Player
             count.Set(group.Count, T($"本波共 {wave.Count} 个", $"{wave.Count} this wave"), RoadNetwork.MaxGroupSize);
             gap.Set(group.Interval, Seconds(group.Interval) + T(" / 次", " / unit"));
             delay.Set(group.Delay, Seconds(group.Delay));
-            Label("length", T($"{net.Routes.Count} 路 · {net.Waves.Count} 波 · {d.UnitCount} 个目标",
-                $"{net.Routes.Count} routes · {net.Waves.Count} waves · {d.UnitCount} units"));
+            Label("length", canvas.EditingSites
+                ? T($"地面位 {net.Sites.Count(s => s.Kind == SiteKind.Ground)} · 高台 {net.Sites.Count(s => s.Kind == SiteKind.Platform)}",
+                    $"Sites   {net.Sites.Count} / {RoadNetwork.MaxSites}")
+                : T($"{net.Routes.Count} 路 · {net.Waves.Count} 波 · {d.UnitCount} 个目标",
+                    $"{net.Routes.Count} routes · {net.Waves.Count} waves · {d.UnitCount} units"));
             Label("timing-label", T($"第 {n} 波时间轴   ·   等待 {Seconds(wave.Delay)}",
                 $"WAVE {n}   ·   Wait {Seconds(wave.Delay)}"));
             Label("travel-value", Seconds(wave.Delay + wave.Groups.Min(g =>

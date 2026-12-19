@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HXLS Next · editable road plan",
+  "description": "Manual routes and waves. Sketches can still have unfinished branches or implicit sites. The C# validator checks references, bounded walks, name uniqueness and geometry.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["formatVersion", "id", "title", "width", "height", "health", "travelTicks", "entrances", "core", "points", "roads", "routes", "waves"],
+  "anyOf": [{ "required": ["draftType"] }, { "required": ["sites"] }],
+  "properties": {
+    "formatVersion": { "const": 4 },
+    "draftType": { "const": "sketch" },
+    "id": { "$ref": "stage.v3.schema.json#/properties/id" },
+    "title": { "$ref": "stage.v3.schema.json#/properties/title" },
+    "width": { "$ref": "stage.v3.schema.json#/properties/width" },
+    "height": { "$ref": "stage.v3.schema.json#/properties/height" },
+    "health": { "$ref": "stage.v3.schema.json#/properties/health" },
+    "travelTicks": { "$ref": "stage.v3.schema.json#/properties/travelTicks" },
+    "core": { "$ref": "stage.v3.schema.json#/properties/core" },
+    "points": { "$ref": "stage.v3.schema.json#/properties/points" },
+    "roads": { "$ref": "stage.v3.schema.json#/properties/roads" },
+    "entrances": {
+      "type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true,
+      "items": { "$ref": "stage.v3.schema.json#/$defs/key" }
+    },
+    "routes": {
+      "type": "array", "minItems": 1, "maxItems": 8,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "name", "roads"],
+        "properties": {
+          "id": { "$ref": "stage.v3.schema.json#/$defs/key" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029])\\S(?:.*\\S)?$" },
+          "roads": { "$ref": "stage.v3.schema.json#/$defs/route/properties/roads" }
+        }
+      }
+    },
+    "waves": { "$ref": "stage.v3.schema.json#/properties/waves" },
+    "sites": {
+      "type": "array", "maxItems": 8,
+      "items": { "$ref": "stage.v3.schema.json#/$defs/site" }
+    }
+  }
+}

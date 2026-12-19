@@ -23,6 +23,8 @@ namespace Hxls.Content
         public SketchIssue Issue { get; }
         public int ProblemPoint { get; }
         public RoadNetwork Preview { get; }
+        public RoadPlan Plan { get; }
+        public bool AutomaticPlan => Plan?.IsCustom != true;
 
         public bool IsPlatform(int point)
         {
@@ -33,7 +35,7 @@ namespace Hxls.Content
 
         // Index references, ids and map bounds are checked at input (RoadJson or DraftEditor).
         internal static RouteIssue Create(List<Waypoint> points, List<Road> roads, List<int> entrances,
-            int core, int width, int height, out RoadSketch sketch, List<DeploymentSite> sites = null)
+            int core, int width, int height, out RoadSketch sketch, List<DeploymentSite> sites = null, RoadPlan plan = null)
         {
             sketch = null;
             if (points.Count > RoadNetwork.MaxPoints || roads.Count > RoadNetwork.MaxRoads ||
@@ -47,12 +49,12 @@ namespace Hxls.Content
                 i => i == core || entrances.Contains(i));
             if (issue != RouteIssue.None) return issue;
             sketch = new RoadSketch(points.AsReadOnly(), roads.AsReadOnly(), entrances.AsReadOnly(), core, width, height,
-                sites?.AsReadOnly());
+                sites?.AsReadOnly(), plan);
             return RouteIssue.None;
         }
 
         private RoadSketch(IReadOnlyList<Waypoint> points, IReadOnlyList<Road> roads, IReadOnlyList<int> entrances,
-            int core, int width, int height, IReadOnlyList<DeploymentSite> sites = null)
+            int core, int width, int height, IReadOnlyList<DeploymentSite> sites = null, RoadPlan plan = null)
         {
             AutomaticSites = sites == null;
             Sites = sites ?? Array.Empty<DeploymentSite>();
@@ -60,10 +62,14 @@ namespace Hxls.Content
             Roads = roads;
             Entrances = entrances;
             Core = core;
-            Issue = Compile(width, height, out var preview, out int problem);
+            Issue = Compile(width, height, ref plan, out var preview, out int problem);
+            Plan = plan;
             ProblemPoint = problem;
             Preview = preview;
         }
+
+        internal RoadSketch WithPlan(RoadPlan plan, int width, int height) =>
+            new RoadSketch(Points, Roads, Entrances, Core, width, height, AutomaticSites ? null : Sites, plan);
 
         // Updating an existing manual site cannot change reachability, routes,
         // group timing or whether the sketch has at least one authored site.
@@ -77,10 +83,11 @@ namespace Hxls.Content
             Sites = sites;
             Issue = source.Issue;
             ProblemPoint = source.ProblemPoint;
+            Plan = source.Plan;
             Preview = source.Preview?.WithSiteValues(sites);
         }
 
-        private SketchIssue Compile(int width, int height, out RoadNetwork preview, out int problem)
+        private SketchIssue Compile(int width, int height, ref RoadPlan plan, out RoadNetwork preview, out int problem)
         {
             preview = null;
             problem = -1;
@@ -119,6 +126,18 @@ namespace Hxls.Content
                 return SketchIssue.Cycle;
             }
 
+            // Explicit itineraries need not enumerate all combinations of a branching graph.
+            if (plan == null)
+            {
+                plan = TraceAll(outgoing);
+                if (plan == null) return SketchIssue.TooManyRoutes;
+            }
+            preview = BuildPreview(width, height, plan);
+            return preview == null ? SketchIssue.NoSite : SketchIssue.None;
+        }
+
+        private RoadPlan TraceAll(List<int>[] outgoing)
+        {
             // DFS in declaration order. Every branch now reaches the core, so stopping at
             // the ninth path also bounds work for a chain of many diamonds.
             var routes = new List<RoadRoute>();
@@ -141,28 +160,18 @@ namespace Hxls.Content
                 return true;
             }
             foreach (int entry in Entrances)
-                if (!Trace(entry)) return SketchIssue.TooManyRoutes;
-
-            preview = BuildPreview(width, height, routes.AsReadOnly());
-            return preview == null ? SketchIssue.NoSite : SketchIssue.None;
+                if (!Trace(entry)) return null;
+            return RoadPlan.Suggest(routes.AsReadOnly());
         }
 
-        private RoadNetwork BuildPreview(int width, int height, IReadOnlyList<RoadRoute> routes)
+        private RoadNetwork BuildPreview(int width, int height, RoadPlan plan)
         {
             var points = Points.ToList();
             var sites = Sites.ToList();
-            if (AutomaticSites) Recommend(width, height, routes, points, sites);
+            if (AutomaticSites) Recommend(width, height, plan.Routes, points, sites);
             if (sites.Count == 0) return null;
 
-            var waves = new List<Wave>();
-            for (int i = 0; i < routes.Count; i += RoadNetwork.MaxGroups)
-            {
-                var groups = new List<SpawnGroup>();
-                for (int j = 0; j < RoadNetwork.MaxGroups && i + j < routes.Count; j++)
-                    groups.Add(new SpawnGroup(i + j, 2, 72, j * 32));
-                waves.Add(new Wave(i == 0 ? 0 : 30, groups.AsReadOnly()));
-            }
-            return new RoadNetwork(points.AsReadOnly(), Roads, routes, sites.AsReadOnly(), waves.AsReadOnly(), Core);
+            return new RoadNetwork(points.AsReadOnly(), Roads, plan, sites.AsReadOnly(), Core, Entrances);
         }
 
         private void Recommend(int width, int height, IReadOnlyList<RoadRoute> routes,
@@ -175,7 +184,8 @@ namespace Hxls.Content
                 sites.All(s => p.DistanceSquared(s.Position(points, Roads)) >= spacing2);
 
             // Prefer a shared junction, breaking ties by distance to the core then point order.
-            var anchor = Enumerable.Range(0, Points.Count).Where(i => FreeMarker(Points[i].Position))
+            var anchor = Enumerable.Range(0, Points.Count)
+                .Where(i => FreeMarker(Points[i].Position) && routes.Any(r => r.Nodes.Contains(i)))
                 .OrderByDescending(i => routes.Count(r => r.Nodes.Contains(i)))
                 .ThenBy(i => Points[i].Position.DistanceSquared(objective)).DefaultIfEmpty(-1).First();
             var ground = new DeploymentSite("gate", anchor, SiteKind.Ground);
@@ -185,7 +195,8 @@ namespace Hxls.Content
                 // A direct entrance-to-core road has no intermediate vertices.
                 // Suggest a legal midpoint without editing the author's drawing.
                 int road = Enumerable.Range(0, Roads.Count)
-                    .Where(i => FreeMarker(ground.On(i, DeploymentSite.AlongScale / 2).Position(points, Roads)))
+                    .Where(i => routes.Any(r => r.Roads.Contains(i)) &&
+                        FreeMarker(ground.On(i, DeploymentSite.AlongScale / 2).Position(points, Roads)))
                     .OrderByDescending(i => routes.Count(r => r.Roads.Contains(i)))
                     .DefaultIfEmpty(-1).First();
                 if (road >= 0) sites.Add(ground.On(road, DeploymentSite.AlongScale / 2));

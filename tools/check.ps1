@@ -29,6 +29,10 @@ try {
     $sketch
     if ($LASTEXITCODE -or $sketch[-2] -ne 'wave=1  spawned=6  blocked=5' -or
         $sketch[-1] -ne 'Victory  tick=334  defeated=5  health=2') { throw 'Prism Bay preview changed.' }
+    $plan = dotnet run -c Release --project tools/Sim --no-build -- examples/bellport.json gate north south
+    $plan
+    if ($LASTEXITCODE -or $plan[-2] -ne 'wave=2  spawned=11  blocked=8' -or
+        $plan[-1] -ne 'Victory  tick=801  defeated=10  health=3') { throw 'Bellport schedule changed.' }
     $gate = dotnet run -c Release --project tools/Sim --no-build -- examples/tidegate.json gate tower
     $gate
     if ($LASTEXITCODE -or $gate[-2] -ne 'wave=1  spawned=2  blocked=2' -or

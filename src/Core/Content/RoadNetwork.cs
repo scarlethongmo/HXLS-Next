@@ -57,6 +57,7 @@ namespace Hxls.Content
     public sealed class RoadRoute
     {
         public string Id { get; }
+        public string Name { get; }
         public IReadOnlyList<int> Roads { get; }
         public IReadOnlyList<int> Nodes { get; }
         public IReadOnlyList<int> Offsets { get; }
@@ -64,8 +65,9 @@ namespace Hxls.Content
         private readonly IReadOnlyList<Waypoint> points;
 
         internal RoadRoute(string id, IReadOnlyList<int> path, IReadOnlyList<Road> roads,
-            IReadOnlyList<Waypoint> points, int core)
+            IReadOnlyList<Waypoint> points, int core, string name = null)
         {
+            Name = name ?? id;
             Id = id;
             Roads = path;
             this.points = points;
@@ -138,22 +140,24 @@ namespace Hxls.Content
         public const int PlatformClearance = 75, MarkerSpacing = 100;
         public IReadOnlyList<Waypoint> Points { get; }
         public IReadOnlyList<Road> Roads { get; }
-        public IReadOnlyList<RoadRoute> Routes { get; }
+        public IReadOnlyList<int> Entrances { get; }
+        public RoadPlan Plan { get; }
+        public IReadOnlyList<RoadRoute> Routes => Plan.Routes;
         public IReadOnlyList<DeploymentSite> Sites { get; }
-        public IReadOnlyList<Wave> Waves { get; }
+        public IReadOnlyList<Wave> Waves => Plan.Waves;
         public int Core { get; }
         public int UnitCount { get; }
 
         internal RoadNetwork(IReadOnlyList<Waypoint> points, IReadOnlyList<Road> roads,
-            IReadOnlyList<RoadRoute> routes, IReadOnlyList<DeploymentSite> sites, IReadOnlyList<Wave> waves, int core)
+            RoadPlan plan, IReadOnlyList<DeploymentSite> sites, int core, IReadOnlyList<int> entrances)
         {
             Points = points;
             Roads = roads;
-            Routes = routes;
+            Entrances = entrances;
+            Plan = plan;
             Sites = sites;
-            Waves = waves;
             Core = core;
-            UnitCount = waves.Sum(w => w.Count);
+            UnitCount = Waves.Sum(w => w.Count);
         }
 
         public int SiteAt(int point)
@@ -164,12 +168,14 @@ namespace Hxls.Content
             return -1;
         }
 
-        public bool IsEntrance(int point)
+        public int EntranceIndex(int point)
         {
-            for (int i = 0; i < Routes.Count; i++)
-                if (Routes[i].Nodes[0] == point) return true;
-            return false;
+            for (int i = 0; i < Entrances.Count; i++)
+                if (Entrances[i] == point) return i;
+            return -1;
         }
+
+        public bool IsEntrance(int point) => EntranceIndex(point) >= 0;
 
         // A stand needs room beside the road. Compare squared distances without rounding a projection.
         internal static bool NearRoad(MapPosition p, MapPosition a, MapPosition b)
@@ -253,8 +259,7 @@ namespace Hxls.Content
             issue = CheckLayout(points, Roads, Sites, i => i == Core || IsEntrance(i));
             if (issue != RouteIssue.None) return null;
             var updated = Array.AsReadOnly(points);
-            var routes = Routes.Select(r => new RoadRoute(r.Id, r.Roads, Roads, updated, Core)).ToArray();
-            return new RoadNetwork(updated, Roads, Array.AsReadOnly(routes), Sites, Waves, Core);
+            return new RoadNetwork(updated, Roads, Plan.Rebind(updated, Roads, Core, r => r.Roads), Sites, Core, Entrances);
         }
 
         internal static string FreshId(string prefix, IEnumerable<string> existing)
@@ -350,16 +355,19 @@ namespace Hxls.Content
         private RouteIssue Reconnect(IReadOnlyList<Waypoint> points, IReadOnlyList<Road> roads,
             IReadOnlyList<DeploymentSite> sites, int core, Func<RoadRoute, IEnumerable<int>> update, out RoadNetwork next)
         {
-            var routes = Routes.Select(r => new RoadRoute(r.Id, Array.AsReadOnly(update(r).ToArray()),
-                roads, points, core)).ToList();
-            var candidate = new RoadNetwork(points, roads, routes.AsReadOnly(), sites, Waves, core);
+            var indices = Enumerable.Range(0, points.Count).ToDictionary(i => points[i].Id);
+            var entrances = Entrances.Select(i => indices[Points[i].Id]).ToList().AsReadOnly();
+            var candidate = new RoadNetwork(points, roads, Plan.Rebind(points, roads, core, update), sites, core, entrances);
             var issue = CheckLayout(points, roads, sites, i => i == core || candidate.IsEntrance(i));
             next = issue == RouteIssue.None ? candidate : null;
             return issue;
         }
 
         internal RoadNetwork WithSiteValues(IReadOnlyList<DeploymentSite> sites) =>
-            new RoadNetwork(Points, Roads, Routes, sites, Waves, Core);
+            new RoadNetwork(Points, Roads, Plan, sites, Core, Entrances);
+
+        internal RoadNetwork WithPlan(RoadPlan plan) =>
+            new RoadNetwork(Points, Roads, plan, Sites, Core, Entrances);
 
         internal RoadNetwork WithGroup(int wave, int group, int count, int interval, int delay)
         {
@@ -367,7 +375,7 @@ namespace Hxls.Content
             var groups = waves[wave].Groups.ToArray();
             groups[group] = new SpawnGroup(groups[group].Route, count, interval, delay);
             waves[wave] = new Wave(waves[wave].Delay, Array.AsReadOnly(groups));
-            return new RoadNetwork(Points, Roads, Routes, Sites, Array.AsReadOnly(waves), Core);
+            return WithPlan(new RoadPlan(Routes, Array.AsReadOnly(waves), Plan.IsCustom));
         }
     }
 }

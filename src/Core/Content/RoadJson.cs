@@ -91,6 +91,8 @@ namespace Hxls.Content
         {
             var keys = new[] { "formatVersion", "draftType", "id", "title", "width", "height", "travelTicks",
                 "health", "points", "roads", "entrances", "core" };
+            bool custom = Int(obj, "formatVersion") == 4;
+            if (custom) keys = keys.Concat(new[] { "routes", "waves" }).ToArray();
             bool manual = obj.ContainsKey("sites");
             Fields(obj, manual ? keys.Append("sites").ToArray() : keys);
             var ids = new Ids();
@@ -100,7 +102,8 @@ namespace Hxls.Content
             var entrances = Items(obj, "entrances", RoadNetwork.MaxRoutes, 0).Select(ids.Resolve).ToList();
             int core = obj["core"].Type == JTokenType.Null ? -1 : ids.Resolve(obj["core"]);
             var issue = RoadSketch.Create(points, roads, entrances, core, width, height, out var sketch,
-                manual ? Sites(obj, ids, roadIds) : null);
+                manual ? Sites(obj, ids, roadIds) : null,
+                custom ? ReadPlan(obj, points, roads, roadIds, core, entrances) : null);
             if (issue != RouteIssue.None) throw new InvalidDataException($"Invalid road sketch: {issue}");
             return sketch;
         }
@@ -141,39 +144,87 @@ namespace Hxls.Content
 
         public static RoadNetwork Read(JObject obj, int width, int height)
         {
-            Fields(obj, "formatVersion", "id", "title", "width", "height", "travelTicks", "health",
-                "points", "roads", "routes", "core", "sites", "waves");
+            var keys = new[] { "formatVersion", "id", "title", "width", "height", "travelTicks", "health",
+                "points", "roads", "routes", "core", "sites", "waves" };
+            bool custom = Int(obj, "formatVersion") == 4;
+            Fields(obj, custom ? keys.Append("entrances").ToArray() : keys);
             var pointIds = new Ids();
             var roadIds = new Ids();
-            var routeIds = new Ids();
             var points = Points(obj, width, height, pointIds, 1);
             int core = pointIds.Resolve(obj["core"]);
             var roads = Roads(obj, pointIds, roadIds, 1);
-            var routes = new List<RoadRoute>();
-            var nodes = points.AsReadOnly();
-            foreach (var token in Items(obj, "routes", RoadNetwork.MaxRoutes))
-            {
-                var o = Fields(token, "id", "roads");
-                var path = Items(o, "roads", RoadNetwork.MaxSteps).Select(roadIds.Resolve).ToArray();
-                routes.Add(new RoadRoute(routeIds.Add(o), Array.AsReadOnly(path), roads, nodes, core));
-            }
-            if (routes.SelectMany(r => r.Roads).Distinct().Count() != roads.Count)
-                throw new InvalidDataException("Every road must belong to a route");
+            var entrances = custom ? Items(obj, "entrances", RoadNetwork.MaxRoutes).Select(pointIds.Resolve).ToList() : null;
+            var plan = ReadPlan(obj, points, roads, roadIds, core, entrances);
+            entrances ??= plan.Routes.Select(r => r.Nodes[0]).Distinct().ToList();
 
             var sites = Sites(obj, pointIds, roadIds);
-            var used = new HashSet<int>(routes.SelectMany(r => r.Nodes));
+            var used = new HashSet<int>(roads.Select(r => r.From));
+            used.UnionWith(roads.Select(r => r.To));
+            if (custom) ValidateNetwork(roads, entrances, core);
             foreach (var site in sites)
             {
                 if (site.Kind == SiteKind.Platform)
                 {
                     if (!used.Add(site.Point)) throw new InvalidDataException("A platform needs a separate point");
                 }
-                else if (!site.OnRoad && !used.Contains(site.Point)) throw new InvalidDataException("A ground site must be on a route");
+                else if (!site.OnRoad && !used.Contains(site.Point)) throw new InvalidDataException("A ground site must be on a road");
             }
             if (used.Count != points.Count) throw new InvalidDataException("Unused point");
 
+            var nodes = points.AsReadOnly();
+            var network = new RoadNetwork(nodes, roads.AsReadOnly(), plan, sites.AsReadOnly(), core, entrances.AsReadOnly());
+            if (!network.Fits(nodes)) throw new InvalidDataException("Overlapping points or platform too close to road");
+            return network;
+        }
+
+        // In old networks, full route coverage guaranteed this. In v4 an unused
+        // alternative is valid, but an isolated island or spur belongs in a sketch.
+        private static void ValidateNetwork(List<Road> roads, List<int> entrances, int core)
+        {
+            var reachable = new HashSet<int>(entrances);
+            var towardCore = new HashSet<int> { core };
+            bool changed;
+            do
+            {
+                changed = false;
+                foreach (var road in roads)
+                {
+                    if (reachable.Contains(road.From)) changed |= reachable.Add(road.To);
+                    if (towardCore.Contains(road.To)) changed |= towardCore.Add(road.From);
+                }
+            } while (changed);
+            if (entrances.Any(i => !towardCore.Contains(i)) ||
+                roads.Any(r => r.From == core || !reachable.Contains(r.From) || !towardCore.Contains(r.To)))
+                throw new InvalidDataException("Every network road must connect an entrance to the core");
+        }
+
+        private static RoadPlan ReadPlan(JObject obj, List<Waypoint> points, List<Road> roads,
+            Ids roadIds, int core, List<int> entrances)
+        {
+            bool custom = entrances != null;
+            if (custom && (entrances.Contains(core) || entrances.Distinct().Count() != entrances.Count))
+                throw new InvalidDataException("Invalid route entrances");
+            var routeIds = new Ids();
+            var nodes = points.AsReadOnly();
+            var routes = new List<RoadRoute>();
+            foreach (var token in Items(obj, "routes", RoadNetwork.MaxRoutes))
+            {
+                var o = custom ? Fields(token, "id", "name", "roads") : Fields(token, "id", "roads");
+                string id = routeIds.Add(o);
+                string name = custom ? Text(o, "name") : id;
+                if (!RoadPlan.ValidName(name) || routes.Any(r => r.Name == name))
+                    throw new InvalidDataException($"Invalid route name at {o.Path}");
+                var path = Items(o, "roads", RoadNetwork.MaxSteps).Select(roadIds.Resolve).ToArray();
+                var route = new RoadRoute(id, Array.AsReadOnly(path), roads, nodes, core, name);
+                if (custom && !entrances.Contains(route.Nodes[0]))
+                    throw new InvalidDataException($"Route {id} must start at an entrance");
+                routes.Add(route);
+            }
+            if (!custom && routes.SelectMany(r => r.Roads).Distinct().Count() != roads.Count)
+                throw new InvalidDataException("Every road must belong to a route");
+
             var waves = new List<Wave>();
-            foreach (var token in Items(obj, "waves", 8))
+            foreach (var token in Items(obj, "waves", RoadPlan.MaxWaves))
             {
                 var o = Fields(token, "delay", "groups");
                 var groups = new List<SpawnGroup>();
@@ -186,16 +237,15 @@ namespace Hxls.Content
                 waves.Add(new Wave(Int(o, "delay"), groups.AsReadOnly()));
             }
 
-            var network = new RoadNetwork(nodes, roads.AsReadOnly(), routes.AsReadOnly(),
-                sites.AsReadOnly(), waves.AsReadOnly(), core);
-            if (!network.Fits(nodes)) throw new InvalidDataException("Overlapping points or platform too close to road");
-            return network;
+            return new RoadPlan(routes.AsReadOnly(), waves.AsReadOnly(), custom);
         }
 
         public static JObject Write(StageDraft draft)
         {
             var n = draft.Network;
             var sketch = draft.Sketch;
+            var plan = draft.Plan;
+            bool custom = plan?.IsCustom == true;
             var points = n?.Points ?? sketch.Points;
             var roads = n?.Roads ?? sketch.Roads;
             string Point(int i) => points[i].Id;
@@ -216,7 +266,7 @@ namespace Hxls.Content
             int core = n?.Core ?? sketch.Core;
             var doc = new JObject
             {
-                ["formatVersion"] = 3, ["id"] = draft.Id, ["title"] = draft.Title,
+                ["formatVersion"] = custom ? 4 : 3, ["id"] = draft.Id, ["title"] = draft.Title,
                 ["width"] = draft.Width, ["height"] = draft.Height, ["health"] = draft.Health,
                 ["travelTicks"] = draft.TravelTicks, ["core"] = core < 0 ? null : Point(core),
                 ["points"] = new JArray(points.Select(p => new JObject
@@ -229,17 +279,24 @@ namespace Hxls.Content
                 doc["draftType"] = "sketch";
                 doc["entrances"] = new JArray(sketch.Entrances.Select(Point));
                 if (!sketch.AutomaticSites) doc["sites"] = new JArray(sketch.Sites.Select(Site));
-                return doc;
+                if (!custom) return doc;
             }
-            doc["routes"] = new JArray(n.Routes.Select(r => new JObject
-                { ["id"] = r.Id, ["roads"] = new JArray(r.Roads.Select(i => roads[i].Id)) }));
-            doc["sites"] = new JArray(n.Sites.Select(Site));
-            doc["waves"] = new JArray(n.Waves.Select(w => new JObject
+            else if (custom) doc["entrances"] = new JArray(n.Entrances.Select(Point));
+
+            doc["routes"] = new JArray(plan.Routes.Select(r =>
+            {
+                var route = new JObject { ["id"] = r.Id };
+                if (custom) route["name"] = r.Name;
+                route["roads"] = new JArray(r.Roads.Select(i => roads[i].Id));
+                return route;
+            }));
+            if (n != null) doc["sites"] = new JArray(n.Sites.Select(Site));
+            doc["waves"] = new JArray(plan.Waves.Select(w => new JObject
             {
                 ["delay"] = w.Delay,
                 ["groups"] = new JArray(w.Groups.Select(g => new JObject
                 {
-                    ["route"] = n.Routes[g.Route].Id, ["count"] = g.Count,
+                    ["route"] = plan.Routes[g.Route].Id, ["count"] = g.Count,
                     ["interval"] = g.Interval, ["delay"] = g.Delay
                 }))
             }));

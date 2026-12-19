@@ -2,6 +2,7 @@
     <Style src="Hud.uss" />
     <Style src="Studio.uss" />
     <Style src="Catalog.uss" />
+    <Style src="Plan.uss" />
     <ui:VisualElement name="battle" class="screen" picking-mode="Ignore">
         <ui:VisualElement class="row">
             <ui:VisualElement class="stage-heading">
@@ -98,9 +99,10 @@
                 <ui:VisualElement name="edit-pages">
                     <ui:Button name="edit-roads" />
                     <ui:Button name="edit-sites" />
+                    <ui:Button name="edit-plan" />
                 </ui:VisualElement>
                 <ui:VisualElement class="spacer" />
-                <ui:Button name="twinwake" />
+                <ui:Button name="twinwake" class="icon-btn" />
                 <ui:Button name="new" />
                 <ui:Button name="open" />
                 <ui:VisualElement class="separator" />
@@ -110,6 +112,8 @@
             </ui:VisualElement>
             <ui:VisualElement class="desk">
                 <ui:ScrollView name="tool-rail" mode="Vertical" horizontal-scroller-visibility="Hidden">
+                    <ui:Button name="plan-routes" class="plan-only" />
+                    <ui:Button name="plan-waves" class="plan-only" />
                     <ui:VisualElement name="site-tools" class="site-only">
                         <ui:Label name="site-auto-title" />
                         <ui:Button name="site-select" />
@@ -131,7 +135,20 @@
                     <ui:Button name="redo" />
                 </ui:ScrollView>
                 <ui:VisualElement name="canvas-frame" class="sheet">
+                    <ui:VisualElement name="plan-banner" class="plan-only section-head">
+                        <ui:Label name="plan-active" class="spacer" />
+                        <ui:Label name="plan-info" />
+                    </ui:VisualElement>
                     <ui:VisualElement name="map" />
+                    <ui:VisualElement name="plan-timeline">
+                        <ui:VisualElement class="section-head">
+                            <ui:Label name="waves-title" />
+                            <ui:VisualElement name="wave-tabs" class="section-head" />
+                            <ui:VisualElement class="spacer" />
+                            <ui:Button name="time-scale" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="spawn-lanes" />
+                    </ui:VisualElement>
                     <ui:VisualElement class="map-footer">
                         <ui:VisualElement name="inlet-symbol" class="symbol" />
                         <ui:Label name="inlet" />
@@ -164,6 +181,65 @@
                     </ui:VisualElement>
                     <ui:TextField name="map-title" />
                     <ui:VisualElement class="divider" />
+                    <ui:VisualElement name="plan-panel" class="plan-only">
+                        <ui:VisualElement name="paths-panel">
+                            <ui:VisualElement class="section-head">
+                                <ui:Label name="paths-title" class="spacer section-title" />
+                                <ui:Label name="paths-count" class="caption" />
+                            </ui:VisualElement>
+                            <ui:Label name="paths-status" class="body" />
+                            <ui:VisualElement name="path-options" class="actions">
+                                <ui:Button name="path-adopt" class="accent" />
+                                <ui:Button name="path-add" />
+                            </ui:VisualElement>
+                            <ui:VisualElement name="path-list" />
+                            <ui:VisualElement name="path-detail">
+                                <ui:Label name="path-label" class="caption" />
+                                <ui:TextField name="path-name" />
+                                <ui:VisualElement name="path-edit" class="actions">
+                                    <ui:Button name="path-replace" />
+                                    <ui:Button name="path-delete" class="negative" />
+                                </ui:VisualElement>
+                                <ui:VisualElement name="trace-actions">
+                                    <ui:VisualElement class="actions">
+                                        <ui:Button name="trace-back" />
+                                        <ui:Button name="trace-cancel" />
+                                    </ui:VisualElement>
+                                    <ui:Button name="trace-apply" class="accent" />
+                                </ui:VisualElement>
+                            </ui:VisualElement>
+                            <ui:Button name="path-auto" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="waves-panel">
+                            <ui:VisualElement class="section-head">
+                                <ui:Label name="wave-number" class="section-title spacer" />
+                                <ui:Button name="wave-add" />
+                                <ui:Button name="wave-delete" class="negative" />
+                            </ui:VisualElement>
+                            <ui:VisualElement class="actions">
+                                <ui:Button name="wave-earlier" />
+                                <ui:Button name="wave-later" />
+                            </ui:VisualElement>
+                            <ui:VisualElement name="wave-delay-box" />
+                            <ui:VisualElement class="divider" />
+                            <ui:VisualElement class="section-head">
+                                <ui:Label name="group-number" class="section-title spacer" />
+                                <ui:Button name="squad-add" />
+                                <ui:Button name="squad-delete" class="negative" />
+                            </ui:VisualElement>
+                            <ui:VisualElement class="actions">
+                                <ui:Button name="squad-up" />
+                                <ui:Button name="squad-down" />
+                            </ui:VisualElement>
+                            <ui:VisualElement name="squad-path" class="section-head">
+                                <ui:Button name="path-prev" text="‹" />
+                                <ui:Label name="path-assignment" class="spacer" />
+                                <ui:Button name="path-next" text="›" />
+                            </ui:VisualElement>
+                            <ui:VisualElement name="squad-settings" />
+                            <ui:Label name="squad-help" class="body" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
                     <ui:VisualElement name="site-panel" class="site-only">
                         <ui:VisualElement class="section-head">
                             <ui:Label name="sites-heading" class="section-title" />

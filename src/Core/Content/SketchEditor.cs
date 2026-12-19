@@ -16,10 +16,14 @@ namespace Hxls.Content
             internal int Core;
 
             internal List<DeploymentSite> Sites;
+            // Keep path indices aligned with mutable roads until the entire edit can be validated.
+            private readonly Dictionary<RoadRoute, List<int>> paths;
 
             internal RoadEdit(StageDraft draft)
             {
                 var graph = draft.Sketch;
+                if (graph?.AutomaticPlan == false)
+                    paths = graph.Plan.Routes.ToDictionary(r => r, r => r.Roads.ToList());
                 Points = (graph?.Points ?? draft.Network.Points).ToList();
                 Roads = (graph?.Roads ?? draft.Network.Roads).ToList();
                 Entrances = graph?.Entrances.ToList() ?? new List<int>();
@@ -51,6 +55,10 @@ namespace Hxls.Content
             internal void RemoveRoad(int road)
             {
                 Roads.RemoveAt(road);
+                if (paths != null)
+                    foreach (var path in paths.Values)
+                        for (int i = 0; i < path.Count; i++)
+                            if (path[i] >= road) path[i] = path[i] == road ? -1 : path[i] - 1;
                 if (Sites == null) return;
                 Sites.RemoveAll(s => s.Road == road);
                 for (int i = 0; i < Sites.Count; i++)
@@ -62,6 +70,10 @@ namespace Hxls.Content
                 var r = Roads[road];
                 Roads[road] = new Road(r.Id, r.From, point);
                 Link(point, r.To);
+                if (paths != null)
+                    foreach (var path in paths.Values)
+                        for (int i = path.Count - 1; i >= 0; i--)
+                            if (path[i] == road) path.Insert(i + 1, Roads.Count - 1);
                 if (Sites == null) return;
                 int left = Points[r.From].Position.Distance(Points[point].Position);
                 int right = Points[point].Position.Distance(Points[r.To].Position);
@@ -87,7 +99,15 @@ namespace Hxls.Content
                 next = d;
                 if (d.Sketch != null)
                 {
-                    var issue = RoadSketch.Create(Points, Roads, Entrances, Core, d.Width, d.Height, out var sketch, Sites);
+                    RoadPlan plan = null;
+                    if (paths != null)
+                    {
+                        if (Core < 0 || paths.Values.Any(p => p.Contains(-1) || !Entrances.Contains(Roads[p[0]].From)))
+                            return RouteIssue.RoadInUse;
+                        if (paths.Values.Any(p => p.Count > RoadNetwork.MaxSteps)) return RouteIssue.NoSpace;
+                        plan = d.Sketch.Plan.Rebind(Points.AsReadOnly(), Roads.AsReadOnly(), Core, r => paths[r]);
+                    }
+                    var issue = RoadSketch.Create(Points, Roads, Entrances, Core, d.Width, d.Height, out var sketch, Sites, plan);
                     if (issue == RouteIssue.None) next = d.WithSketch(sketch, d.Title, d.TravelTicks, d.Health);
                     return issue;
                 }

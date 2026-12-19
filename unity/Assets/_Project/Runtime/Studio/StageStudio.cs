@@ -30,7 +30,7 @@ namespace Hxls.Player
         internal Vector2 PanelPoint(MapPosition at) => canvas.PanelPoint(at);
 
         public StageStudio(VisualElement root, StageDraft sample, StageDraft twinwake,
-            StageDraft prism, StageDraft lantern, StageDraft tidegate, DraftLibrary library,
+            StageDraft prism, StageDraft lantern, StageDraft tidegate, StageDraft bellport, DraftLibrary library,
             Action exit, Action<Stage> trial)
         {
             this.root = root;
@@ -79,6 +79,7 @@ namespace Hxls.Player
             BindNetworkTools();
             BindSketchTools();
             BindSiteTools();
+            BindPlanTools();
             Bind("save", T("保存", "Save"), () => Save());
             Bind("save-copy", T("另存为新草稿", "Save as new draft"), () => Save(true));
             Bind("test", T("试玩", "Playtest"), Play);
@@ -88,7 +89,7 @@ namespace Hxls.Player
             Bind("redo", T("重做", "Redo"), () => Edit(Editor.Redo));
             Bind("clear", T("清空", "Clear"), () => Edit(Editor.ClearRoute));
             Load(sample.CopyAs(DraftLibrary.NewId()), null);
-            SetupCatalog(new[] { prism, twinwake, sample, lantern, tidegate });
+            SetupCatalog(new[] { prism, twinwake, sample, lantern, tidegate, bellport });
         }
 
         private void Label(string name, string text) => root.Q<Label>(name).text = text;
@@ -132,6 +133,7 @@ namespace Hxls.Player
         public bool CanQuit(Action returnToStudio, Action finishQuit)
         {
             if (InCatalog) return true;
+            if (canvas.Tracing) CancelTrace();
             if (Visible && !dialogs.Visible) CommitFields();
             if (!Editor.Dirty) return true;
             if (!Visible) returnToStudio();
@@ -152,10 +154,12 @@ namespace Hxls.Player
             root.Q("workspace").style.display = DisplayStyle.Flex;
             initial = draft;
             file = saved;
-            waveIndex = groupIndex = 0;
+            waveIndex = groupIndex = routeIndex = 0;
+            wavePage = false;
             root.EnableInClassList("network", draft.Network != null);
             root.EnableInClassList("sketch", draft.Sketch != null);
             Editor = new DraftEditor(draft);
+            lanes.Cancel();
             canvas.Bind(Editor);
             root.Q<ScrollView>("inspector").scrollOffset = Vector2.zero;
             Tool(false);
@@ -195,6 +199,7 @@ namespace Hxls.Player
 
         private bool Save(bool copy = false)
         {
+            if (canvas.Tracing) { PlanGuide(); return false; }
             try
             {
                 var draft = Editor.Current;
@@ -230,7 +235,7 @@ namespace Hxls.Player
 
         private void Play()
         {
-            if (!Editor.Current.IsPlayable) { Guide(); return; }
+            if (canvas.Tracing || !Editor.Current.IsPlayable) { Guide(); return; }
             var stage = new Stage(Editor.Current);
             Hide();
             trial(stage);
@@ -251,9 +256,10 @@ namespace Hxls.Player
 
         private void Edit(Action action)
         {
-            var graph = Editor.Current.Sketch;
+            var before = Editor.Current;
             action();
-            if (graph != Editor.Current.Sketch) canvas.EndLink();
+            FollowHistory(before.Plan, Editor.Current.Plan);
+            if (before.Sketch != Editor.Current.Sketch) canvas.EndLink();
             Tool(erasing);
         }
 
@@ -273,6 +279,8 @@ namespace Hxls.Player
             if (issue == RouteIssue.None) { Guide(); return; }
             Hint(issue switch
             {
+                RouteIssue.RoadInUse => T("手动路线经过这里，请先在「编排」里重选走法或恢复自动编排。",
+                    "A planned route uses this. Redraw it in Plan or restore the automatic plan first."),
                 RouteIssue.GroundAnchor => T("地面位需放在道路中段，不能占用入口、核心或断头路。",
                     "Place a ground site on a through road, away from entrances, the core and dead ends."),
                 RouteIssue.PlatformLinked => T("高台是独立部署点，不能连接道路或用作入口、核心。",
@@ -306,6 +314,7 @@ namespace Hxls.Player
 
         private void Guide()
         {
+            if (canvas.EditingPlan) { PlanGuide(); return; }
             if (canvas.EditingSites) { SiteGuide(); return; }
             if (Editor.Current.Sketch != null) { SketchGuide(); return; }
             if (Editor.Current.Network != null && !Editor.Current.IsPlayable) { Hint(MissingSites(), true); return; }
@@ -333,6 +342,7 @@ namespace Hxls.Player
         private void Refresh()
         {
             var d = Editor.Current;
+            ClampPlanSelection(d.Plan);
             canvas.Refresh();
             title.SetValueWithoutNotify(d.Title);
             speed.Set(d.TravelTicks, Seconds(d.TravelTicks) + T(" / 格", " / tile"));
@@ -356,9 +366,10 @@ namespace Hxls.Player
             }
             RefreshSites();
             root.Q("timing-graph").MarkDirtyRepaint();
-            root.Q("test").SetEnabled(d.IsPlayable);
-            root.Q("undo").SetEnabled(Editor.CanUndo);
-            root.Q("redo").SetEnabled(Editor.CanRedo);
+            RefreshPlan(d);
+            root.Q("test").SetEnabled(d.IsPlayable && !canvas.Tracing);
+            root.Q("undo").SetEnabled(Editor.CanUndo && !canvas.Tracing);
+            root.Q("redo").SetEnabled(Editor.CanRedo && !canvas.Tracing);
             root.Q("clear").SetEnabled(d.Route.Count != 0);
         }
 
@@ -418,9 +429,15 @@ namespace Hxls.Player
             if (keys.escapeKey.wasPressedThisFrame)
             {
                 if (typing) CommitFields();
-                else if (canvas.EditingSites) SitePage(false);
+                else if (canvas.Tracing) CancelTrace();
+                else if (lanes.Cancel()) Guide();
+                else if (canvas.EditingSites || canvas.EditingPlan) SitePage(false);
                 else if (canvas.Linking) { canvas.EndLink(); Refresh(); Guide(); }
                 else { canvas.Finish(); Leave(); }
+            }
+            else if (canvas.Tracing)
+            {
+                if (!typing && keys.ctrlKey.isPressed && keys.zKey.wasPressedThisFrame) canvas.StepBack();
             }
             else if (!typing && canvas.EditingSites && keys.deleteKey.wasPressedThisFrame) DeleteSite();
             else if (keys.f5Key.wasPressedThisFrame) { CommitFields(); Play(); }

@@ -1,0 +1,55 @@
+{
+  "formatVersion": 4,
+  "draftType": "sketch",
+  "id": "examples:bellport",
+  "title": "钟楼港 · Bellport",
+  "width": 13,
+  "height": 7,
+  "health": 4,
+  "travelTicks": 16,
+  "entrances": ["north", "south"],
+  "core": "bell",
+  "points": [
+    { "id": "north", "x": 50, "y": 150 },
+    { "id": "south", "x": 50, "y": 550 },
+    { "id": "fork", "x": 350, "y": 350 },
+    { "id": "ridge", "x": 650, "y": 100 },
+    { "id": "pier", "x": 650, "y": 600 },
+    { "id": "gate", "x": 950, "y": 350 },
+    { "id": "bell", "x": 1250, "y": 350 },
+    { "id": "watch", "x": 950, "y": 150 },
+    { "id": "quay", "x": 950, "y": 550 }
+  ],
+  "roads": [
+    { "id": "n", "from": "north", "to": "fork" },
+    { "id": "s", "from": "south", "to": "fork" },
+    { "id": "rise", "from": "fork", "to": "ridge" },
+    { "id": "fall", "from": "ridge", "to": "gate" },
+    { "id": "bridge", "from": "fork", "to": "gate" },
+    { "id": "low", "from": "fork", "to": "pier" },
+    { "id": "high", "from": "pier", "to": "gate" },
+    { "id": "last", "from": "gate", "to": "bell" }
+  ],
+  "sites": [
+    { "id": "gate", "kind": "ground", "point": "gate" },
+    { "id": "north", "kind": "platform", "point": "watch" },
+    { "id": "south", "kind": "platform", "point": "quay" }
+  ],
+  "routes": [
+    { "id": "ridge", "name": "北岭 · Ridge", "roads": ["n", "rise", "fall", "last"] },
+    { "id": "pier", "name": "南堤 · Pier", "roads": ["s", "low", "high", "last"] },
+    { "id": "bridge", "name": "长桥 · Bridge", "roads": ["n", "bridge", "last"] }
+  ],
+  "waves": [
+    { "delay": 0, "groups": [
+      { "route": "ridge", "count": 2, "interval": 96, "delay": 0 },
+      { "route": "pier", "count": 2, "interval": 96, "delay": 48 },
+      { "route": "bridge", "count": 1, "interval": 72, "delay": 213 }
+    ] },
+    { "delay": 45, "groups": [
+      { "route": "bridge", "count": 2, "interval": 135, "delay": 0 },
+      { "route": "pier", "count": 2, "interval": 105, "delay": 15 },
+      { "route": "ridge", "count": 2, "interval": 135, "delay": 60 }
+    ] }
+  ]
+}

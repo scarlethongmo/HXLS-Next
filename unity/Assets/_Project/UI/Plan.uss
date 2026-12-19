@@ -1,0 +1,94 @@
+/* Route and wave tools share the workbench, including its fixed side docks. */
+.studio .plan-only, .studio #plan-timeline { display: none; }
+.studio.plan-mode .plan-only { display: flex; flex-shrink: 0; }
+.studio.plan-mode #tool-rail .sketch-only, .studio.plan-mode #tool-rail #snap,
+.studio.plan-mode #sketch-info, .studio.plan-mode #sketch-help,
+.studio.plan-mode #wave-top, .studio.plan-mode #settings, .studio.plan-mode #group-picker,
+.studio.plan-mode #timeline, .studio.plan-mode #canvas-frame .map-footer { display: none; }
+.studio.plan-mode #plan-banner {
+    padding: 0 16px;
+    height: 44px;
+    background-color: #152b3e;
+    border-bottom-width: 1px;
+    border-bottom-color: #263f54;
+}
+.studio #plan-active, .studio #path-list .path-name, .studio #path-assignment {
+    min-width: 0;
+    flex-shrink: 1;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.studio #plan-active { font-size: 16px; -unity-font-style: bold; }
+.studio #plan-info { font-size: 14px; color: #b2cede; margin-left: 12px; }
+.studio.plan-mode #inspector .divider { margin: 12px 0; }
+.studio #plan-panel .body { margin-top: 9px; color: #a9c5d6; }
+.studio #plan-panel Button { height: 33px; font-size: 14px; padding: 0 9px; }
+.studio #plan-panel .actions { margin: 10px 0 0; }
+.studio #plan-panel .actions Button {
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+    margin: 0 2px;
+}
+.studio #path-list { margin-top: 10px; }
+.studio #path-list Button {
+    justify-content: flex-start;
+    height: 39px;
+    background-color: #182f43;
+    margin: 2px 0;
+    border-radius: 7px;
+}
+.studio #path-list Button:hover { background-color: #223f55; }
+.studio #path-list Button.selected { background-color: #214750; border-color: #468480; }
+.studio #path-list .path-index { -unity-font-style: bold; margin-right: 11px; }
+.studio #path-list .path-count { font-size: 13px; color: #a6c2d5; margin-left: 8px; }
+.studio #path-label { margin: 14px 0 7px; }
+.studio #path-auto, .studio #trace-apply { margin: 12px 1px 0; }
+.studio #path-auto { background-color: #182e40; color: #b4cfdf; }
+.studio #path-auto:hover { background-color: #294354; }
+.studio #plan-panel .section-head Button { margin: 0 0 0 5px; }
+.studio #plan-panel .stepper { height: 42px; margin-top: 8px; }
+.studio #plan-panel .stepper Button { margin: 0; font-size: 20px; padding: 0; }
+.studio #plan-panel #squad-path {
+    margin-top: 11px;
+    background-color: #0e1e2d;
+    border-radius: 8px;
+}
+.studio #plan-panel #squad-path Button { width: 35px; margin: 0; font-size: 24px; padding: 0; }
+.studio #path-assignment { -unity-text-align: middle-center; margin: 0 6px; font-size: 15px; }
+.studio #plan-panel #squad-help { color: #94afc4; font-size: 14px; }
+.studio #plan-timeline {
+    height: 208px;
+    flex-shrink: 0;
+    padding: 8px 14px 8px;
+    background-color: #102130;
+    border-top-width: 1px;
+    border-top-color: #2d495d;
+}
+.studio #plan-timeline #waves-title { font-size: 15px; margin-right: 11px; -unity-font-style: bold; }
+.studio #plan-timeline Button { margin: 0 2px; height: 29px; width: 32px; padding: 0; font-size: 14px; border-radius: 6px; }
+.studio #plan-timeline Button.selected { background-color: #2a5859; color: #96ffdf; border-color: #409889; }
+.studio #plan-timeline #time-scale { width: 84px; background-color: #1c3446; color: #b0d1e4; }
+.studio #plan-timeline #time-scale:hover { background-color: #2b4a61; }
+.studio #spawn-lanes { flex-grow: 1; margin-top: 5px; }
+.studio #spawn-lanes Label {
+    position: absolute;
+    height: 22px;
+    font-size: 14px;
+    -unity-text-align: middle-left;
+}
+.studio #spawn-lanes Label.time-mark {
+    font-size: 13px;
+    -unity-text-align: middle-center;
+    color: #95b0c5;
+    width: 60px;
+}
+.studio #spawn-lanes Label.time-name {
+    left: 9px;
+    width: 84px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.studio #spawn-lanes Label.time-value { right: 7px; -unity-text-align: middle-right; }

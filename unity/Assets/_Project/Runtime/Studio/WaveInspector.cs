@@ -1,0 +1,139 @@
+using Hxls.Content;
+using UnityEngine;
+using UnityEngine.UIElements;
+using static Hxls.Player.PlayerText;
+using static Hxls.Player.StudioArt;
+
+namespace Hxls.Player
+{
+    internal sealed partial class StageStudio
+    {
+        private NumberControl waveWait, squadCount, squadGap, squadDelay;
+        private WaveTimeline lanes;
+        private readonly Button[] waveTabs = new Button[RoadPlan.MaxWaves];
+        private Wave CurrentWave => Editor.Current.Plan.Waves[waveIndex];
+        private SpawnGroup CurrentGroup => CurrentWave.Groups[groupIndex];
+
+        private void BindWaveTools()
+        {
+            Label("waves-title", T("波次", "Wave"));
+            Label("squad-help", T("编队延迟从本波开始算起。每秒 30 帧，同一帧按列表顺序出发。",
+                "Group delays start at the wave. 30 ticks = 1 s. Rows break ties."));
+            for (int i = 0; i < waveTabs.Length; i++)
+            {
+                int index = i;
+                var tab = waveTabs[i] = new Button(() =>
+                {
+                    waveIndex = index;
+                    groupIndex = 0;
+                    OnPaint(RouteIssue.None);
+                }) { name = "wave-tab-" + i, text = (i + 1).ToString() };
+                root.Q("wave-tabs").Add(tab);
+            }
+
+            ButtonAction("wave-add", T("加波", "Add"), () =>
+            {
+                var result = Editor.AddWave(CurrentGroup.Route);
+                if (result == PlanIssue.None) { waveIndex = Editor.Current.Plan.Waves.Count - 1; groupIndex = 0; }
+                PlanEdit(result);
+            });
+            ButtonAction("wave-delete", T("删除", "Remove"), () => PlanEdit(Editor.DeleteWave(waveIndex)));
+            ButtonAction("wave-earlier", T("提前一波", "Move earlier"), () => ShiftWave(-1));
+            ButtonAction("wave-later", T("推后一波", "Move later"), () => ShiftWave(1));
+            waveWait = new NumberControl(root.Q("wave-delay-box"), "wave-wait", "", 0, RoadNetwork.MaxDelay,
+                () => PlanEdit(Editor.SetWaveDelay(waveIndex, waveWait.Value)));
+
+            ButtonAction("squad-add", T("加队", "Add"), () =>
+            {
+                var result = Editor.AddGroup(waveIndex, CurrentGroup.Route);
+                if (result == PlanIssue.None) groupIndex = CurrentWave.Groups.Count - 1;
+                PlanEdit(result);
+            });
+            ButtonAction("squad-delete", T("删除", "Remove"), () => PlanEdit(Editor.DeleteGroup(waveIndex, groupIndex)));
+            ButtonAction("squad-up", T("上移编队", "Move up"), () => ShiftGroup(-1));
+            ButtonAction("squad-down", T("下移编队", "Move down"), () => ShiftGroup(1));
+            root.Q<Button>("path-prev").clicked += () => Assign(-1);
+            root.Q<Button>("path-next").clicked += () => Assign(1);
+            root.Q<Label>("path-assignment").enableRichText = false;
+            var settings = root.Q("squad-settings");
+            squadCount = new NumberControl(settings, "squad-count", T("目标数量", "Units"), 1,
+                RoadNetwork.MaxGroupSize, SquadSettings);
+            squadGap = new NumberControl(settings, "squad-gap", T("出发间隔 (帧)", "Gap (ticks)"), 1,
+                StageDraft.MaxInterval, SquadSettings);
+            squadDelay = new NumberControl(settings, "squad-delay", T("编队延迟 (帧)", "Delay (ticks)"), 0,
+                RoadNetwork.MaxDelay, SquadSettings);
+
+            lanes = new WaveTimeline(root.Q("spawn-lanes"), root.Q<Button>("time-scale"), i =>
+            {
+                groupIndex = i;
+                OnPaint(RouteIssue.None);
+            }, delayTicks =>
+            {
+                var g = CurrentGroup;
+                PlanEdit(Editor.SetGroup(waveIndex, groupIndex, g.Route, g.Count, g.Interval, delayTicks));
+            });
+        }
+
+        private void ShiftWave(int offset)
+        {
+            var result = Editor.MoveWave(waveIndex, waveIndex + offset);
+            if (result == PlanIssue.None) waveIndex += offset;
+            PlanEdit(result);
+        }
+
+        private void ShiftGroup(int offset)
+        {
+            var result = Editor.MoveGroup(waveIndex, groupIndex, groupIndex + offset);
+            if (result == PlanIssue.None) groupIndex += offset;
+            PlanEdit(result);
+        }
+
+        private void Assign(int step)
+        {
+            var g = CurrentGroup;
+            int n = Editor.Current.Plan.Routes.Count;
+            int route = (g.Route + step + n) % n;
+            PlanEdit(Editor.SetGroup(waveIndex, groupIndex, route, g.Count, g.Interval, g.Delay));
+        }
+
+        private void SquadSettings() => PlanEdit(Editor.SetGroup(waveIndex, groupIndex,
+            CurrentGroup.Route, squadCount.Value, squadGap.Value, squadDelay.Value));
+
+        private void RefreshWaves(RoadPlan plan)
+        {
+            var wave = CurrentWave;
+            var g = CurrentGroup;
+            canvas.ActiveRoute = routeIndex = g.Route;
+            for (int i = 0; i < waveTabs.Length; i++)
+            {
+                waveTabs[i].style.display = i < plan.Waves.Count ? DisplayStyle.Flex : DisplayStyle.None;
+                waveTabs[i].EnableInClassList("selected", i == waveIndex);
+            }
+
+            Label("wave-number", T($"第 {waveIndex + 1} 波", $"Wave {waveIndex + 1}"));
+            Label("group-number", T($"编队 {groupIndex + 1}", $"Group {groupIndex + 1}"));
+            root.Q("wave-add").SetEnabled(plan.Waves.Count < RoadPlan.MaxWaves);
+            root.Q("wave-delete").SetEnabled(plan.Waves.Count > 1);
+            root.Q("wave-earlier").SetEnabled(waveIndex > 0);
+            root.Q("wave-later").SetEnabled(waveIndex < plan.Waves.Count - 1);
+            root.Q("squad-add").SetEnabled(wave.Groups.Count < RoadNetwork.MaxGroups);
+            root.Q("squad-delete").SetEnabled(wave.Groups.Count > 1);
+            root.Q("squad-up").SetEnabled(groupIndex > 0);
+            root.Q("squad-down").SetEnabled(groupIndex < wave.Groups.Count - 1);
+            root.Q("path-prev").SetEnabled(plan.Routes.Count > 1);
+            root.Q("path-next").SetEnabled(plan.Routes.Count > 1);
+            string route = $"{g.Route + 1:00}   {plan.Routes[g.Route].Name}";
+            Label("path-assignment", route);
+            Label("plan-active", route);
+            root.Q("path-assignment").style.color = root.Q("plan-active").style.color = PathColor(g.Route);
+            Label("plan-info", T($"第 {waveIndex + 1} 波   ·   {wave.Count} 个目标   ·   等待 {Seconds(wave.Delay)}",
+                $"Wave {waveIndex + 1}   ·   {wave.Count} units   ·   Wait {Seconds(wave.Delay)}"));
+            Label("wave-wait-caption", waveIndex == 0 ? T("开场等待 (帧)", "Initial wait") : T("清场后等待 (帧)", "After clear"));
+            waveWait.Set(wave.Delay, Seconds(wave.Delay));
+            squadCount.Set(g.Count, T($"全波 {wave.Count} 个", $"{wave.Count} in wave"));
+            squadGap.Set(g.Interval, Seconds(g.Interval));
+            squadDelay.Set(g.Delay, Seconds(g.Delay));
+            lanes.Bind(plan, wave, groupIndex);
+        }
+    }
+}

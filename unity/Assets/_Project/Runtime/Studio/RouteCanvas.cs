@@ -58,7 +58,8 @@ namespace Hxls.Player
             canvas.generateVisualContent += context =>
             {
                 if (editor == null) return;
-                if (editor.Current.Sketch != null)
+                if (EditingPlan) PaintPlan(context.painter2D, Layout);
+                else if (editor.Current.Sketch != null)
                     PaintSketch(context.painter2D, Layout, editor.Current.Sketch, this);
                 else if (editor.Current.Network != null)
                     PaintNetwork(context.painter2D, Layout, editor.Current.Network, Snap, Highlight, false, EditingSites || preview);
@@ -94,6 +95,7 @@ namespace Hxls.Player
             Snap = false;
             hover = rejected = -1;
             SetSiteMode(false);
+            SetPlanMode(false);
             Tool = next.Current.Sketch?.Entrances.Count == 0 ? SketchTool.Entrance : SketchTool.Link;
             Refresh();
         }
@@ -147,6 +149,11 @@ namespace Hxls.Player
         private void Down(PointerDownEvent e)
         {
             if (pointer >= 0 || e.button > 1 || editor == null) return;
+            if (EditingPlan)
+            {
+                PlanDown(e);
+                return;
+            }
             if (EditingSites)
             {
                 SiteDown(e);
@@ -181,6 +188,7 @@ namespace Hxls.Player
                 else
                 {
                     hover = PickPoint(e.localPosition);
+                    if (EditingPlan) { canvas.MarkDirtyRepaint(); return; }
                     if (EditingSites) HoverSite(e.localPosition);
                     else if (editor.Current.Sketch != null) HoverSketch(e.localPosition);
                     canvas.MarkDirtyRepaint();
@@ -238,12 +246,8 @@ namespace Hxls.Player
                 for (int i = 0; i < sketch.Entrances.Count; i++)
                     Caption(((char)('A' + i)).ToString(), grid.At(sketch.Points[sketch.Entrances[i]].Position), true);
             if (network == null || grid.Pitch < 26) return;
-            var seen = new HashSet<int>();
-            for (int i = 0; i < network.Routes.Count; i++)
-            {
-                int entry = network.Routes[i].Nodes[0];
-                if (seen.Add(entry)) Caption(((char)('A' + i)).ToString(), grid.At(network.Points[entry].Position), true);
-            }
+            for (int i = 0; i < network.Entrances.Count; i++)
+                Caption(((char)('A' + i)).ToString(), grid.At(network.Points[network.Entrances[i]].Position), true);
         }
 
         public static void Thumbnail(VisualElement target, StageDraft draft)

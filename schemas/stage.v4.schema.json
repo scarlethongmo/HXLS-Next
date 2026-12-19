@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HXLS Next · playable road plan",
+  "description": "Explicit sites cannot be empty. Use the runtime validator to check that the graph compiles and automatic sites are available.",
+  "$ref": "draft.v4.schema.json",
+  "properties": { "sites": { "minItems": 1 } }
+}

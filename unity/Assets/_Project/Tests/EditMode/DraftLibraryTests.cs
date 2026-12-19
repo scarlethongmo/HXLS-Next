@@ -27,6 +27,31 @@ namespace Hxls.Tests
             if (Directory.Exists(root)) Directory.Delete(root, true);
         }
 
+        [TestCase(Hxls.Editor.ProjectBuild.BellportAsset)]
+        [TestCase(Hxls.Editor.ProjectBuild.PrismAsset)]
+        [TestCase(Hxls.Editor.ProjectBuild.TwinwakeAsset)]
+        public void PlansSurviveSavingAndReopeningInTheDraftLibrary(string path)
+        {
+            var json = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.TextAsset>(path).text;
+            var original = StageDraft.Parse(json);
+            var editor = new DraftEditor(original.CopyAs(DraftLibrary.NewId()));
+            var file = library.Save(editor.Current, null);
+            Assert.AreEqual(PlanIssue.None, editor.RenameRoute(1, "Named route"));
+            Assert.AreEqual(PlanIssue.None, editor.AddWave(1));
+            Assert.AreEqual(PlanIssue.None, editor.MoveWave(editor.Current.Plan.Waves.Count - 1, 0));
+            Assert.AreEqual(PlanIssue.None, editor.SetGroup(0, 0, 1, 3, 80, 15));
+            library.Save(editor.Current, file);
+            var reopened = library.Read(file.Name);
+            Assert.IsTrue(reopened.Owned);
+            Assert.AreEqual(editor.Current.ToJson(), reopened.Draft.ToJson());
+            var plan = new Stage(reopened.Draft).Network.Plan;
+            var group = plan.Waves[0].Groups.Single();
+            Assert.AreEqual("Named route", plan.Routes[group.Route].Name);
+            Assert.AreEqual(175, group.LastSpawn);
+            Assert.AreEqual(original.Plan.Waves.Count + 1, plan.Waves.Count);
+            Assert.AreEqual(original.Sketch?.AutomaticSites, reopened.Draft.Sketch?.AutomaticSites);
+        }
+
         [Test]
         public void RoadDraftLoadsItsIndependentWaypointsAndGroups()
         {

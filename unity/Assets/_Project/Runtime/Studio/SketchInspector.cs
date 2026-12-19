@@ -80,8 +80,8 @@ namespace Hxls.Player
                     return T("红圈处有环路。请删除其中一段，让道路单向通往核心。",
                         "The circled point is in a loop. Delete a link so roads lead to the core.");
                 case SketchIssue.TooManyRoutes:
-                    return T("分岔组合超过 8 条路线。请减少分支，或让交叉处保持独立。",
-                        "Over 8 paths. Reduce the forks or leave crossings separate.");
+                    return T("分岔组合超过 8 条。去「编排」自行选路，或减少分支。",
+                        "Over 8 paths. Trace a route in Plan or reduce the forks.");
                 case SketchIssue.NoSite:
                     if (!graph.AutomaticSites) return MissingSites();
                     return T("放不下试玩部署位。请在路旁留一格空地，或增加中途路点。",
@@ -92,8 +92,9 @@ namespace Hxls.Player
                     int platforms = net.Sites.Count - ground;
                     string waves = net.Waves.Count == 1 ? "1 wave" : $"{net.Waves.Count} waves";
                     string sites = graph.AutomaticSites ? T("自动推荐", "Suggested") : T("手动布设", "Custom");
-                    return T($"试玩自动安排 {net.Waves.Count} 波，共 {net.UnitCount} 个目标。\n{sites} · 地面位 {ground} 个，高台 {platforms} 座。",
-                        $"Playtest · {net.UnitCount} units in {waves}\n{sites} · Ground {ground}  ·  Platforms {platforms}");
+                    string source = graph.AutomaticPlan ? T("自动编排", "Automatic") : T("手动编排", "Manual");
+                    return T($"{source} · {net.Waves.Count} 波，共 {net.UnitCount} 个目标。\n{sites} · 地面位 {ground} 个，高台 {platforms} 座。",
+                        $"{source} · {net.UnitCount} units in {waves}\n{sites} · Ground {ground}  ·  Platforms {platforms}");
             }
         }
 

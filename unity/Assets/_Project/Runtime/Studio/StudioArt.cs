@@ -13,6 +13,13 @@ namespace Hxls.Player
         public static readonly Color Blue = new Color32(115, 198, 255, 255);
         public static readonly Color Gold = new Color32(255, 207, 116, 255);
 
+        private static readonly Color[] PathColors =
+        {
+            Coral, Blue, Gold, new Color32(193, 159, 255, 255), new Color32(156, 222, 125, 255),
+            new Color32(253, 142, 192, 255), new Color32(112, 221, 228, 255), new Color32(242, 240, 176, 255)
+        };
+        public static Color PathColor(int index) => PathColors[index % PathColors.Length];
+
         public static Color Branch(int index) => index % 2 == 0 ? Coral : Blue;
 
         public static void Junction(Painter2D p, Vector2 at, float size)
@@ -119,6 +126,10 @@ namespace Hxls.Player
                     Draw(V(17,8), V(20,11), V(17,14)); break;
                 case "place-entry": Marker(p, V(11,11),9,true); break;
                 case "place-core": Marker(p, V(11,11),10,false); break;
+                case "plan-waves":
+                    Draw(V(2,5), V(20,5)); Draw(V(2,11), V(20,11)); Draw(V(2,17), V(20,17));
+                    Dot(p,c,V(7,5),2.8f); Dot(p,c,V(15,11),2.8f); Dot(p,c,V(10,17),2.8f); break;
+                case "plan-routes":
                 case "link":
                     Draw(V(3,17), V(11,5), V(19,13));
                     Dot(p,c,V(3,17),3); Dot(p,c,V(11,5),3); Dot(p,c,V(19,13),3); break;

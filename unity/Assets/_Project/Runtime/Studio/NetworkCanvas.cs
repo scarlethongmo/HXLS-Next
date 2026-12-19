@@ -159,9 +159,12 @@ namespace Hxls.Player
 
             // Each physical road is drawn once even when several routes use it.
             var owners = new Dictionary<int, int>();
-            for (int i = 0; i < net.Routes.Count; i++)
-                foreach (int road in net.Routes[i].Roads)
-                    owners[road] = owners.TryGetValue(road, out int first) && first != i ? -1 : i;
+            foreach (var route in net.Routes)
+            {
+                int entry = net.EntranceIndex(route.Nodes[0]);
+                foreach (int road in route.Roads)
+                    owners[road] = owners.TryGetValue(road, out int first) && first != entry ? -1 : entry;
+            }
             for (int pass = mini ? 1 : 0; pass < 2; pass++)
             {
                 for (int i = 0; i < net.Roads.Count; i++)
@@ -174,7 +177,8 @@ namespace Hxls.Player
                         Line(p, new Color32(32, 66, 85, 255), size * .51f, a, b);
                         continue;
                     }
-                    Color color = owners[i] < 0 ? Mint : Branch(owners[i]);
+                    Color color = owners.TryGetValue(i, out int owner)
+                        ? (owner < 0 ? Mint : Branch(owner)) : new Color32(92, 123, 142, 255);
                     Line(p, color, mini ? 2 : Mathf.Max(2, size * .075f), a, b);
                     if (mini || (b - a).magnitude < size * 1.2f) continue;
                     var mid = (a + b) * .5f;
@@ -197,9 +201,7 @@ namespace Hxls.Player
                 else if (i == net.Core) Marker(p, at, mini ? 4 : size * .36f, false);
                 else if (net.IsEntrance(i))
                 {
-                    int route = 0;
-                    while (net.Routes[route].Nodes[0] != i) route++;
-                    Dot(p, Branch(route), at, mini ? 3 : size * .32f);
+                    Dot(p, Branch(net.EntranceIndex(i)), at, mini ? 3 : size * .32f);
                 }
                 else if (!mini)
                 {

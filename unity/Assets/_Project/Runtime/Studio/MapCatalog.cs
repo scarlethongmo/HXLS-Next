@@ -203,11 +203,12 @@ namespace Hxls.Player
             if (d == examples[0]) return T("折光湾", "Prism Bay");
             if (d == examples[1]) return T("双汐汇流", "Twinwake");
             if (d == examples[3]) return T("灯塔湾", "Lantern Bay");
+            if (d == examples[5]) return T("钟楼港", "Bellport");
             return d == examples[4] ? T("潮闸", "Tidegate") : d.Title;
         }
 
         private static string Kind(StageDraft d) => d.IsGrid ? T("方格路线", "Grid")
-            : d.Sketch != null ? T("自由路网", "Free roads") : T("多路多波", "Network");
+            : d.Plan?.IsCustom == true ? T("手动编排", "Planned") : d.Sketch != null ? T("自由路网", "Free roads") : T("多路多波", "Network");
 
         private void AddMap(StageDraft d, string key, int index, string pick)
         {
@@ -236,6 +237,7 @@ namespace Hxls.Player
                 if (index == 2) subtitle = T("方格绘制入门", "Grid basics");
                 if (index == 3) subtitle = T("弯道与射程", "Bends & range");
                 if (index == 4) subtitle = T("选装练习", "Site placement");
+                if (index == 5) subtitle = T("手选路线与波次", "Routes & waves");
             }
             else if (!d.IsPlayable) subtitle = T("未完成", "Incomplete");
             else if (folders != null && (scope == All || Destination != folders.Location(key)))
@@ -291,12 +293,9 @@ namespace Hxls.Player
                 legend.Add(new Label(caption));
             }
             var center = new Vector2(9, 9);
-            // In a complete network the first route visiting an entrance sets its label and color.
-            var network = map.Network;
-            var entries = network == null
-                ? Enumerable.Range(0, map.Sketch?.Entrances.Count ?? 1).ToArray()
-                : network.Routes.Select((r, i) => (point: r.Nodes[0], index: i))
-                    .GroupBy(r => r.point).Select(g => g.First().index).ToArray();
+            // Even an unused entrance keeps its badge, independent of route order.
+            int count = map.Sketch?.Entrances.Count ?? map.Network?.Entrances.Count ?? 1;
+            var entries = Enumerable.Range(0, count).ToArray();
             foreach (var group in entries.GroupBy(i => i % 2))
             {
                 var color = StudioArt.Branch(group.Key);
