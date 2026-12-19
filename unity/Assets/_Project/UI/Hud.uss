@@ -1,3 +1,18 @@
+#combat-overlay { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+#battle-header { height: 56px; flex-shrink: 0; }
+#wallet {
+    flex-shrink: 0;
+    width: 166px;
+    margin-left: 16px;
+    padding: 3px 11px 6px;
+    background-color: #182f43;
+    border-radius: 10px;
+}
+#wallet Label { padding: 0; margin: 0; }
+#balance { color: #ffda92; font-size: 15px; -unity-font-style: bold; }
+#income { color: #c1d9e8; font-size: 12px; }
+#income-track { height: 3px; margin-top: 4px; background-color: #38536a; }
+#income-fill { height: 3px; background-color: #ffcc78; }
 .screen {
     flex-grow: 1;
     justify-content: space-between;
@@ -23,7 +38,7 @@
 .counter {
     background-color: #182f43;
     border-radius: 22px;
-    padding: 12px 20px;
+    padding: 12px 15px;
 }
 .prompt {
     font-size: 16px;
@@ -64,6 +79,8 @@ Button:active { opacity: 0.8; }
 
 Button.pace { width: 104px; color: #7ce7d6; }
 
+.screen.compact .title { font-size: 23px; }
+.screen.compact .workshop-button { padding: 0 12px; margin-left: 12px; }
 .screen .buttons, .screen .counter, .screen .workshop-button { flex-shrink: 0; }
 .screen .prompt, .screen .stage-heading { min-width: 0; }
 #loadout {
@@ -83,7 +100,7 @@ Button.pace { width: 104px; color: #7ce7d6; }
 #loadout .row { flex-shrink: 0; }
 #loadout-title { font-size: 20px; -unity-font-style: bold; }
 #loadout-count { color: #76ecd5; font-size: 15px; }
-#slot-list { flex-shrink: 0; flex-direction: row; flex-wrap: wrap; margin: 12px 0 7px; }
+#slot-list { flex-shrink: 0; flex-direction: row; flex-wrap: wrap; margin: 8px 0 3px; }
 #loadout .slot {
     flex-direction: row;
     flex-shrink: 0;
@@ -109,23 +126,26 @@ Button.pace { width: 104px; color: #7ce7d6; }
     justify-content: center;
     flex-shrink: 0;
     width: auto;
-    height: 92px;
-    margin: 0 0 9px;
-    padding: 0 12px;
+    height: 78px;
+    margin: 0 0 6px;
+    padding: 0 9px;
     border-width: 1px;
     border-color: #324e63;
     background-color: #1a3449;
     -unity-text-align: middle-left;
-    font-size: 17px;
+    font-size: 14px;
 }
 #loadout .unit-card:hover, #loadout .slot:hover { background-color: #2b4f62; border-color: #96becb; }
 #loadout .unit-card.equipped { background-color: #194644; border-color: #6fe7cd; }
 #loadout .unit-state { font-size: 13px; color: #82f1dc; }
+#loadout .unit-card:disabled { opacity: 1; }
+#loadout .unit-card.short { background-color: #302f3d; border-color: #76505b; }
+#loadout .short .unit-state { color: #ffad98; }
 #loadout .unit-stats, #loadout #choice-help {
     color: #bad0df;
     font-size: 14px;
     -unity-font-style: normal;
-    margin-top: 6px;
+    margin-top: 3px;
     white-space: normal;
     -unity-text-align: middle-left;
 }

@@ -193,14 +193,29 @@ namespace Hxls.Player
                 var defender = b.DeploymentAt(lost);
                 Require(defender != null && b.Balance == (duel ? 160 : 220), "paid Crosswind lineup");
                 Click("start");
-                host.Advance(duel ? 270 : 199);
+                if (duel)
+                {
+                    Tap("slot-0");
+                    host.Advance(270);
+                }
+                else yield return CheckStriker(b);
                 Require(defender.Life == 0 && b.DeploymentAt(lost) == null &&
                     b.Balance == (duel ? 250 : 280), "destroyed defender removed without a refund");
+                Require(!root.Q("slot-" + lost).ClassListContains("current") &&
+                    !root.Q("withdraw").enabledInHierarchy && !root.Q("unit-watch").enabledInHierarchy,
+                    "death invalidates selected instance");
+                if (!duel && preview) yield return host.CapturePreview("battle-lost");
                 host.Advance(400);
                 Require(b.Spawned == 6 && b.Blocks == 2 && b.State == (duel ? Phase.Victory : Phase.Defeat) &&
                     b.Tick == (duel ? 316 : 334) && b.Defeated == (duel ? 2 : 1) && b.Health == (duel ? 1 : 0) &&
                     b.Balance == (duel ? 260 : 330), "Crosswind outcome and income");
             }
+            Tap("start");
+            yield return null;
+            host.Advance(0);
+            Require(host.ActiveBattle.State == Phase.Planning && host.ActiveBattle.Balance == BattleEconomy.InitialBalance &&
+                !host.ActiveBattle.Runners.Any(), "play again clears the old battle");
+            yield return CheckCancel();
             Click("workshop");
             yield return null;
             Require(host.Studio.InCatalog && files.Files().Single().FullName == path, "import trial preserved library");

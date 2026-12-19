@@ -712,14 +712,26 @@ namespace Hxls.Player
             Click("pace");
             Click("start");
             host.Advance(60);
-            Require(host.ActiveBattle.IsPaused && host.ActiveBattle.Tick == 36, "pause");
+            var grid = host.ActiveBattle;
+            Require(grid.IsPaused && grid.Tick == 36, "pause");
+            foreach (int cell in new[] { 21, 24, 0, 9 })
+                Require(host.PointAtBoard(host.ScreenPoint(cell), true) == cell, "grid pick " + cell);
+            Require(grid.DeploymentOrder.SequenceEqual(new[] { 21, 24 }) && grid.Balance == 170,
+                "paused grid respects path and two-tower limit");
+            Click("start");
+            host.PointAtBoard(host.ScreenPoint(21), true);
+            Require(grid.Balance == 230 && grid.UnitAt(21) == null, "running grid refund");
+            host.PointAtBoard(host.ScreenPoint(21), true);
+            Require(grid.Balance == 110 && grid.UnitAt(21) == Roster.Beacon, "running grid purchase");
+            Debug.Log("HXLS_GRID Passed limit=2 paused=36 refund=60");
             Click("reset");
             Require(host.ActiveBattle.Map.Id == before.Id && host.ActiveBattle.Tick == 0, "reset trial");
             Click("start");
             host.Advance(90);
             if (preview) { yield return null; yield return host.CapturePreview("studio-trial"); }
             host.Advance(1000);
-            Require(host.ActiveBattle.State == Phase.Defeat, "finish trial");
+            Require(host.ActiveBattle.State == Phase.Defeat &&
+                host.PointAtBoard(host.ScreenPoint(21), true) == -1, "finish trial and lock grid");
             Click("workshop");
             yield return null;
             Require(host.Studio.Visible && Editor == session && Editor.Current == before && Editor.Dirty, "restore session");
