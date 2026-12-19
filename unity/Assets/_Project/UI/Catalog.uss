@@ -20,9 +20,21 @@
 #catalog .chosen .branch-name, #catalog .chosen .branch-count { color: #7cefd3; -unity-font-style: bold; }
 #catalog .root-drop { margin: 12px 0 4px; border-top-color: #2b4254; padding-left: 10px; }
 #catalog #folder-edit { margin-top: 14px; font-size: 16px; }
+#catalog .dragging { opacity: 0.68; }
+.studio #drag-label {
+    position: absolute;
+    max-width: 380px;
+    height: 40px;
+    padding: 0 13px;
+    border-radius: 7px;
+    background-color: #64eaca;
+    color: #0d2530;
+    -unity-font-style: bold;
+    font-size: 16px;
+}
 #catalog .branch.into { border-color: #62eaca; background-color: #16443f; }
-#catalog .branch.before { border-top-color: #62eaca; }
-#catalog .branch.after { border-bottom-color: #62eaca; }
+#catalog .branch.before { border-top-width: 4px; border-top-color: #62eaca; }
+#catalog .branch.after { border-bottom-width: 4px; border-bottom-color: #62eaca; }
 #catalog .branch.blocked { border-color: #ff9979; }
 #catalog .card { height: 96px; background-color: #152b3d; border-color: #253e52; padding: 10px 12px; margin: 4px; }
 #catalog .card:hover { background-color: #1c3648; }

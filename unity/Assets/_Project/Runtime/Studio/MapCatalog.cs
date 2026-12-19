@@ -101,6 +101,7 @@ namespace Hxls.Player
 
         private void ExitCatalog()
         {
+            EndDrag();
             Hide();
             exit();
         }
@@ -149,6 +150,7 @@ namespace Hxls.Player
 
         private void Browse(string id, string pick = null)
         {
+            EndDrag();
             scope = id;
             selected = pick;
             previewDraft = null;

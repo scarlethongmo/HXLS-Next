@@ -47,8 +47,8 @@ namespace Hxls.Player
                 }
                 yield return steps.Current;
             }
+            // The final check queues a normal player-loop quit. The runner also checks the exit code.
             Debug.Log("HXLS_STUDIO Passed");
-            Application.Quit(0);
         }
 
         private static void Require(bool value, string reason)
@@ -455,17 +455,37 @@ namespace Hxls.Player
             Debug.Log("HXLS_IMPORT Passed");
         }
 
-        private void DragRow(string from, string to, float fraction = .5f)
+        // Hit-test the actual press, then deliver subsequent frames to the element
+        // that captured the pointer. Don't force all events onto the source button.
+        private IEnumerator DragRow(string from, string to, float fraction = .5f, bool right = false, bool fast = false)
         {
-            var source = root.Q<Button>(from);
-            var rect = root.Q(to).worldBound;
-            var start = source.worldBound.center;
+            yield return null;
+            var bounds = root.Q(from).worldBound;
+            var start = new Vector2(right ? bounds.xMax - 10 : bounds.center.x, bounds.center.y);
+            var area = root.Q<ScrollView>("directory").contentViewport.worldBound;
+            var rect = to == null ? area : root.Q(to).worldBound;
             var end = new Vector2(rect.center.x, rect.yMin + rect.height * fraction);
-            Require(root.panel.Pick(start) == source, "drag source " + from);
+            var source = root.panel.Pick(start);
+            Require(source != null, "drag source " + from);
             Event Mouse(EventType type, Vector2 at) => new Event { type = type, mousePosition = at, button = 0 };
             using (var down = PointerDownEvent.GetPooled(Mouse(EventType.MouseDown, start))) source.SendEvent(down);
-            using (var move = PointerMoveEvent.GetPooled(Mouse(EventType.MouseDrag, end))) source.SendEvent(move);
-            using (var up = PointerUpEvent.GetPooled(Mouse(EventType.MouseUp, end))) source.SendEvent(up);
+            var captured = root.panel.GetCapturingElement(PointerId.mousePointerId);
+            Require(captured != null, "pointer capture " + from);
+            if (!fast)
+            {
+                for (int i = 1; i <= 4; i++)
+                {
+                    yield return null;
+                    Require(root.panel.GetCapturingElement(PointerId.mousePointerId) == captured, "lost drag " + from);
+                    var point = Vector2.Lerp(start, end, i / 4f);
+                    using var move = PointerMoveEvent.GetPooled(Mouse(EventType.MouseDrag, point));
+                    captured.SendEvent(move);
+                }
+                yield return null;
+                Require(root.Q("drag-label").resolvedStyle.display != DisplayStyle.None, "visible drag hint");
+            }
+            using (var up = PointerUpEvent.GetPooled(Mouse(EventType.MouseUp, end))) captured.SendEvent(up);
+            Require(root.panel.GetCapturingElement(PointerId.mousePointerId) == null, "release " + from);
         }
 
         private IEnumerator Catalog()
@@ -492,32 +512,38 @@ namespace Hxls.Player
             string second = Reload().Children("").Last().Id;
             yield return null;
             yield return null;
-            DragRow("dir-" + second, "node-" + first, .1f);
+            yield return DragRow("dir-" + second, "node-" + first, .1f);
             Require(Reload().Children("").First().Id == second, "edge drop before");
             yield return null;
-            DragRow("dir-" + second, "node-" + first, .9f);
+            yield return DragRow("dir-" + second, "node-" + first, .9f);
             Require(Reload().Children("").Last().Id == second, "edge drop after");
             yield return null;
-            DragRow("dir-" + bay, "node-" + second);
+            yield return DragRow("dir-" + bay, "node-" + second);
             Require(Reload().Find(bay).Parent == second, "move to another chapter");
             yield return null;
-            DragRow("dir-" + second, "node-" + bay);
+            yield return DragRow("dir-" + second, "node-" + bay);
             Require(Reload().Find(second).Parent == "", "reject cycle");
-            DragRow("dir-" + bay, "top-level");
+            yield return DragRow("dir-" + bay, "top-level");
             Require(Reload().Find(bay).Parent == "", "move to root");
             yield return null;
-            DragRow("dir-" + bay, "node-" + first);
+            yield return DragRow("dir-" + bay, "node-" + first);
             Require(Reload().Find(bay).Parent == first, "return to first chapter");
+            yield return DragRow("node-" + bay, "node-all", right: true);
+            Require(Reload().Find(bay).Parent == "", "count badge to My maps");
+            yield return DragRow("node-" + first, null, .90f, right: true);
+            Require(Reload().Children("").Last().Id == first, "empty area appends at root");
+            yield return DragRow("node-" + bay, "node-" + first, fast: true);
+            Require(Reload().Find(bay).Parent == first, "fast release without move event");
             Click("dir-samples");
             yield return null;
             yield return null;
             if (preview) yield return host.CapturePreview("studio-home");
-            DragRow("map-card-0", "node-" + bay);
+            yield return DragRow("map-card-0", "node-" + bay);
             yield return null;
             string copy = files.Files().Single().Name;
             Require(Reload().Location(copy) == bay, "example copied into folder");
             if (preview) yield return host.CapturePreview("studio-folders");
-            DragRow("map-card-0", "node-" + first);
+            yield return DragRow("map-card-0", "node-" + first);
             Require(Reload().Location(copy) == first, "move copy");
             yield return null;
             Tap("home-play");
@@ -639,8 +665,13 @@ namespace Hxls.Player
             yield return null;
             Click("cancel");
             Require(Editor.Current == draft && Editor.Dirty, "cancel replacement");
-            Click("save");
-            Require(files.Read(path).Source.TrimEnd() == draft.ToJson(), "replace existing");
+            bool quitAfterSave = false;
+            Require(!host.Studio.CanQuit(() => throw new InvalidOperationException("Already editing"),
+                () => quitAfterSave = true) && !quitAfterSave, "dirty editor waits for confirmation");
+            yield return null;
+            Click("keep");
+            Require(quitAfterSave && !Editor.Dirty && files.Read(path).Source.TrimEnd() == draft.ToJson(),
+                "save before confirming quit");
             Click("open");
             yield return null;
             yield return null;
@@ -697,8 +728,12 @@ namespace Hxls.Player
             yield return null;
             host.Advance(0);
             Require(host.ActiveBattle.Map.Route.Count == 1022, "largest playable map");
-            Click("workshop");
+            var large = Editor.Current;
+            Require(!host.WantsToQuit(), "dirty trial blocks immediate quit");
             yield return null;
+            Click("cancel");
+            yield return null;
+            Require(host.Studio.Visible && Editor.Current == large && Editor.Dirty, "cancel quit preserves trial draft");
             Click("exit");
             yield return null;
             Click("discard");
@@ -714,6 +749,8 @@ namespace Hxls.Player
             File.Delete(Path.Combine(files.Folder, MapFolders.IndexName));
             Directory.Delete(files.Folder);
             Directory.Delete(Path.GetDirectoryName(files.Folder));
+
+            Require(!host.WantsToQuit() && !host.WantsToQuit(), "defer clean and repeated close requests");
         }
     }
 }

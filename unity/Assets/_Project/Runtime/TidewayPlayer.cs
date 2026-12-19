@@ -27,7 +27,9 @@ namespace Hxls.Player
         private VisualElement hud;
         private double debt, suspendedDebt;
         private bool paused, suspendedPause;
-        private bool smoke, studioSmoke, quitting;
+        private bool smoke, studioSmoke;
+        private enum QuitState { Idle, Queued, Exiting }
+        private QuitState quitState;
         private int enteredFrame;
         private RenderTexture preview;
         private Font interfaceFont;
@@ -92,11 +94,21 @@ namespace Hxls.Player
             else if (!Application.isEditor) Application.wantsToQuit += WantsToQuit;
         }
 
-        private bool WantsToQuit() => quitting || Studio.CanQuit(OpenStudio, () =>
+        // On Windows, accepting WM_CLOSE inline can crash Unity 6000.3.30f1 in
+        // PlatformAccessibilityManager::NotifyUIADestroy. Exit from the player loop instead.
+        internal bool WantsToQuit()
         {
-            quitting = true;
-            Application.Quit();
-        });
+            if (quitState == QuitState.Exiting) return true;
+            if (quitState == QuitState.Idle && Studio.CanQuit(OpenStudio, QueueQuit)) QueueQuit();
+            return false;
+        }
+
+        private void QueueQuit()
+        {
+            quitState = QuitState.Queued;
+            // A close request may arrive after the window has lost focus.
+            Application.runInBackground = true;
+        }
 
         private void OpenStudio()
         {
@@ -207,6 +219,12 @@ namespace Hxls.Player
 
         private void Update()
         {
+            if (quitState == QuitState.Queued)
+            {
+                quitState = QuitState.Exiting;
+                Application.Quit();
+                return;
+            }
             if (battle == null || studioSmoke) return;
             var keys = Keyboard.current;
             if (Studio.Visible)

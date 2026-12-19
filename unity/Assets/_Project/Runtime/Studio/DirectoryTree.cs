@@ -9,7 +9,9 @@ namespace Hxls.Player
 {
     internal sealed partial class StageStudio
     {
-        private Button dragSource;
+        private VisualElement dragSource;
+        private Label dragLabel;
+        private Action pressAction;
         private VisualElement highlight;
         private int dragPointer;
         private string highlightClass, priorNote;
@@ -47,9 +49,10 @@ namespace Hxls.Player
             directory.Add(row);
             bool expanded = !collapsed.Contains(id);
             bool children = folder != null && folders.Children(id).Any();
+            Action toggle = null;
             if (children)
             {
-                var fold = new Button(() =>
+                toggle = () =>
                 {
                     if (expanded)
                     {
@@ -62,7 +65,8 @@ namespace Hxls.Player
                     }
                     else collapsed.Remove(id);
                     DrawTree();
-                }) { text = expanded ? "−" : "+", name = "fold-" + id };
+                };
+                var fold = new Button(toggle) { text = expanded ? "−" : "+", name = "fold-" + id };
                 fold.AddToClassList("arrow");
                 row.Add(fold);
             }
@@ -81,7 +85,7 @@ namespace Hxls.Player
             row.Add(badge);
             if (folder == null) return;
             button.tooltip = folders.Breadcrumb(id);
-            Draggable(button, folder, null, null, Choose);
+            Draggable(row, folder, null, null, Choose, toggle);
             if (expanded) foreach (var child in folders.Children(id)) Row(child.Id, depth + 1);
         }
 
@@ -98,7 +102,9 @@ namespace Hxls.Player
             var source = dragSource;
             dragSource = null;
             Highlight();
+            if (dragLabel != null) dragLabel.style.display = DisplayStyle.None;
             if (source == null) return;
+            source.RemoveFromClassList("dragging");
             if (source.HasPointerCapture(dragPointer)) source.ReleasePointer(dragPointer);
             if (moved) Note(priorNote);
         }
@@ -106,12 +112,37 @@ namespace Hxls.Player
         private Action DropAt(Vector2 point, MapFolders.Node source, StageDraft map, string key)
         {
             Highlight();
-            var target = root.panel.Pick(point);
-            while (target != null && !target.ClassListContains("branch")) target = target.parent;
-            string id = target?.userData as string;
-            if (id == null || id == Examples || id == All || (source == null ? id == "" : id == Inbox))
+            // Use the visible row geometry even during capture and in the indentation gutter.
+            var viewport = directory.contentViewport.worldBound;
+            var rows = directory.contentContainer;
+            if (!viewport.Contains(point) || rows.childCount == 0)
             {
-                Note(T("拖到文件夹，或按 Esc 取消。", "Drop on a folder or press Esc to cancel."));
+                Note(T("拖到左侧目录，Esc 取消", "Drop in the library, Esc cancels"));
+                return null;
+            }
+            var target = rows.Children().FirstOrDefault(row =>
+                row.worldBound.yMin <= point.y && point.y < row.worldBound.yMax);
+            bool bottom = point.y >= rows[rows.childCount - 1].worldBound.yMax;
+            string id = target?.userData as string;
+            if (bottom || id == All || id == "")
+            {
+                string last = folders.Children("").LastOrDefault()?.Id;
+                if (source != null)
+                {
+                    Highlight(target ?? rows[rows.childCount - 1], bottom ? "after" : "into");
+                    Note(T("移至顶层末尾", "Move to end of top level"));
+                    return () =>
+                    {
+                        if (last != source.Id) folders.Move(source.Id, "", source.Name, last, true);
+                        Browse(source.Id, selected);
+                    };
+                }
+                id = Inbox;
+                target ??= root.Q("node-" + Inbox);
+            }
+            if (id == null || id == Examples || (source != null && id == Inbox))
+            {
+                Note(T("拖到文件夹或「我的地图」", "Drop on a folder or My maps"));
                 return null;
             }
             if (source == null)
@@ -127,9 +158,9 @@ namespace Hxls.Player
                 };
             }
             float ratio = (point.y - target.worldBound.yMin) / target.worldBound.height;
-            var anchor = id != "" && (ratio < .26f || ratio > .74f) ? folders.Find(id) : null;
+            var anchor = id != "" && (ratio < .30f || ratio > .70f) ? folders.Find(id) : null;
             string parent = anchor?.Parent ?? id;
-            bool after = ratio > .74f;
+            bool after = ratio > .70f;
             if (id == source.Id || folders.Within(parent, source.Id) ||
                 folders.Children(parent).Any(f => f != source && string.Equals(f.Name, source.Name, StringComparison.OrdinalIgnoreCase)))
             {
@@ -138,7 +169,7 @@ namespace Hxls.Player
                 return null;
             }
             Highlight(target, anchor == null ? "into" : after ? "after" : "before");
-            Note(anchor == null ? T("移入  ", "Move into  ") + (id == "" ? T("顶层目录", "Top level") : FolderPath(id))
+            Note(anchor == null ? T("移入  ", "Move into  ") + FolderPath(id)
                 : (after ? T("移至此项之后  ", "Move after  ") : T("移至此项之前  ", "Move before  ")) + anchor.Name);
             return () =>
             {
@@ -147,12 +178,29 @@ namespace Hxls.Player
             };
         }
 
-        // Capture at press so releasing outside the source never clicks a different row.
-        private void Draggable(Button button, MapFolders.Node folder, StageDraft map, string key, Action tap)
+        private void ShowDragLabel(Vector2 point, string name)
+        {
+            if (dragLabel == null)
+            {
+                dragLabel = new Label { name = "drag-label", pickingMode = PickingMode.Ignore, enableRichText = false };
+                dragLabel.AddToClassList("clip");
+                root.Add(dragLabel);
+            }
+            var at = root.WorldToLocal(point);
+            dragLabel.style.display = DisplayStyle.Flex;
+            dragLabel.style.left = Mathf.Clamp(at.x + 20, 0, root.contentRect.width - 385);
+            dragLabel.style.top = Mathf.Clamp(at.y + 20, 0, root.contentRect.height - 52);
+            dragLabel.text = root.Q<Label>("home-note").text + "    ·    " + name;
+        }
+
+        // Capture the entire row, including the count and the space beside the disclosure.
+        private void Draggable(VisualElement button, MapFolders.Node folder, StageDraft map, string key, Action tap, Action toggle = null)
         {
             button.RegisterCallback<PointerDownEvent>(e =>
             {
-                if (e.button != 0 || dragSource != null) return;
+                if (e.button != 0 || (dragSource != null && dragPointer != e.pointerId)) return;
+                EndDrag();
+                pressAction = toggle != null && e.target is Button arrow && arrow.ClassListContains("arrow") ? toggle : tap;
                 dragSource = button;
                 dragPointer = e.pointerId;
                 dragStart = e.position;
@@ -164,7 +212,7 @@ namespace Hxls.Player
             button.RegisterCallback<PointerMoveEvent>(e =>
             {
                 if (dragSource != button || dragPointer != e.pointerId) return;
-                if (Vector2.Distance(dragStart, e.position) >= 6) moved = true;
+                if (Vector2.Distance(dragStart, e.position) >= 5) moved = true;
                 if (moved)
                 {
                     var rect = directory.contentViewport.worldBound;
@@ -173,7 +221,9 @@ namespace Hxls.Player
                         int scroll = e.position.y < rect.yMin + 20 ? -1 : e.position.y > rect.yMax - 20 ? 1 : 0;
                         if (scroll != 0) directory.scrollOffset += Vector2.up * (scroll * 9);
                     }
+                    button.AddToClassList("dragging");
                     DropAt(e.position, folder, map, key);
+                    ShowDragLabel(e.position, folder?.Name ?? map.Title);
                 }
                 e.StopImmediatePropagation();
             }, TrickleDown.TrickleDown);
@@ -181,8 +231,11 @@ namespace Hxls.Player
             {
                 if (dragSource != button || dragPointer != e.pointerId || e.button != 0) return;
                 e.StopImmediatePropagation();
+                // Fast flicks can send down and up without an intervening move.
+                moved |= Vector2.Distance(dragStart, e.position) >= 5;
                 Action action = moved ? DropAt(e.position, folder, map, key)
-                    : button.worldBound.Contains(e.position) ? tap : null;
+                    : button.worldBound.Contains(e.position) ? pressAction : null;
+                if (moved && action == null) priorNote = root.Q<Label>("home-note").text;
                 EndDrag();
                 if (action != null) Organize(action);
             }, TrickleDown.TrickleDown);
