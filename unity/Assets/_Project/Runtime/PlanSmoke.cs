@@ -105,9 +105,9 @@ namespace Hxls.Player
             yield return null;
         }
 
-        private IEnumerator OpenPlan(int card)
+        private IEnumerator OpenPlan(string key)
         {
-            var entry = "map-card-" + card;
+            var entry = CatalogCard(key);
             var list = root.Q<ScrollView>("home-list");
             yield return null;
             list.ScrollTo(root.Q<Button>(entry));
@@ -126,7 +126,7 @@ namespace Hxls.Player
 
         private IEnumerator CheckPlans()
         {
-            yield return OpenPlan(0);
+            yield return OpenPlan("examples:prism-bay");
             var prism = Editor.Current;
             Tap("path-adopt");
             Require(!Editor.Current.Sketch.AutomaticPlan && Editor.Current.Sketch.AutomaticSites,
@@ -142,9 +142,9 @@ namespace Hxls.Player
             yield return null;
 
             Require(root.Q("home-edit").worldBound.width > 40, "catalog actions visible after leaving Plan");
-            yield return OpenPlan(1);
+            yield return OpenPlan("base:twinwake");
             yield return UnusedBranch();
-            yield return OpenPlan(5);
+            yield return OpenPlan("examples:bellport");
             var original = Editor.Current;
             Require(original.Plan.Routes.Count == 3 && original.Plan.Waves.Count == 2, "Bellport sample");
             Require(File.ReadAllText("examples/bellport.json") is string sample &&
@@ -244,7 +244,7 @@ namespace Hxls.Player
             string saved = Editor.Current.ToJson();
             Click("exit");
             yield return null;
-            yield return OpenPlan(0);
+            yield return OpenPlan(file);
             Require(!Editor.Dirty && Editor.Current.ToJson() == saved && Editor.Current.Plan.Routes.Count == 4,
                 "manual schedule saved and reopened");
             Tap("plan-waves");
@@ -265,7 +265,7 @@ namespace Hxls.Player
             Click("home-refresh");
             Click("dir-samples");
             yield return null;
-            yield return OpenPlan(5);
+            yield return OpenPlan("examples:bellport");
             Tap("test");
             yield return null;
             host.Advance(0);
@@ -280,18 +280,20 @@ namespace Hxls.Player
             host.Advance(156);
             if (preview) yield return host.CapturePreview("bellport");
             host.Advance(1000);
-            Require(battle.State == Phase.Victory && battle.Tick == 801 && battle.Spawned == 11 &&
-                battle.Defeated == 10 && battle.Blocks == 8 && battle.Health == 3, "Bellport matches CLI");
+            Require(battle.State == Phase.Victory && battle.Tick == 805 && battle.Spawned == 11 &&
+                battle.Defeated == 10 && battle.Blocks == 10 && battle.Health == 3, "Bellport matches CLI");
             Click("workshop");
             yield return null;
             Click("exit");
             yield return null;
             Require(host.Studio.InCatalog && !files.Files().Any(), "clean plan library");
-            Debug.Log("HXLS_PLAN Passed waves=2 tick=801");
+            Debug.Log("HXLS_PLAN Passed waves=2 tick=805");
 
-            yield return OpenPlan(6);
+            yield return OpenPlan("examples:breakwater");
             yield return CheckPatterns();
-            yield return OpenPlan(7);
+            yield return CheckGroupEnemies();
+            yield return CheckMoonhook();
+            yield return OpenPlan("examples:skyreach");
             yield return CheckAir();
         }
     }

@@ -142,7 +142,7 @@
     margin: 0;
     -unity-text-align: middle-left;
     --unity-cursor-color: #64efcd;
-    --unity-selection-color: #295c67;
+    --unity-selection-color: rgba(78, 196, 206, 0.32);
 }
 .studio .unity-base-text-field__input:focus { border-color: #67eaca; }
 .studio #map-title { margin-top: 10px; }
@@ -208,6 +208,52 @@
 .studio .tight { margin-top: 12px; }
 
 .studio #settings { flex-shrink: 0; }
+.studio.network #title-divider, .studio.sketch #title-divider { display: none; }
+.studio #stage-rules { margin: 7px 0; height: 32px; color: #86f1d8; }
+.studio #stage-guidance { flex-direction: row; flex-shrink: 0; margin-bottom: 7px; }
+.studio #stage-tutorial, .studio #stage-triggers {
+    flex-basis: 0;
+    flex-grow: 1;
+    margin: 0;
+    padding: 0 4px;
+    height: 32px;
+    color: #86f1d8;
+}
+.studio #stage-triggers { margin-left: 6px; }
+.studio #stage-tutorial.blocked, .studio #stage-triggers.blocked { color: #ffce9a; border-color: #ad674f; }
+.studio .tutorial-window { height: 88%; padding: 20px; }
+.studio .tutorial-window .heading { margin-bottom: 8px; }
+.studio #tutorial-enable { color: #86f1d8; font-size: 17px; margin-bottom: 10px; }
+.studio #tutorial-columns { flex-direction: row; flex-grow: 1; min-height: 0; flex-basis: 0; }
+.studio #tutorial-preview { width: 250px; margin-right: 20px; flex-shrink: 0; }
+.studio #tutorial-map { background-color: #0b1928; border-radius: 9px; height: 46%; }
+.studio #tutorial-location, .studio #tutorial-help { white-space: normal; font-size: 15px; margin-top: 10px; }
+.studio #tutorial-location { color: #ffda9a; }
+.studio #tutorial-help { color: #ffbda1; }
+.studio #tutorial-fields { flex-grow: 1; min-width: 0; flex-basis: 0; }
+.studio #tutorial-fields Label { white-space: normal; font-size: 15px; margin: 3px 6px; }
+.studio #tutorial-fields .tutorial-step { color: #86f1d8; margin-top: 15px; -unity-font-style: bold; }
+.studio #tutorial-fields Button, .studio #tutorial-fields TextField { margin: 4px 6px; }
+.studio #tutorial-fields Button.invalid { color: #ffbda1; }
+.studio .window .repair-target, .studio #rule-options Toggle.repair-target,
+.studio .repair-target .unity-base-text-field__input { border-width: 2px; border-color: #ffce9a; }
+.studio #initial-balance { width: 110px; }
+.studio #rule-options { margin: 14px 0 8px; }
+.studio #rule-options .terrain { flex-grow: 1; flex-basis: 0; margin: 0 4px; }
+.studio #rule-options Label { color: #86f1d8; margin-bottom: 5px; }
+.studio #rule-options Toggle {
+    background-color: #22394d;
+    border-radius: 7px;
+    padding: 8px 12px;
+    margin: 3px 0;
+    font-size: 16px;
+    color: #e8f3f6;
+}
+.studio #rule-options Toggle:checked { background-color: #1b494b; }
+.studio #rule-options Toggle:hover { background-color: #315069; }
+.studio #rule-options .unity-toggle__text { color: #e8f3f6; margin-left: 9px; }
+.studio #rules-error { min-height: 22px; color: #ffb597; white-space: normal; }
+.studio #rules-default { margin-right: auto; }
 .studio .stepper { height: 50px; margin-top: 10px; font-size: 15px; }
 .studio Scroller { width: 10px; margin-left: 5px; overflow: hidden; }
 .studio Scroller Button, .studio Scroller RepeatButton,
@@ -394,3 +440,152 @@
 .studio #inspector #site-location { font-size: 14px; }
 .studio #site-list Button { font-size: 15px; }
 .studio #site-list .number { font-size: 14px; }
+
+.studio #check-map { margin: 0 12px 0 0; height: 32px; color: #8af1d5; border-color: #34736f; }
+.studio #check-map.blocked { color: #ffce9a; border-color: #ad674f; background-color: #492f31; }
+.studio #check-map.blocked:hover { background-color: #613b38; }
+.studio .window .jump { height: auto; margin: 4px 2px; padding: 13px 16px; }
+.studio .jump .spacer { flex-basis: 0; min-width: 0; margin-right: 14px; }
+.studio .jump .jump-title { color: #86f1d8; -unity-font-style: bold; white-space: normal; margin-bottom: 4px; }
+.studio .window .jump .body { font-size: 15px; }
+.studio .file-error {
+    flex-shrink: 0;
+    white-space: normal;
+    font-size: 14px;
+    color: #ffd1b9;
+    background-color: #392b31;
+    padding: 10px;
+    margin: 4px 0;
+    border-radius: 8px;
+}
+
+/* Trigger editor */
+.tw46-root { flex-basis: 0; min-height: 0; min-width: 0; }
+.tw46-bar {
+    height: 62px;
+    flex-shrink: 0;
+    flex-direction: row;
+    align-items: center;
+    background-color: #122333;
+    padding: 8px 16px;
+}
+.tw46-root .tw46-title { font-size: 22px; -unity-font-style: bold; margin-right: 22px; }
+.tw46-body {
+    flex-direction: row;
+    flex-grow: 1;
+    flex-basis: 0;
+    min-height: 0;
+    padding: 12px;
+}
+.tw46-panel {
+    min-width: 0;
+    background-color: #122333;
+    border-width: 1px;
+    border-color: #263e51;
+    border-radius: 12px;
+    overflow: hidden;
+    padding: 8px 12px 12px;
+}
+.tw46-left { width: 24%; }
+.tw46-middle { flex-grow: 1; flex-basis: 0; margin: 0 12px; }
+.tw46-right { width: 38%; max-width: 480px; }
+.tw46-scroll { min-height: 0; min-width: 0; flex-basis: 0; flex-grow: 1; }
+.tw46-bar .tw46-scroll { height: 44px; margin-right: 12px; }
+.tw46-root .tw46-heading {
+    color: #86f1d8;
+    font-size: 16px;
+    -unity-font-style: bold;
+    margin: 10px 0 6px;
+    flex-shrink: 0;
+}
+.tw46-root .tw46-hint, .tw46-root .tw46-location {
+    white-space: normal;
+    color: #afc8d9;
+    font-size: 15px;
+    margin: 5px 0;
+    flex-shrink: 0;
+}
+.tw46-root .tw46-location { color: #ffda9a; margin: 10px 0; }
+.tw46-map { height: 48%; flex-shrink: 0; background-color: #0b1928; border-radius: 9px; overflow: hidden; }
+.tw46-row { flex-direction: row; flex-shrink: 0; }
+.tw46-root .tw46-button { margin: 3px 2px; padding: 0 5px; }
+.tw46-row .tw46-button { flex-grow: 1; flex-basis: 0; min-width: 0; }
+.tw46-root .tw46-item {
+    height: auto;
+    min-height: 38px;
+    margin: 3px 0;
+    padding: 8px 10px;
+    -unity-text-align: middle-left;
+    white-space: normal;
+}
+.tw46-root .tw46-chosen, .tw46-root .tw46-toggle:checked {
+    background-color: #1b494b;
+    border-color: #57c9b2;
+    color: #92f7df;
+}
+.tw46-root .tw46-button:focus { border-color: #d3fdfa; }
+.tw46-root .tw46-delete { color: #ffad9b; }
+.tw46-root .tw46-toggle {
+    color: #e8f3f6;
+    background-color: #22394d;
+    border-radius: 8px;
+    margin: 3px 0;
+    padding: 9px;
+    font-size: 15px;
+    flex-shrink: 0;
+}
+.tw46-root .tw46-toggle .unity-toggle__text { color: #e8f3f6; margin-left: 9px; }
+.tw46-bar .tw46-button { min-width: 106px; margin-left: 8px; }
+.tw46-bar .tw46-apply { background-color: #66e9c8; color: #0a302e; -unity-font-style: bold; }
+.tw46-bar .tw46-apply:hover { background-color: #99f4dd; }
+.tw46-root .tw46-hint.tw46-error { color: #ffbda1; }
+.tw46-root .tw46-button.tw46-error, .tw46-root .tw46-toggle.tw46-error,
+.tw46-root .tw46-error .unity-base-text-field__input { border-width: 2px; border-color: #ffbda1; }
+
+/* Keep roster headings, balance, errors and actions outside the scrolling columns. */
+.studio #rule-options.pack-roster {
+    height: 236px;
+    min-height: 120px;
+    flex-shrink: 1;
+    align-items: stretch;
+}
+.studio #rule-options.pack-roster .terrain { min-width: 0; }
+.studio #rule-options.pack-roster ScrollView { min-height: 0; flex-basis: 0; flex-grow: 1; }
+.studio #rule-options.pack-roster Toggle { flex-shrink: 0; padding: 7px 10px; }
+.studio #rule-options.pack-roster Toggle .unity-toggle__text {
+    white-space: normal;
+    font-size: 15px;
+    min-width: 0;
+    flex-shrink: 1;
+    margin-bottom: 0;
+}
+.studio #rule-options.pack-roster Toggle:focus { border-width: 1px; border-color: #c2f9ff; }
+
+/* External enemies can have long, unbroken IDs. Leave the two built-in rows compact. */
+.studio #enemy-picker #pack-enemies { margin-top: 5px; max-height: 170px; flex-shrink: 0; }
+.studio #inspector #pack-enemies Scroller { margin-right: 0; }
+.studio #plan-panel #enemy-picker Button.pack-enemy {
+    height: auto;
+    flex-basis: auto;
+    flex-grow: 0;
+    flex-direction: column;
+    align-items: stretch;
+    margin: 2px 0;
+    padding: 5px 8px;
+}
+.studio #enemy-picker Button.pack-enemy Label,
+.studio #enemy-picker.pack-current #enemy-current,
+.studio #enemy-picker.pack-current #enemy-stats Label {
+    white-space: normal;
+    height: auto;
+    flex-shrink: 0;
+}
+.studio #enemy-picker Button.pack-enemy Label.pack-detail { font-size: 13px; -unity-font-style: normal; }
+.studio #enemy-picker.pack-current > .section-head { flex-wrap: wrap; }
+.studio #enemy-picker.pack-current #enemy-current { width: 100%; }
+.studio #plan-timeline #spawn-lanes Label.time-name {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    -unity-text-overflow-position: middle;
+}

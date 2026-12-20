@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HXLS Next · playable plan with enemy selection",
+  "description": "Explicit sites cannot be empty. Use the runtime validator to check enemy and route compatibility, graph connectivity and availability of automatic sites.",
+  "$ref": "draft.v7.schema.json",
+  "properties": { "sites": { "minItems": 1 } }
+}

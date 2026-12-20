@@ -5,14 +5,22 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../dotnet/Simulation/Hxls.Simulation.csproj" />
+    <ProjectReference Include="../../dotnet/Storage/Hxls.Storage.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
     <PackageReference Include="NUnit" Version="4.3.2" />
     <PackageReference Include="NUnit3TestAdapter" Version="5.0.0" />
     <None Include="../../content/base/stages/*.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/prism-bay.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/lantern-bay.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/crosswind.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/moonhook.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Each host drives its own inputs against the same file reader and passive trace format. -->
+    <Compile Include="../../unity/Assets/_Project/Runtime/MoonhookTrace.cs" Link="MoonhookTrace.cs" />
     <None Include="../../examples/skyreach.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/breakwater.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/bellport.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/tidegate.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/quay-drill.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/forkwatch.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

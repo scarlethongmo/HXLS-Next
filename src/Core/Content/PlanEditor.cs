@@ -7,7 +7,8 @@ namespace Hxls.Content
     public enum PlanIssue
     {
         None, Unavailable, Outside, InvalidPath, InvalidName, DuplicateName, RouteInUse,
-        RouteLimit, WaveLimit, GroupLimit, LastWave, LastGroup, UnservedEntry
+        RouteLimit, WaveLimit, GroupLimit, LastWave, LastGroup, UnservedEntry,
+        UnknownEnemy, EnemyRouteMismatch
     }
 
     public sealed partial class DraftEditor
@@ -165,7 +166,8 @@ namespace Hxls.Content
             if (route < 0 || route >= (Current.Plan?.Routes.Count ?? 0)) return PlanIssue.Outside;
             var waves = Current.Plan.Waves.ToList();
             if (waves.Count >= RoadPlan.MaxWaves) return PlanIssue.WaveLimit;
-            waves.Add(new Wave(30, Array.AsReadOnly(new[] { new SpawnGroup(route, 2, 72, 0) })));
+            var group = SpawnGroup.DefaultFor(Current.Plan.Routes, route, 0);
+            waves.Add(new Wave(30, Array.AsReadOnly(new[] { group })));
             return ApplyWaves(waves);
         }
 
@@ -200,7 +202,21 @@ namespace Hxls.Content
             if (group < 0 || group >= previous.Groups.Count) return PlanIssue.Outside;
             var g = previous.Groups[group];
             if (!SpawnGroup.ValidCount(g.Pattern, count)) return PlanIssue.Outside;
-            return ReplaceGroup(wave, group, g.WithSettings(route, count, interval, delay));
+            // Assigning a different route class is one undoable edit, including the enemy change.
+            bool air = Current.Plan.Routes[route].IsAir;
+            var enemy = g.Enemy.Stats.IsAir == air ? g.Enemy : EnemyCatalog.DefaultFor(air);
+            return ReplaceGroup(wave, group, g.WithSettings(route, count, interval, delay, enemy));
+        }
+
+        public PlanIssue SetGroupEnemy(int wave, int group, string enemyId)
+        {
+            EndStroke();
+            if (!HasWave(wave) || group < 0 || group >= Current.Plan.Waves[wave].Groups.Count)
+                return PlanIssue.Outside;
+            if (!Current.Catalog.TryGetEnemy(enemyId, out var enemy)) return PlanIssue.UnknownEnemy;
+            var g = Current.Plan.Waves[wave].Groups[group];
+            if (enemy.Stats.IsAir != Current.Plan.Routes[g.Route].IsAir) return PlanIssue.EnemyRouteMismatch;
+            return ReplaceGroup(wave, group, g.WithSettings(g.Route, g.Count, g.Interval, g.Delay, enemy));
         }
 
         public PlanIssue ApplyPreset(int wave, int group, SpawnPattern pattern)
@@ -220,7 +236,7 @@ namespace Hxls.Content
             var current = Current.Plan.Waves[wave].Groups[group];
             if (current.Pattern != SpawnPattern.Scatter) return PlanIssue.Unavailable;
             return ReplaceGroup(wave, group, new SpawnGroup(current.Route, current.Count, current.Interval,
-                current.Delay, current.Pattern, seed));
+                current.Delay, current.Enemy, current.Pattern, seed));
         }
 
         private PlanIssue ReplaceGroup(int wave, int group, SpawnGroup next)
@@ -239,7 +255,7 @@ namespace Hxls.Content
             var previous = Current.Plan.Waves[wave];
             if (previous.Groups.Count >= RoadNetwork.MaxGroups) return PlanIssue.GroupLimit;
             var groups = previous.Groups.ToList();
-            groups.Add(new SpawnGroup(route, 2, 72, groups.Count * 32));
+            groups.Add(SpawnGroup.DefaultFor(Current.Plan.Routes, route, groups.Count * 32));
             return ChangeWave(wave, previous.Delay, groups.AsReadOnly());
         }
 

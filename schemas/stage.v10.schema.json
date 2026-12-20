@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HXLS Next · playable roads with event triggers",
+  "description": "The runtime checks connectivity, authored site ids, ground terrain for blocked events and any tutorial targets.",
+  "$ref": "draft.v10.schema.json",
+  "properties": {
+    "core": { "type": "string" },
+    "points": { "minItems": 2 },
+    "entrances": { "minItems": 1 },
+    "sites": { "minItems": 1 }
+  },
+  "allOf": [
+    {
+      "if": { "not": { "required": ["routes"] } },
+      "then": { "properties": { "roads": { "minItems": 1 } } }
+    },
+    {
+      "if": { "required": ["tutorial"] },
+      "then": {
+        "required": ["sites"],
+        "properties": {
+          "sites": { "minItems": 2 },
+          "rules": { "$ref": "stage.v9.schema.json#/properties/rules" },
+          "tutorial": { "$ref": "stage.v9.schema.json#/properties/tutorial" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "triggers": { "contains": { "required": ["site"], "properties": { "site": { "type": "string" } } } }
+        }
+      },
+      "then": { "required": ["sites"] }
+    }
+  ]
+}

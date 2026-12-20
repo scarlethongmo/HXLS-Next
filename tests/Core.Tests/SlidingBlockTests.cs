@@ -305,13 +305,13 @@ namespace Hxls.Tests
             Ok(e.RemoveSite(1));
             Ok(e.PlaceGroundOnRoad(0, 630, 250, false));
             Ok(e.PlaceGroundOnRoad(0, 280, 250, false));
-            var trap = Defender.Trap("test:brief", 1);
+            var trap = Defender.Trap(Roster.Snare.Id, 1);
             e.SketchSettings("Fast", 1, 2);
             var stage = Stage.Parse(e.Current.ToJson());
             Assert.That(stage.Network.StopsOn(0).Select(s => s.Site), Is.EqualTo(new[] { 2, 0, 1 }));
             Assert.That(stage.Network.StopsOn(0).Select(s => s.Distance), Is.EqualTo(new[] { 230, 400, 580 }));
-            var battle = new Battle(stage);
-            for (int slot = 0; slot < 3; slot++) Assert.That(battle.Deploy(slot, trap));
+            var battle = new Battle(stage, trap);
+            for (int slot = 0; slot < 3; slot++) Assert.That(battle.Deploy(slot, Roster.Snare));
             battle.Start();
             int count = 0;
             while (battle.State == Phase.Running && battle.Tick < 200)

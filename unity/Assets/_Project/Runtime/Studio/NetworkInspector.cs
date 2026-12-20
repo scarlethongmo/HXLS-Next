@@ -7,14 +7,13 @@ using static Hxls.Player.StudioArt;
 
 namespace Hxls.Player
 {
-    internal sealed partial class StageStudio
+    public sealed partial class StageStudio
     {
         private int waveIndex, groupIndex;
 
         private void BindNetworkTools()
         {
             Bind("snap", T("吸附", "Snap"), () => { canvas.Snap = !canvas.Snap; Refresh(); Guide(); });
-            root.Q<Label>("group-label").enableRichText = false;
             Label("ground-label", T("地面", "Ground"));
             Label("platform-label", T("高台", "Platform"));
             root.Q("ground-symbol").generateVisualContent += c => Post(c.painter2D, new Vector2(11,11), 9, true);
@@ -52,15 +51,15 @@ namespace Hxls.Player
             var route = (char)('A' + group.Route);
             int n = waveIndex + 1;
             string suffix = wave.Groups.Count > 1 ? $"  ({groupIndex+1}/{wave.Groups.Count})" : "";
-            string summary = net.Plan.IsCustom
-                ? T($"第 {n} 波 · {RouteLabel(net.Routes[group.Route])}", $"Wave {n} · {RouteLabel(net.Routes[group.Route])}")
-                : T($"第 {n} 波  ·  {route} 路", $"Wave {n} · Route {route}");
-            Label("group-label", summary + suffix);
-            root.Q("group-label").style.color = net.Routes[group.Route].IsAir ? FlightBlue : Branch(group.Route);
+            string waveName = T($"第 {n} 波", $"Wave {n}");
+            Label("group-label", $"{waveName}{suffix} · {EnemyPicker.Name(group.Enemy)}");
+            Label("group-route", net.Plan.IsCustom ? $"{group.Route + 1:00}   {RouteLabel(net.Routes[group.Route])}"
+                : T($"{route} 路", $"Route {route}"));
+            root.Q("group-route").style.color = net.Routes[group.Route].IsAir ? FlightBlue : Branch(group.Route);
             bool multiple = net.Waves.Count > 1 || wave.Groups.Count > 1;
             root.Q("prev-group").SetEnabled(multiple);
             root.Q("next-group").SetEnabled(multiple);
-            ShowGroupValues(group, "", count, gap, delay, group.UsesRows
+            fields.ShowGroup(group, group.UsesRows
                 ? T($"本队共 {group.Count} 人", $"{group.Count} in group")
                 : T($"本波共 {wave.Count} 个", $"{wave.Count} this wave"));
             Label("length", canvas.EditingSites
@@ -70,16 +69,23 @@ namespace Hxls.Player
                     $"{net.Routes.Count} routes · {net.Waves.Count} waves · {d.UnitCount} units"));
             Label("timing-label", T($"第 {n} 波时间轴   ·   等待 {Seconds(wave.Delay)}",
                 $"WAVE {n}   ·   Wait {Seconds(wave.Delay)}"));
-            Label("travel-value", Seconds(wave.Delay + wave.Groups.Min(g =>
-                g.Delay + net.Routes[g.Route].TravelTime(d.TravelTicks))));
+            Label("travel-value", Seconds(wave.Delay + wave.Groups.Min(g => g.Delay + UnimpededTicks(d, g))));
             Label("spawn-value", Seconds(wave.Delay + wave.Groups.Max(g => g.LastSpawn)));
+        }
+
+        // Preview only. Interruptions and combat are unknown while authoring.
+        internal static int UnimpededTicks(StageDraft draft, SpawnGroup group)
+        {
+            int speed = group.Enemy.Stats.MoveSpeed;
+            int progress = draft.Plan.Routes[group.Route].Length * draft.TravelTicks;
+            return (progress + speed - 1) / speed;
         }
 
         private void NetworkTimeline(Painter2D p, Rect r, StageDraft d)
         {
             var net = d.Network;
             var wave = net.Waves[waveIndex];
-            int end = wave.Delay + wave.Groups.Max(g => g.LastSpawn + net.Routes[g.Route].TravelTime(d.TravelTicks));
+            int end = wave.Delay + wave.Groups.Max(g => g.LastSpawn + UnimpededTicks(d, g));
             float scale = (r.width - 12) / end;
             for (int i = 0; i < wave.Groups.Count; i++)
             {
@@ -87,7 +93,7 @@ namespace Hxls.Player
                 float y = (i + .5f) * r.height / wave.Groups.Count;
                 float x = 6 + (wave.Delay + group.Delay) * scale;
                 Line(p, new Color32(51,78,98,255), 2, new Vector2(6,y), new Vector2(r.width-6,y));
-                var finish = new Vector2(x + net.Routes[group.Route].TravelTime(d.TravelTicks)*scale,y);
+                var finish = new Vector2(x + UnimpededTicks(d, group) * scale, y);
                 Line(p, Mint, 1.5f, new Vector2(x,y), finish);
                 Marker(p, finish, 4, false);
                 for (int j = 0; j < group.Count; j++)

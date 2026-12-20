@@ -5,5 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../dotnet/Simulation/Hxls.Simulation.csproj" />
+    <ProjectReference Include="../../dotnet/Storage/Hxls.Storage.csproj" />
+    <Compile Include="../../unity/Assets/_Project/Runtime/MoonhookTrace.cs" Link="MoonhookTrace.cs" />
   </ItemGroup>
 </Project>

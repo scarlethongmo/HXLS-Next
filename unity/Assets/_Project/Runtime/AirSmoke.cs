@@ -81,6 +81,69 @@ namespace Hxls.Player
             yield return null;
         }
 
+        private IEnumerator CheckStriker(Battle battle)
+        {
+            host.Advance(100);
+            var striker = battle.Runners.Single(r => r.Enemy == EnemyCatalog.Striker);
+            var brute = battle.Runners.Single(r => r.Enemy == EnemyCatalog.Brute);
+            var plane = GameObject.Find("Striker").transform;
+            var heavy = GameObject.Find("Brute").transform;
+            var heading = plane.forward;
+            var stopped = plane.position;
+            Require(striker.Attack == AttackPhase.Windup && striker.LastAdvance == 0 &&
+                striker.TargetInstanceId == battle.DeploymentAt(1).InstanceId &&
+                GameObject.Find("Glider") && GameObject.Find("Raider"), "four silhouettes and tower lock");
+            if (preview) yield return host.CapturePreview("battle-windup");
+            var heavyStart = heavy.position;
+            host.Advance(.5);
+            Require(brute.LastAdvance == brute.Stats.MoveSpeed && heavy.position.x > heavyStart.x &&
+                Mathf.Abs(heavy.position.x - heavyStart.x -
+                    (brute.Position.X - brute.PreviousPosition.X) / (2f * MapPosition.Scale)) < .001f,
+                "heavy interpolates the actual partial step");
+            host.Advance(8);
+            Require(plane.position == stopped && plane.forward == heading &&
+                battle.Tick == striker.ImpactTick, "striker holds its heading through windup");
+            host.Advance(1);
+            Require(striker.Attack == AttackPhase.Cooldown && striker.LastAdvance > 0 &&
+                plane.position != stopped && battle.DeploymentAt(1).Life == 6 &&
+                root.Q<Label>("selected-slot").text.Contains("6/8"), "impact damages tower and resumes flight");
+            if (preview) yield return host.CapturePreview("battle-impact");
+            host.Advance(90);
+            Require(GameObject.Find("Beacon") == null, "destroyed tower removed");
+            Debug.Log("HXLS_STRIKER Passed windup=100 impact=109 destroyed=199");
+        }
+
+        private IEnumerator CheckCancel()
+        {
+            var b = host.ActiveBattle;
+            Tap("unit-snare");
+            Tap("slot-1");
+            yield return null;
+            Tap("unit-beacon");
+            var first = GameObject.Find("Beacon");
+            var post = b.DeploymentAt(1);
+            Tap("start");
+            host.Advance(100);
+            var striker = b.Runners.Single(r => r.Enemy == EnemyCatalog.Striker);
+            var plane = GameObject.Find("Striker").transform;
+            var stopped = plane.position;
+            Require(striker.TargetInstanceId == post.InstanceId, "lock original beacon");
+            Tap("start");
+            Tap("withdraw");
+            Tap("unit-beacon");
+            host.Advance(30);
+            Require(b.Tick == 100 && plane.position == stopped && striker.Target == null &&
+                b.DeploymentAt(1).InstanceId != post.InstanceId && GameObject.Find("Beacon") != first &&
+                b.DeploymentAt(1).Life == post.Stats.MaxHealth, "same type has a fresh model and cancels lock");
+            Tap("start");
+            host.Advance(1.5);
+            Require(plane.position != stopped && striker.LastAdvance > 0 && striker.Attack == AttackPhase.Cooldown,
+                "cancelled attack resumes immediately");
+            host.Advance(8);
+            Require(b.DeploymentAt(1).Life == post.Stats.MaxHealth, "old attack never strikes the new instance");
+            Debug.Log("HXLS_CANCEL Passed paused=100 resumed=101");
+        }
+
         private IEnumerator CheckAir()
         {
             var original = Editor.Current;
@@ -135,7 +198,7 @@ namespace Hxls.Player
             var saved = Editor.Current;
             Click("exit");
             yield return null;
-            yield return OpenPlan(0);
+            yield return OpenPlan(file);
             Require(!Editor.Dirty && Editor.Current.ToJson() == saved.ToJson() &&
                 Editor.Current.Plan.Waves[0].Groups[2].Pattern == SpawnPattern.Scatter,
                 "custom flight and scatter survive save and reopen");
@@ -145,14 +208,19 @@ namespace Hxls.Player
             Click("home-refresh");
             Click("dir-samples");
             yield return null;
-            yield return OpenPlan(7);
+            yield return OpenPlan("examples:skyreach");
 
             Tap("path-row-1");
             yield return RevealPlanControl("air-assign");
             Tap("air-assign");
             yield return null;
+            Require(root.Q("use-0-1") != null && root.Q("use-1-0") != null, "choose either air wave");
+            Tap("use-0-1");
+            yield return null;
             Require(!Editor.Dirty && Editor.Current.Plan.Waves[0].Groups.Count == 2 &&
-                root.Q("plan-timeline").resolvedStyle.display == DisplayStyle.Flex, "navigate to existing air wave");
+                root.Q("plan-timeline").resolvedStyle.display == DisplayStyle.Flex &&
+                root.Q("wave-tab-0").ClassListContains("selected") && root.Q<Label>("group-number").text.EndsWith("2"),
+                "navigate to existing air wave");
             if (preview) yield return host.CapturePreview("studio-air-waves");
             Tap("test");
             yield return null;
@@ -194,9 +262,8 @@ namespace Hxls.Player
             Click("start");
             if (preview)
             {
-                // Capture an actual hit, after the beams of earlier frames have expired.
+                // Capture a hit on its simulation step.
                 host.Advance(45);
-                yield return new WaitForSeconds(.12f);
                 while (airHits == 0 && battle.Tick < 130)
                 {
                     host.Advance(1);
@@ -205,7 +272,7 @@ namespace Hxls.Player
                 yield return host.CapturePreview("skyreach-hit");
             }
             host.Advance(1200);
-            Require(battle.State == Phase.Victory && battle.Tick == 984 && battle.Blocks == 6 &&
+            Require(battle.State == Phase.Victory && battle.Tick == 988 && battle.Blocks == 6 &&
                 battle.Defeated == 16 && battle.Health == 5 && airHits == 28, "Skyreach matches CLI");
             Click("workshop");
             yield return null;
@@ -213,7 +280,7 @@ namespace Hxls.Player
             yield return null;
             Require(host.Studio.InCatalog && !files.Files().Any(), "clean air route library");
             yield return CheckFirstFlight();
-            Debug.Log("HXLS_AIR Passed roadless=1 flights=7 airHits=28 blocks=6 tick=984");
+            Debug.Log("HXLS_AIR Passed roadless=1 flights=7 airHits=28 blocks=6 tick=988");
         }
     }
 }

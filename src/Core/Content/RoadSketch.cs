@@ -20,6 +20,7 @@ namespace Hxls.Content
         public int Core { get; }
         public bool AutomaticSites { get; }
         public IReadOnlyList<DeploymentSite> Sites { get; }
+        internal IReadOnlyList<DraftProblem> Problems { get; }
         public SketchIssue Issue { get; }
         public int ProblemPoint { get; }
         public RoadNetwork Preview { get; }
@@ -62,7 +63,9 @@ namespace Hxls.Content
             Roads = roads;
             Entrances = entrances;
             Core = core;
-            Issue = Compile(width, height, ref plan, out var preview, out int problem);
+            var problems = new List<DraftProblem>();
+            Issue = Compile(width, height, ref plan, out var preview, out int problem, problems);
+            Problems = problems.AsReadOnly();
             Plan = plan;
             ProblemPoint = problem;
             Preview = preview;
@@ -81,18 +84,21 @@ namespace Hxls.Content
             Core = source.Core;
             AutomaticSites = false;
             Sites = sites;
+            Problems = source.Problems;
             Issue = source.Issue;
             ProblemPoint = source.ProblemPoint;
             Plan = source.Plan;
             Preview = source.Preview?.WithSiteValues(sites);
         }
 
-        private SketchIssue Compile(int width, int height, ref RoadPlan plan, out RoadNetwork preview, out int problem)
+        private SketchIssue Compile(int width, int height, ref RoadPlan plan, out RoadNetwork preview, out int problem,
+            List<DraftProblem> problems)
         {
             preview = null;
             problem = -1;
-            if (Entrances.Count == 0) return SketchIssue.MissingEntrance;
-            if (Core < 0) return SketchIssue.MissingCore;
+            if (Entrances.Count == 0) problems.Add(new DraftProblem(DraftProblemCode.MissingEntrance));
+            if (Core < 0) problems.Add(new DraftProblem(DraftProblemCode.MissingCore));
+            if (problems.Count > 0) return Entrances.Count == 0 ? SketchIssue.MissingEntrance : SketchIssue.MissingCore;
 
             // A flight connects its own entrance directly to the core without
             // creating any walkable links or making a broken ground branch valid.
@@ -111,52 +117,99 @@ namespace Hxls.Content
             // Placing a separate takeoff point must not discard the suggested
             // ground groups. Keep them available while that entry awaits a flight,
             // but still require every entry to be connected before playtesting.
-            int pending = -1;
+            var pending = new List<int>();
+            var issue = SketchIssue.None;
             for (int i = 0; i < Points.Count; i++)
             {
                 if (i == Core || outgoing[i].Count != 0 || IsPlatform(i) || flightEntries.Contains(i)) continue;
                 if (plan == null && Roads.Count > 0 && Entrances.Contains(i))
                 {
-                    if (pending < 0) pending = i;
+                    pending.Add(i);
                     continue;
                 }
-                problem = i;
-                return SketchIssue.DeadEnd;
+                if (problem < 0) problem = i;
+                issue = SketchIssue.DeadEnd;
+                problems.Add(new DraftProblem(DraftProblemCode.DeadEnd, Points[i].Id));
             }
             for (int i = 0; i < Points.Count; i++)
             {
-                if (incoming[i] != 0 || Entrances.Contains(i) || IsPlatform(i) || (i == Core && flightEntries.Length > 0))
-                    continue;
-                problem = i;
-                return SketchIssue.Unreachable;
+                if (incoming[i] != 0 || Entrances.Contains(i) || IsPlatform(i)) continue;
+                // Isolated waypoints already appear as dead ends. A disconnected core
+                // is secondary to a broken ground path, or served directly by air.
+                if (i == Core && (flightEntries.Length > 0 || issue == SketchIssue.DeadEnd)) continue;
+                if (i != Core && outgoing[i].Count == 0) continue;
+                if (issue == SketchIssue.None) { issue = SketchIssue.Unreachable; problem = i; }
+                problems.Add(new DraftProblem(DraftProblemCode.Unreachable, Points[i].Id));
             }
 
-            var queue = new Queue<int>(Entrances);
+            foreach (int cycle in CyclePoints(outgoing, incoming))
+            {
+                if (issue == SketchIssue.None) { issue = SketchIssue.Cycle; problem = cycle; }
+                problems.Add(new DraftProblem(DraftProblemCode.Cycle, Points[cycle].Id));
+            }
+
+            // Explicit itineraries need not enumerate all combinations of a branching graph.
+            if (issue == SketchIssue.None && plan == null)
+            {
+                plan = TraceAll(outgoing);
+                if (plan == null)
+                {
+                    issue = SketchIssue.TooManyRoutes;
+                    problems.Add(new DraftProblem(DraftProblemCode.TooManyRoutes));
+                }
+            }
+            foreach (int entry in pending)
+            {
+                if (issue == SketchIssue.None) { issue = SketchIssue.DeadEnd; problem = entry; }
+                problems.Add(new DraftProblem(DraftProblemCode.DeadEnd, Points[entry].Id));
+            }
+            if (issue == SketchIssue.None) preview = BuildPreview(width, height, plan);
+            if (preview == null && (issue == SketchIssue.None || (!AutomaticSites && Sites.Count == 0)))
+            {
+                problems.Add(new DraftProblem(DraftProblemCode.NoSite, fieldPath: "sites"));
+                if (issue == SketchIssue.None) issue = SketchIssue.NoSite;
+            }
+            return issue;
+        }
+
+        private IEnumerable<int> CyclePoints(List<int>[] outgoing, int[] incoming)
+        {
+            // Peel all sources, including disconnected ones. Otherwise an unreachable
+            // chain could be mistaken for a loop when collecting more than one issue.
+            var queue = new Queue<int>();
+            for (int i = 0; i < Points.Count; i++)
+                if (incoming[i] == 0) queue.Enqueue(i);
             while (queue.Count > 0)
                 foreach (int edge in outgoing[queue.Dequeue()])
                 {
                     int next = Roads[edge].To;
                     if (--incoming[next] == 0) queue.Enqueue(next);
                 }
-            // Follow remaining predecessors into the loop so the highlighted point is on it.
-            int cycle = Array.FindIndex(incoming, count => count > 0);
-            if (cycle >= 0)
-            {
-                for (int i = 0; i < Points.Count; i++)
-                    cycle = Roads.First(r => r.To == cycle && incoming[r.From] > 0).From;
-                problem = cycle;
-                return SketchIssue.Cycle;
-            }
 
-            // Explicit itineraries need not enumerate all combinations of a branching graph.
-            if (plan == null)
+            int first = Array.FindIndex(incoming, count => count > 0);
+            if (first < 0) yield break;
+            // Keep the original marker even if the first remaining point is downstream.
+            for (int i = 0; i < Points.Count; i++)
+                first = Roads.First(r => r.To == first && incoming[r.From] > 0).From;
+            yield return first;
+
+            // Only cyclic drafts need the reachability matrix (at most 48 points).
+            // Report one member per strongly connected component, never its tail.
+            var reaches = new bool[Points.Count, Points.Count];
+            foreach (var road in Roads) reaches[road.From, road.To] = true;
+            for (int k = 0; k < Points.Count; k++)
+                for (int i = 0; i < Points.Count; i++)
+                    if (reaches[i, k])
+                        for (int j = 0; j < Points.Count; j++) reaches[i, j] |= reaches[k, j];
+
+            for (int i = 0; i < Points.Count; i++)
             {
-                plan = TraceAll(outgoing);
-                if (plan == null) return SketchIssue.TooManyRoutes;
+                if (!reaches[i, i] || (reaches[i, first] && reaches[first, i])) continue;
+                bool reported = false;
+                for (int j = 0; j < i; j++)
+                    if (reaches[i, j] && reaches[j, i]) { reported = true; break; }
+                if (!reported) yield return i;
             }
-            if (pending >= 0) { problem = pending; return SketchIssue.DeadEnd; }
-            preview = BuildPreview(width, height, plan);
-            return preview == null ? SketchIssue.NoSite : SketchIssue.None;
         }
 
         private RoadPlan TraceAll(List<int>[] outgoing)

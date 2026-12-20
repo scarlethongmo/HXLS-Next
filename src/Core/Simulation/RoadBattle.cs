@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Hxls.Content;
 
@@ -5,131 +6,112 @@ namespace Hxls.Simulation
 {
     public sealed partial class Battle
     {
-        private readonly Runner[] occupied;
         private readonly IReadOnlyList<RoadStop>[] routeStops;
         private int waveSpawned;
         public int WaveIndex { get; private set; }
         public int WaveStartTick { get; private set; }
         public int Blocks { get; private set; }
 
-        private readonly Defender[] defenders;
-        public Defender UnitAt(int site) =>
-            defenders != null && site >= 0 && site < defenders.Length ? defenders[site] : null;
-
-        // Replacing a unit keeps its slot in the deterministic attack order.
-        // Only explicitly withdrawing and redeploying changes that order.
-        public bool Deploy(int site, Defender unit)
+        private void SpawnWave(RoadNetwork network)
         {
-            if (State != Phase.Planning || defenders == null || site < 0 || site >= defenders.Length ||
-                unit == null || Map.Network.Sites[site].Kind != unit.Terrain || defenders[site] == unit)
-                return false;
-            if (defenders[site] == null) deploymentOrder.Add(site);
-            defenders[site] = unit;
-            return true;
-        }
-
-        public bool Withdraw(int site)
-        {
-            if (State != Phase.Planning || UnitAt(site) == null) return false;
-            deploymentOrder.Remove(site);
-            defenders[site] = null;
-            return true;
-        }
-
-        private void Strike(int slot, Runner target)
-        {
-            ready[slot] = Tick + defenders[slot].Interval;
-            if (--target.Life == 0) Defeated++;
-            Shot?.Invoke(slot, target);
-        }
-
-        private void StepRoads(RoadNetwork n)
-        {
-            var wave = n.Waves[WaveIndex];
-            // The compiled schedule keeps simultaneous enemies distinct, including pairs.
+            var wave = network.Waves[WaveIndex];
             while (waveSpawned < wave.Count && wave.Departures[waveSpawned].Tick == Tick - WaveStartTick)
             {
                 var spawn = wave.Departures[waveSpawned++];
-                runners.Add(new Runner(++Spawned, n.Routes[spawn.Route], routeStops[spawn.Route], spawn.Lateral));
-            }
-
-            foreach (int slot in deploymentOrder)
-            {
-                var defender = defenders[slot];
-                if (defender.Role == DefenderRole.Trap || Tick < ready[slot]) continue;
-                if (defender.Role == DefenderRole.Duelist)
-                {
-                    var rival = occupied[slot];
-                    if (rival != null && rival.Life > 0 && defender.CanHit(rival.Airborne)) Strike(slot, rival);
-                    continue;
-                }
-                var origin = n.SitePosition(slot);
-                foreach (var target in runners)
-                {
-                    if (target.Life == 0 || !defender.CanHit(target.Airborne)) continue;
-                    var point = target.Route.PositionAt(target.RoadProgress / Map.TravelTicks, target.Lateral);
-                    if (origin.DistanceSquared(point) > defender.Range * defender.Range) continue;
-                    Strike(slot, target);
-                    break;
-                }
-            }
-
-            // Release all dead/expired occupants before resolving arrivals in spawn order.
-            for (int slot = 0; slot < occupied.Length; slot++)
-            {
-                var held = occupied[slot];
-                if (held == null || (held.Life > 0 && held.ReleaseTick > Tick)) continue;
-                held.HeldAt = -1;
-                occupied[slot] = null;
-            }
-            foreach (var unit in runners)
-            {
-                if (unit.Life == 0 || unit.HeldAt >= 0) continue;
-                AdvanceOnRoute(unit);
-                if (unit.RoadProgress >= unit.Route.Length * Map.TravelTicks) Health--;
-            }
-            for (int i = runners.Count - 1; i >= 0; i--)
-                if (runners[i].Life == 0 || runners[i].RoadProgress >= runners[i].Route.Length * Map.TravelTicks)
-                    runners.RemoveAt(i);
-
-            Tick++;
-            if (Health <= 0) State = Phase.Defeat;
-            else if (waveSpawned == wave.Count && runners.Count == 0)
-            {
-                if (WaveIndex + 1 == n.Waves.Count) State = Phase.Victory;
-                else
-                {
-                    WaveIndex++;
-                    waveSpawned = 0;
-                    WaveStartTick = Tick + n.Waves[WaveIndex].Delay;
-                }
+                var route = network.Routes[spawn.Route];
+                Spawn(new Runner(++lastInstance, ++Spawned, spawn.Enemy,
+                    route.PositionAt(0, spawn.Lateral), route, routeStops[spawn.Route], spawn.Lateral));
             }
         }
 
-        private void AdvanceOnRoute(Runner unit)
+        private void CheckWave()
         {
-            unit.RoadProgress += MapPosition.Scale;
-            if (unit.Airborne) return;
-            // Cross every stop in order, even when a fast runner skips over
-            // the exact position. Pass occupied and empty sites without delay.
+            var network = Map.Network;
+            if (network == null)
+            {
+                if (Spawned != Map.WaveSize) return;
+            }
+            else if (waveSpawned != network.Waves[WaveIndex].Count) return;
+
+            RecordFact(BattleFactKind.WaveCleared, Tick);
+            if (network == null || WaveIndex + 1 == network.Waves.Count) State = Phase.Victory;
+            else
+            {
+                WaveIndex++;
+                waveSpawned = 0;
+                WaveStartTick = Tick + network.Waves[WaveIndex].Delay;
+            }
+        }
+
+        private void Release(Deployment defender)
+        {
+            for (int i = defender.Occupants.Count - 1; i >= 0; i--) Release(defender, defender.Occupants[i]);
+        }
+
+        private void Release(Deployment defender, Runner held)
+        {
+            defender.Drop(held);
+            if (spatialRules && held.Life > 0)
+            {
+                held.Releases ??= new Runner.ReleaseBand[deployments.Length];
+                int range = defender.Unit.BlockRange;
+                held.Releases[defender.Slot] = new Runner.ReleaseBand
+                {
+                    FromPoint = range == 0,
+                    Center = defender.Position,
+                    Radius = range > 0 ? range + held.Stats.CollisionRadius : 0,
+                    FarthestSquared = held.Position.DistanceSquared(defender.Position),
+                    ExitAt = int.MaxValue
+                };
+            }
+            if (held.Target == defender) held.EndAttack();
+            if (defender.Target == held) defender.EndAttack();
+        }
+
+        private void Bind(Deployment defender, Runner unit)
+        {
+            bool first = defender.Occupants.Count == 0;
+            defender.Hold(unit);
+            bool duel = defender.Unit.Role == DefenderRole.Duelist;
+            unit.ReleaseTick = duel ? int.MaxValue : Tick + defender.Unit.HoldTicks + 1;
+            // Acquiring another opponent must never restart an existing windup.
+            if (duel && first) defender.PrepareDuel(Tick);
+            Blocks++;
+            RecordFact(BattleFactKind.Blocked, Tick + 1, defender, unit);
+        }
+
+        private int FinishProgress(Runner runner) =>
+            (runner.Route?.Length ?? (Map.Route.Count - 1) * MapPosition.Scale) * Map.TravelTicks;
+
+        private bool Finished(Runner runner) => runner.ScaledProgress >= FinishProgress(runner);
+
+        private void Move(Runner unit, bool checkStops)
+        {
+            unit.PreviousPosition = unit.Position;
+            unit.LastAdvance = 0;
+            if (unit.HeldAt >= 0 || (unit.Airborne && unit.Attack == AttackPhase.Windup)) return;
+
+            int before = unit.ScaledProgress;
+            unit.ScaledProgress = Math.Min(before + unit.Stats.MoveSpeed, FinishProgress(unit));
+            if (unit.Route != null && !unit.Airborne && checkStops) Intercept(unit);
+            unit.LastAdvance = unit.ScaledProgress - before;
+            int distance = unit.ScaledProgress / Map.TravelTicks;
+            unit.Position = unit.Route?.PositionAt(distance, unit.Lateral) ?? GridPosition(distance);
+        }
+
+        private void Intercept(Runner unit)
+        {
+            // Consume each occurrence even if empty or busy. A withdrawal or replacement
+            // releases this arrival permanently. A later route revisit is a new arrival.
             while (unit.NextStop < unit.Stops.Count &&
-                   unit.RoadProgress >= unit.Stops[unit.NextStop].Distance * Map.TravelTicks)
+                   unit.ScaledProgress >= unit.Stops[unit.NextStop].Distance * Map.TravelTicks)
             {
                 var stop = unit.Stops[unit.NextStop++];
-                int slot = stop.Site;
-                var defender = defenders[slot];
-                if (occupied[slot] != null || defender == null) continue;
-                unit.RoadProgress = stop.Distance * Map.TravelTicks;
-                occupied[slot] = unit;
-                unit.HeldAt = slot;
-                if (defender.Role == DefenderRole.Duelist)
-                {
-                    // Duel starts here. First hit follows one full attack interval.
-                    unit.ReleaseTick = int.MaxValue;
-                    ready[slot] = Tick + defender.Interval;
-                }
-                else unit.ReleaseTick = Tick + defender.HoldTicks + 1;
-                Blocks++;
+                var defender = deployments[stop.Site];
+                if (defender == null || !defender.CanBlock(unit)) continue;
+                // The authored stop pins the exact arc distance, consuming this move.
+                unit.ScaledProgress = stop.Distance * Map.TravelTicks;
+                Bind(defender, unit);
                 break;
             }
         }

@@ -1,13 +1,10 @@
 using System;
 using System.Collections;
-using System.IO;
-using System.Linq;
 using Hxls.Content;
 using Hxls.Simulation;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
-using static Hxls.Player.PlayerText;
 
 namespace Hxls.Player
 {
@@ -16,320 +13,282 @@ namespace Hxls.Player
     {
         [SerializeField] private TextAsset stage;
         [SerializeField] private TextAsset twinwake;
-        [SerializeField] private TextAsset prism, lantern, tidegate, bellport, breakwater, skyreach;
+        [SerializeField] private TextAsset prism, tidegate, bellport, breakwater, skyreach, moonhook, quayDrill, triggerBridge;
+        [SerializeField] private TextAsset inlet, inletPack;
         [SerializeField] private Material surface;
         [SerializeField] private Camera view;
-        private Battle battle, suspended;
-        private BoardView board;
-        private LoadoutPanel loadout;
-        private Label readout, prompt;
-        private Button play, workshop, pace;
-        private int multiplier = 1;
-        private VisualElement hud;
-        private double debt, suspendedDebt;
-        private bool paused, suspendedPause;
-        private bool smoke, studioSmoke;
-        private enum QuitState { Idle, Queued, Exiting }
-        private QuitState quitState;
-        private int enteredFrame;
-        private RenderTexture preview;
-        private Font interfaceFont;
 
+        private readonly PlayerLifetime lifetime = new PlayerLifetime();
+        private readonly PlaySession session = new PlaySession();
+        private BattleDriver driver => session.Active;
+        private Battle battle => driver?.Game;
+        private BattleHud hud;
+        private RoadNetwork quayNetwork;
+        private bool needsIntel;
+        private int enteredFrame, closedFrame = -1;
+
+        internal event Action<PlayerActionResult> ActionProcessed;
         internal StageStudio Studio { get; private set; }
         internal Battle ActiveBattle => battle;
-        private bool InTrial => suspended != null;
+        internal LoadoutPanel Loadout => hud.Loadout;
 
         private void Start()
         {
-            Application.targetFrameRate = 60;
-            var args = Environment.GetCommandLineArgs();
-            smoke = args.Contains("-hxlsSmoke");
-            studioSmoke = args.Contains("-hxlsStudioSmoke");
-            if (smoke || studioSmoke) Application.runInBackground = true;
             var document = GetComponent<UIDocument>();
-            if ((smoke || studioSmoke) && args.Contains("-hxlsPreview"))
-            {
-                // Hidden windows may not have a readable back buffer.
-                preview = new RenderTexture(Screen.width, Screen.height, 24);
-                view.enabled = false;
-                view.targetTexture = preview;
-                document.panelSettings.targetTexture = preview;
-            }
-
+            var library = lifetime.Start(document, view, inletPack.text);
             var root = document.rootVisualElement;
-            interfaceFont = PlayerText.Configure(root, args.Contains("-hxlsEnglish"));
-            hud = root.Q("battle");
-            loadout = new LoadoutPanel(hud, () => { board.SyncDeployments(); Refresh(); });
-            readout = hud.Q<Label>("readout");
-            prompt = hud.Q<Label>("prompt");
-            play = hud.Q<Button>("start");
-            play.clicked += StartOrPause;
-            var reset = hud.Q<Button>("reset");
-            reset.text = T("重置   R", "Reset   R");
-            reset.clicked += ResetStage;
-            workshop = hud.Q<Button>("workshop");
-            workshop.clicked += OpenStudio;
-            pace = hud.Q<Button>("pace");
-            pace.clicked += () =>
-            {
-                multiplier = multiplier == 4 ? 1 : multiplier * 2;
-                Refresh();
-            };
-
-            var sample = StageDraft.Parse(stage.text);
-            string storage = studioSmoke ? Path.Combine(Application.temporaryCachePath,
-                "hx-studio-" + Guid.NewGuid().ToString("N")) : Application.persistentDataPath;
-            var library = new DraftLibrary(storage, Path.GetDirectoryName(Application.dataPath));
-            Studio = new StageStudio(root.Q("studio"), sample, StageDraft.Parse(twinwake.text),
-                StageDraft.Parse(prism.text), library, ResumeGame, StartTrial,
-                StageDraft.Parse(lantern.text), StageDraft.Parse(tidegate.text), StageDraft.Parse(bellport.text),
-                StageDraft.Parse(breakwater.text), StageDraft.Parse(skyreach.text));
+            StageDraft Read(TextAsset asset) => StageDraft.Parse(asset.text, library.Packs.Catalog);
+            var quay = Read(quayDrill);
+            InitializeHud(root.Q("battle"), quay);
+            var sample = Read(stage);
+            Studio = new StageStudio(root.Q("studio"), sample, Read(twinwake), Read(prism), library, ResumeGame,
+                StartTrial, Read(inlet), Read(tidegate), Read(bellport), Read(breakwater), Read(skyreach),
+                Read(moonhook), quay, Read(triggerBridge));
             Attach(new Battle(new Stage(sample)));
-            if (studioSmoke)
-                StartCoroutine(new StudioSmoke(this, root, library, preview != null).Run());
-            else if (smoke)
+            if (lifetime.StudioSmoke)
+                StartCoroutine(new StudioSmoke(this, root, library, lifetime.Preview).Run());
+            else if (lifetime.Smoke)
             {
                 battle.ToggleTower(21);
                 battle.ToggleTower(24);
-                board.SyncDeployments();
+                SyncTrade();
                 StartOrPause();
             }
             else if (!Application.isEditor) Application.wantsToQuit += WantsToQuit;
         }
 
-        // On Windows, accepting WM_CLOSE inline can crash Unity 6000.3.30f1 in
-        // PlatformAccessibilityManager::NotifyUIADestroy. Exit from the player loop instead.
-        internal bool WantsToQuit()
+        internal void InitializeHud(VisualElement battleRoot, StageDraft quay = null)
         {
-            if (quitState == QuitState.Exiting) return true;
-            if (quitState == QuitState.Idle && Studio.CanQuit(OpenStudio, QueueQuit)) QueueQuit();
-            return false;
+            quayNetwork = quay?.Network ?? quay?.Sketch?.Preview;
+            hud = new BattleHud(battleRoot, SyncTrade, Process, () =>
+            {
+                closedFrame = Time.frameCount;
+                hud.ShowOffer(CanOffer);
+            });
         }
 
-        private void QueueQuit()
+        private void BindControls()
         {
-            quitState = QuitState.Queued;
-            // A close request may arrive after the window has lost focus.
-            Application.runInBackground = true;
+            driver.Bind();
+            var bound = driver.Input;
+            needsIntel = false;
+            hud.Bind(() => driver?.Input == bound && driver.Bound && !hud.GuidanceChanged && Studio?.Visible != true,
+                () => { if (CanOffer) Attach(NewTutorial()); },
+                StartOrPause, ResetStage, OpenStudio, () => { session.CycleSpeed(); Refresh(); });
         }
+
+        private bool CanOffer => session.InTrial && Studio?.Visible != true && battle.Tutorial == null &&
+            battle.State == Phase.Planning && !driver.Input.RequiresOpeningIntel && !driver.Traded && !hud.IntelVisible &&
+            (battle.Map.Tutorial != null || (session.FromCatalog && quayNetwork != null &&
+                ReferenceEquals(battle.Map.Network, quayNetwork)));
+
+        private Battle NewTutorial() => battle.Map.Tutorial != null
+            ? Battle.CreateTutorial(battle.Map)
+            : Battle.CreateTutorial(battle.Map, "post", "gate");
+
+        private void Process(PlayerActionResult result)
+        {
+            if (!ReferenceEquals(result.Source, driver.Input) || !ReferenceEquals(result.Source, battle.Actions) ||
+                Studio?.Visible == true) return;
+            if (result.Kind == PlayerActionKind.ViewIntel)
+            {
+                Loadout.ClearPreview();
+                if (result.Accepted) needsIntel = false;
+            }
+            if (hud.GuidanceChanged || result.Kind == PlayerActionKind.ViewIntel)
+                Refresh();
+            ActionProcessed?.Invoke(result);
+        }
+
+        internal bool WantsToQuit() => lifetime.RequestQuit(Studio, OpenStudio);
 
         private void OpenStudio()
         {
-            if (InTrial)
+            bool returning = session.InTrial;
+            session.ReturnToStudio(Loadout.Lost);
+            if (returning)
             {
-                var original = suspended;
-                suspended = null;
-                multiplier = 1;
-                Attach(original, suspendedDebt, suspendedPause);
+                hud.Attach(battle, surface, view);
+                // Replace tutorial, intel and deployment bindings before hiding the retired trial.
+                Refresh();
+                driver.Unbind();
             }
-            hud.style.display = DisplayStyle.None;
-            board.SetVisible(false);
+            hud.SetVisible(false);
             Studio.Show();
         }
 
-        private void StartTrial(Stage map)
+        internal void StartTrial(Stage map)
         {
-            suspended = battle;
-            suspendedPause = paused;
-            suspendedDebt = debt;
-            Attach(new Battle(map));
+            session.BeginTrial(map, Studio?.InCatalog == true, Loadout.Lost);
+            hud.Attach(battle, surface, view);
             ResumeGame();
         }
 
         private void ResumeGame()
         {
-            hud.style.display = DisplayStyle.Flex;
-            board.SetVisible(true);
+            hud.SetVisible(true);
             enteredFrame = Time.frameCount;
             Refresh();
         }
 
-        private void ResetStage() => Attach(new Battle(battle.Map));
-
-        private void Attach(Battle game, double remainder = 0, bool isPaused = false)
+        private void ResetStage()
         {
-            if (board != null)
-            {
-                battle.Shot -= board.Fire;
-                board.Dispose();
-            }
-            battle = game;
-            board = new BoardView(battle, surface, view);
-            board.SyncDeployments();
-            battle.Shot += board.Fire;
-            paused = isPaused;
-            debt = remainder;
+            Attach(battle.Tutorial == null ? new Battle(battle.Map, battle.Actions.RequiresOpeningIntel)
+                : NewTutorial());
+        }
+
+        internal void Attach(Battle game, double remainder = 0)
+        {
+            session.Replace(game, Loadout.Lost, remainder);
+            hud.Attach(battle, surface, view);
+            enteredFrame = Time.frameCount;
             Refresh();
         }
 
+        private void SyncTrade()
+        {
+            driver.MarkSynced();
+            hud.SyncDeployments();
+            Refresh();
+        }
+
+        private bool CanPick => battle.State == Phase.Planning || battle.State == Phase.Running ||
+            battle.Tutorial?.Step == TutorialStep.InspectGuard;
+
         private void StartOrPause()
         {
-            if (battle.State == Phase.Planning) battle.Start();
-            else if (battle.State == Phase.Running) paused = !paused;
-            else { ResetStage(); return; }
+            if (!driver.Bound || hud.IntelVisible) return;
+            if (battle.State == Phase.Planning)
+            {
+                var result = driver.Input.ConfirmStart();
+                needsIntel = result.Issue == PlayerActionIssue.IntelRequired;
+                Refresh();
+                Process(result);
+                return;
+            }
+            if (battle.State == Phase.Running) battle.SetPaused(!battle.PlayerPaused);
+            else
+            {
+                if (battle.Tutorial?.ResultReleased != false) ResetStage();
+                return;
+            }
             Refresh();
         }
 
         private void Refresh()
         {
-            loadout.Refresh(battle);
-            hud.Q<Label>("title").text = battle.Map.Title;
-            hud.Q<Label>("mode").text = InTrial ? T("关卡工坊    /    试玩", "STAGE STUDIO   /   PLAYTEST") : "HXLS   /   NEXT      +      01";
-            workshop.text = !InTrial ? T("关卡工坊", "Stage Studio") : Studio.InCatalog
-                ? T("返回工坊   Esc", "Back to studio   Esc") : T("返回编辑   Esc", "Back to editor   Esc");
-            pace.style.display = InTrial ? DisplayStyle.Flex : DisplayStyle.None;
-            pace.text = T($"{multiplier}×  速度", $"{multiplier}×  Speed");
-            readout.text = T($"核心   {battle.Health}       /       击退   {battle.Defeated:D2}  /  {battle.Map.UnitCount:D2}",
-                $"CORE   {battle.Health}       /       STOPPED   {battle.Defeated:D2}  OF  {battle.Map.UnitCount:D2}");
-            play.text = battle.State switch
+            if (battle.TriggerPaused) driver.DiscardTime();
+            bool rebind = !driver.Bound;
+            if (rebind) BindControls();
+            hud.Refresh(rebind, CanOffer, session.InTrial, session.FromCatalog, session.Speed, needsIntel);
+        }
+
+        // A studio shortcut can open a trial. Do not also advance it on that frame.
+        internal bool HandleShortcuts(Keyboard keys)
+        {
+            if (Studio.Visible)
             {
-                Phase.Planning => T("开始波次", "Start wave"),
-                Phase.Running => paused ? T("继续", "Resume") : T("暂停", "Pause"),
-                _ => T("再来一次", "Play again")
-            };
-            var net = battle.Map.Network;
-            if (net != null)
-            {
-                int groundCount = net.Sites.Count(s => s.Kind == SiteKind.Ground);
-                int groundUnits = battle.DeploymentOrder.Count(slot => net.Sites[slot].Kind == SiteKind.Ground);
-                int built = battle.DeploymentOrder.Count - groundUnits, platforms = net.Sites.Count - groundCount;
-                string wave = $"{battle.WaveIndex+1} / {net.Waves.Count}";
-                hud.Q<Label>("mode").text = T($"关卡工坊    /    试玩      ·      波次  {wave}", $"PLAYTEST    /    WAVE  {wave}");
-                prompt.text = battle.State switch
-                {
-                    Phase.Planning when net.Plan.HasAir => T($"蓝色虚线是航线    ·    部署远程塔对空    {built}/{platforms}",
-                        $"Blue dashes mark flights   ·   Towers cover air   {built}/{platforms}"),
-                    Phase.Planning => T($"选点后在右侧部署     ·     地面  {groundUnits}/{groundCount}    高台  {built}/{platforms}",
-                        $"Select a site   ·   Ground  {groundUnits}/{groundCount}    Platforms  {built}/{platforms}"),
-                    Phase.Running => paused ? T("已暂停", "Paused") :
-                        battle.Tick < battle.WaveStartTick ? T("正在集结下一波…", "The next wave is gathering…") :
-                        T($"已出发  {battle.Spawned}      ·      拦截  {battle.Blocks} 次",
-                            $"Launched  {battle.Spawned}      ·      Interceptions  {battle.Blocks}"),
-                    Phase.Victory => T($"防守成功      ·      拦截 {battle.Blocks} 次", $"Victory      ·      Interceptions  {battle.Blocks}"),
-                    _ when net.Plan.HasAir && built == 0 => T("核心失守     /     在航线附近用高台部署远程塔。", "Core offline    /    Use towers beside the flight path."),
-                    _ when platforms == 0 => T("核心失守     /     试着在路边留出高台空间。", "Core offline    /    Leave space for a beacon beside a road."),
-                    _ when groundCount == 0 => T("核心失守     /     尝试延长高台射程内的路线。", "Core offline    /    Extend the path inside beacon range."),
-                    _ => T("核心失守     /     试试另一种防守组合。", "Core offline    /    Try a different lineup.")
-                };
-                return;
+                Studio.Shortcuts(keys);
+                return true;
             }
-            prompt.text = battle.State switch
+            return !lifetime.Smoke && HandleTrialKeys(keys?.escapeKey.wasPressedThisFrame == true,
+                keys?.rKey.wasPressedThisFrame == true);
+        }
+
+        internal bool HandleTrialKeys(bool escape, bool reset)
+        {
+            if (escape && (hud.IntelVisible || session.InTrial))
             {
-                Phase.Planning => T($"信标  {battle.DeploymentOrder.Count} / {Battle.TowerLimit}     ·     点击空地部署，再次点击撤回。",
-                    $"Beacons  {battle.DeploymentOrder.Count} / {Battle.TowerLimit}     •     Click open tiles to place or remove."),
-                Phase.Running => paused ? T("已暂停", "Paused") :
-                    T($"波次进行中     ·     已出发 {battle.Spawned} 个目标", $"Wave in motion     •     {battle.Spawned} deployed"),
-                Phase.Victory => T("防守成功     /     胜利", "Route secured    /    Victory"),
-                _ => T("核心失守     /     试试覆盖更多弯道。", "Core offline    /    Try covering more bends.")
-            };
+                if (hud.IntelVisible) hud.CloseIntel();
+                else OpenStudio();
+                return true;
+            }
+            if (!reset) return false;
+            ResetStage();
+            return true;
         }
 
         private void Update()
         {
-            if (quitState == QuitState.Queued)
+            if (lifetime.TakeQuitRequest())
             {
-                quitState = QuitState.Exiting;
                 Application.Quit();
                 return;
             }
-            if (battle == null || studioSmoke) return;
-            var keys = Keyboard.current;
-            if (Studio.Visible)
-            {
-                Studio.Shortcuts(keys);
-                return;
-            }
-            if (!smoke && InTrial && keys?.escapeKey.wasPressedThisFrame == true)
-            {
-                OpenStudio();
-                return;
-            }
-            if (!smoke && keys?.rKey.wasPressedThisFrame == true) ResetStage();
+            if (battle == null || lifetime.StudioSmoke || HandleShortcuts(Keyboard.current)) return;
             int hover = -1;
-            if (battle.State == Phase.Planning && Mouse.current != null && enteredFrame != Time.frameCount)
+            if (!lifetime.Smoke && CanPick && Mouse.current != null && enteredFrame != Time.frameCount)
             {
                 var mouse = Mouse.current;
                 Vector2 cursor = mouse.position.ReadValue();
                 hover = PointAtBoard(cursor, mouse.leftButton.wasPressedThisFrame);
             }
-            Advance(smoke ? 12 : Time.unscaledDeltaTime * Battle.TickRate, hover);
-            if (preview != null && battle.Tick == 180)
+            Advance(lifetime.Smoke ? 12 : Time.unscaledDeltaTime * Battle.TickRate, hover);
+            if (lifetime.Preview && battle.Tick == 180)
                 StartCoroutine(CapturePreview("tideway"));
-            if (smoke && battle.State != Phase.Running)
+            if (lifetime.Smoke && battle.State != Phase.Running)
             {
                 Debug.Log($"HXLS_SMOKE {battle.State} tick={battle.Tick} defeated={battle.Defeated} health={battle.Health}");
-                Application.Quit(battle.State == Phase.Victory && battle.Tick == 393 && battle.Defeated == 8 && battle.Health == 3 ? 0 : 1);
+                Application.Quit(battle.State == Phase.Victory && battle.Tick == 395 && battle.Defeated == 8 && battle.Health == 3 ? 0 : 1);
             }
         }
 
-        internal Vector2 ScreenPoint(int cell) => board.ScreenPoint(cell);
+        internal Vector2 ScreenPoint(int cell) => hud.ScreenPoint(cell);
 
         internal int PointAtBoard(Vector2 cursor, bool deploy)
         {
-            var point = RuntimePanelUtils.ScreenToPanel(hud.panel, new Vector2(cursor.x, Screen.height - cursor.y));
-            if (loadout.Contains(point)) return -1;
-            var hit = hud.panel.Pick(point);
-            if (hit is Button || hit?.GetFirstAncestorOfType<Button>() != null) return -1;
-            int cell = board.Pick(cursor);
-            if (deploy && battle.Map.Network != null) loadout.Select(cell);
-            else if (deploy && battle.ToggleTower(cell))
-            {
-                board.SyncDeployments();
-                Refresh();
-            }
+            if (!CanPick || hud.IntelVisible || closedFrame == Time.frameCount ||
+                Studio?.Visible == true || !driver.Bound) return -1;
+            if (!hud.TryPick(cursor, out int cell)) return -1;
+            if (deploy) ClickCell(cell);
             return cell;
+        }
+
+        internal void ClickCell(int cell)
+        {
+            if (!CanPick || hud.IntelVisible || Studio?.Visible == true || !driver.Bound ||
+                hud.GuidanceChanged) return;
+            if (battle.Map.Network != null) Loadout.Select(cell);
+            else if (battle.ToggleTower(cell)) SyncTrade();
+        }
+
+        private void SyncCommittedStep()
+        {
+            if (battle.State != Phase.Running) hud.CancelGestures();
+            SyncTrade();
         }
 
         internal void Advance(double ticks, int hover = -1)
         {
-            if (battle.State == Phase.Running && !paused)
+            if (Studio?.Visible == true) return;
+            if (!driver.Bound || hud.GuidanceChanged)
             {
-                int oldHealth = battle.Health, oldKills = battle.Defeated, oldSpawned = battle.Spawned;
-                int oldBlocks = battle.Blocks, oldWave = battle.WaveIndex;
-                debt += ticks * multiplier;
-                while (debt >= 1 && battle.State == Phase.Running)
-                {
-                    battle.Step();
-                    debt--;
-                }
-                if (battle.State != Phase.Running || oldHealth != battle.Health ||
-                    oldKills != battle.Defeated || oldSpawned != battle.Spawned ||
-                    oldBlocks != battle.Blocks || oldWave != battle.WaveIndex) Refresh();
+                if (!driver.Bound || battle.IsPaused) driver.DiscardTime();
+                Refresh();
             }
-            int target = loadout.Visible && hover < 0 ? loadout.Selected : hover;
-            board.Draw(target, (float)Math.Min(1, debt), target == loadout.Selected ? loadout.Preview : null);
-            loadout.ProjectSites(board);
+            if (battle.State == Phase.Running && !battle.IsPaused)
+            {
+                var before = hud.Readout();
+                var advancing = driver;
+                advancing.Advance(ticks * session.Speed, SyncCommittedStep);
+                if (driver != advancing || Studio?.Visible == true) return;
+                if (battle.State != Phase.Running) hud.CancelGestures();
+                if (!driver.DeploymentsChanged && (hud.GuidanceChanged ||
+                    battle.State != Phase.Running || before != hud.Readout())) Refresh();
+                else hud.ShowIncome();
+            }
+            if (driver.DeploymentsChanged) SyncTrade();
+            hud.Draw(hover, driver.Remainder);
         }
 
-        internal IEnumerator CapturePreview(string name)
-        {
-            // A hidden player can skip the regular camera pass, but still renders UI.
-            view.Render();
-            yield return new WaitForEndOfFrame();
-            var image = new Texture2D(preview.width, preview.height, TextureFormat.RGB24, false);
-            var previous = RenderTexture.active;
-            RenderTexture.active = preview;
-            image.ReadPixels(new Rect(0, 0, preview.width, preview.height), 0, 0);
-            RenderTexture.active = previous;
-            Directory.CreateDirectory("local");
-            File.WriteAllBytes("local/" + name + ".png", image.EncodeToPNG());
-            Destroy(image);
-            Debug.Log("HXLS_PREVIEW " + name);
-        }
+        internal IEnumerator CapturePreview(string name) => lifetime.CapturePreview(name);
 
         private void OnDestroy()
         {
             Application.wantsToQuit -= WantsToQuit;
-            board?.Dispose();
-            if (interfaceFont != null) Destroy(interfaceFont);
-            if (preview != null)
-            {
-                if (view != null) view.targetTexture = null;
-                var document = GetComponent<UIDocument>();
-                if (document != null && document.panelSettings != null)
-                    document.panelSettings.targetTexture = null;
-                Destroy(preview);
-            }
+            session.Dispose();
+            hud?.Dispose();
+            lifetime.Dispose();
         }
     }
 }

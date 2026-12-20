@@ -1,0 +1,82 @@
+{
+  "sourceVersion": 2,
+  "origin": "original",
+  "purpose": "演示编队同时接敌、重型占位、穿行者与定点区域打击",
+  "units": {
+    "ticksPerSecond": 30,
+    "distancePerTile": 100,
+    "normalSpeed": 100,
+    "speed": "relativeToTravelTicks",
+    "interval": "startToStart"
+  },
+  "id": "inlet",
+  "version": 1,
+  "dependencies": [],
+  "defenders": [
+    {
+      "key": "warden",
+      "nameZh": "守湾卫士",
+      "nameEn": "Inlet Warden",
+      "role": "duelist",
+      "price": 100,
+      "holdTicks": 0,
+      "blockCapacity": 3,
+      "blockRange": 100,
+      "areaRadius": 0,
+      "stats": {
+        "health": 30, "power": 1, "range": 0, "radius": 20,
+        "speed": 0, "interval": 24, "windup": 5, "air": false
+      }
+    },
+    {
+      "key": "burst",
+      "nameZh": "潮鸣炮",
+      "nameEn": "Tide Mortar",
+      "role": "tower",
+      "price": 120,
+      "holdTicks": 0,
+      "blockCapacity": 0,
+      "blockRange": 0,
+      "areaRadius": 90,
+      "stats": {
+        "health": 12, "power": 2, "range": 170, "radius": 20,
+        "speed": 0, "interval": 32, "windup": 15, "air": false
+      }
+    }
+  ],
+  "enemies": [
+    {
+      "key": "light",
+      "group": "fleet",
+      "nameZh": "潮舟 · 轻型",
+      "nameEn": "Light Skiff",
+      "blockCost": 1,
+      "stats": {
+        "health": 5, "power": 1, "range": 0, "radius": 10,
+        "speed": 100, "interval": 30, "windup": 5, "air": false
+      }
+    },
+    {
+      "key": "heavy",
+      "group": "fleet",
+      "nameZh": "潮舟 · 重型",
+      "nameEn": "Heavy Skiff",
+      "blockCost": 2,
+      "stats": {
+        "health": 7, "power": 2, "range": 0, "radius": 20,
+        "speed": 100, "interval": 36, "windup": 5, "air": false
+      }
+    },
+    {
+      "key": "free",
+      "group": "fleet",
+      "nameZh": "潮舟 · 穿行",
+      "nameEn": "Slipstream",
+      "blockCost": 0,
+      "stats": {
+        "health": 2, "power": 1, "range": 0, "radius": 10,
+        "speed": 150, "interval": 30, "windup": 5, "air": false
+      }
+    }
+  ]
+}

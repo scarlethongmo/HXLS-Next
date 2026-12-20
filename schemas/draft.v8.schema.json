@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HXLS Next · editable roads with stage rules",
+  "description": "Sketches may omit both routes and waves for automatic planning. Omitted sketch sites enable independent automatic placement. Fixed networks without entrances retain the original inferred routes' entry points.",
+  "type": "object",
+  "unevaluatedProperties": false,
+  "required": ["formatVersion", "id", "title", "width", "height", "health", "travelTicks", "core", "points", "roads", "rules"],
+  "properties": {
+    "formatVersion": { "const": 8 },
+    "id": { "$ref": "stage.v3.schema.json#/properties/id" },
+    "title": { "$ref": "stage.v3.schema.json#/properties/title" },
+    "width": { "$ref": "stage.v3.schema.json#/properties/width" },
+    "height": { "$ref": "stage.v3.schema.json#/properties/height" },
+    "health": { "$ref": "stage.v3.schema.json#/properties/health" },
+    "travelTicks": { "$ref": "stage.v3.schema.json#/properties/travelTicks" },
+    "sites": { "$ref": "draft.v4.schema.json#/properties/sites" },
+    "rules": {
+      "type": "object", "additionalProperties": false,
+      "required": ["initialBalance", "defenders"],
+      "properties": {
+        "initialBalance": { "type": "integer", "minimum": 0, "maximum": 2400 },
+        "defenders": {
+          "type": "array", "minItems": 1, "maxItems": 4, "uniqueItems": true,
+          "items": { "enum": ["base:snare", "base:guard", "base:beacon", "base:watch"] }
+        }
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "description": "Automatic sketch, including incomplete maps.",
+      "$ref": "draft.v3.schema.json#/oneOf/1",
+      "not": { "anyOf": [{ "required": ["routes"] }, { "required": ["waves"] }] }
+    },
+    {
+      "description": "Explicit plan on a sketch or a fixed network.",
+      "required": ["entrances", "routes", "waves"],
+      "anyOf": [{ "required": ["draftType"] }, { "required": ["sites"] }],
+      "properties": {
+        "draftType": { "const": "sketch" },
+        "core": { "$ref": "stage.v3.schema.json#/properties/core" },
+        "points": { "$ref": "stage.v3.schema.json#/properties/points" },
+        "roads": { "$ref": "draft.v7.schema.json#/properties/roads" },
+        "entrances": { "$ref": "draft.v4.schema.json#/properties/entrances" },
+        "routes": { "$ref": "draft.v7.schema.json#/properties/routes" },
+        "waves": { "$ref": "draft.v7.schema.json#/properties/waves" }
+      }
+    },
+    {
+      "description": "Fixed network with inferred entrances.",
+      "$ref": "draft.v3.schema.json#/oneOf/0",
+      "not": { "anyOf": [{ "required": ["draftType"] }, { "required": ["entrances"] }] }
+    }
+  ]
+}

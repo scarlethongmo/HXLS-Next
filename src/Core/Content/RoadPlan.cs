@@ -13,13 +13,16 @@ namespace Hxls.Content
         public IReadOnlyList<Wave> Waves { get; }
         public bool IsCustom { get; }
         public bool UsesFormations { get; }
+        public bool UsesNonDefaultEnemies { get; }
         public bool HasAir { get; }
 
         internal RoadPlan(IReadOnlyList<RoadRoute> routes, IReadOnlyList<Wave> waves, bool custom)
         {
             Routes = routes;
             Waves = waves;
-            IsCustom = custom;
+            UsesNonDefaultEnemies = waves.Any(w => w.Groups.Any(g =>
+                g.Enemy != EnemyCatalog.DefaultFor(routes[g.Route].IsAir)));
+            IsCustom = custom || UsesNonDefaultEnemies;
             HasAir = routes.Any(r => r.IsAir);
             UsesFormations = waves.Any(w => w.Groups.Any(g => g.Pattern != SpawnPattern.Single));
         }
@@ -35,7 +38,7 @@ namespace Hxls.Content
             {
                 var groups = new List<SpawnGroup>();
                 for (int j = 0; j < RoadNetwork.MaxGroups && i + j < routes.Count; j++)
-                    groups.Add(new SpawnGroup(i + j, 2, 72, j * 32));
+                    groups.Add(SpawnGroup.DefaultFor(routes, i + j, j * 32));
                 waves.Add(new Wave(i == 0 ? 0 : 30, groups.AsReadOnly()));
             }
             return new RoadPlan(routes, waves.AsReadOnly(), custom);

@@ -13,9 +13,9 @@ namespace Hxls.Player
         // Exercise the same UI events as a creator, in the smoke player's isolated draft library.
         private IEnumerator CheckSites()
         {
-            IEnumerator Open(int card)
+            IEnumerator Open(string id)
             {
-                Click("map-card-" + card);
+                Click(CatalogCard(id));
                 yield return null;
                 Tap("home-edit");
                 yield return null;
@@ -37,7 +37,7 @@ namespace Hxls.Player
                     root.Q("settings").resolvedStyle.display == DisplayStyle.None, "switch to site tools");
             }
 
-            yield return Open(0);
+            yield return Open("examples:prism-bay");
             var prism = Editor.Current;
             Require(prism.Sketch.AutomaticSites && !root.Q("site-row-0").enabledSelf, "read-only suggestion");
             if (preview) yield return host.CapturePreview("studio-suggest");
@@ -58,7 +58,7 @@ namespace Hxls.Player
             Click("exit");
             yield return null;
 
-            yield return Open(1);
+            yield return Open("base:twinwake");
             var twin = Editor.Current;
             Require(root.Q("site-auto").resolvedStyle.display == DisplayStyle.None, "authored routes have no auto mode");
             Tap("site-ground");
@@ -85,7 +85,7 @@ namespace Hxls.Player
             Click("exit");
             yield return null;
 
-            yield return Open(4);
+            yield return Open("examples:tidegate");
             var original = Editor.Current;
             var gate = new MapPosition(450, 250);
             var pier = new MapPosition(450, 150);
@@ -149,7 +149,7 @@ namespace Hxls.Player
             Click("exit");
             yield return null;
             Require(!root.Q("home-play").enabledSelf && files.Read(file).Draft.Sites.Count == 0, "empty layout persisted");
-            yield return Open(0);
+            yield return Open(file);
             Require(!Editor.Current.Sketch.AutomaticSites && !Editor.Current.IsPlayable, "no regenerated stations");
             Tap("snap");
             Tap("site-ground");
@@ -163,7 +163,7 @@ namespace Hxls.Player
             Tap("save");
             Click("exit");
             yield return null;
-            yield return Open(0);
+            yield return Open(file);
             var saved = files.Read(file).Source;
             Require(!saved.Contains("range") && !saved.Contains("holdTicks") &&
                 Editor.Current.Sites[1].Kind == SiteKind.Platform && !Editor.Dirty, "positions survived reopen");
@@ -206,11 +206,17 @@ namespace Hxls.Player
                 Require(battle.UnitAt(1) == Roster.Watch && battle.DeploymentOrder.Count == 2, "replace tower");
                 host.Advance(0);
                 yield return null;
+                Require(root.Q<Label>("selected-slot").text.EndsWith("10/10") &&
+                    !root.Q<Label>("selected-slot").isElided, "watchtower life fits in the dock");
                 if (preview && duel) yield return host.CapturePreview("deploy-platform");
                 Tap("start");
                 yield return null;
-                Require(root.Q("loadout").resolvedStyle.display == DisplayStyle.None &&
-                    root.Q("pin-0").resolvedStyle.display == DisplayStyle.None && !battle.Withdraw(1), "locked after launch");
+                Require(root.Q("loadout").resolvedStyle.display == DisplayStyle.Flex &&
+                    root.Q<Button>("withdraw").text.Contains("+70") && root.Q("slot-1").enabledInHierarchy,
+                    "live panel and half refund at tick zero");
+                var quote = battle.QuoteWithdraw(1);
+                Require(quote.Allowed && quote.Trade.Value.Refund == 70 && battle.UnitAt(1) == Roster.Watch &&
+                    battle.Balance == (duel ? 160 : 200), "launch at tick zero switches to half refund");
                 if (preview && duel)
                 {
                     host.Advance(74);
@@ -219,14 +225,16 @@ namespace Hxls.Player
                 host.Advance(600);
                 Require(battle.State == Phase.Victory && battle.Tick == tick && battle.Blocks == 2,
                     "player loadout replay " + tick);
+                Require(!root.Q("withdraw").enabledInHierarchy && !root.Q("unit-beacon").enabledInHierarchy &&
+                    host.PointAtBoard(host.ScreenPoint(0), true) == -1, "victory disables trading");
                 Click("workshop");
                 yield return null;
                 Require(root.Q("site-panel").resolvedStyle.display == DisplayStyle.Flex &&
                     Editor.Current == snapshot && !Editor.Dirty && files.Read(file).Source == saved,
                     "trial keeps editor and saved sites intact");
             }
-            yield return Play(false, 220);
-            yield return Play(true, 160);
+            yield return Play(false, 224);
+            yield return Play(true, 164);
             // Fill both rows of the picker from a real edit. Switching rows must
             // change the choice list without placing a unit on the previous site.
             var layout = Editor.Current;
@@ -237,6 +245,9 @@ namespace Hxls.Player
                 Point(x, 250);
             }
             Require(Editor.Current.Sites.Count == RoadNetwork.MaxSites, "full map");
+            // This lineup costs 660. Leave time to earn 260 through ordinary ticks.
+            root.Q<IntegerField>("wave-wait").value = 900;
+            Require(Editor.Current.Plan.Waves[0].Delay == 900, "wait for reinforcements");
             yield return null;
             Tap("test");
             yield return null;
@@ -244,26 +255,119 @@ namespace Hxls.Player
             yield return null;
             var full = host.ActiveBattle;
             Require(root.Q("slot-7").worldBound.yMin > root.Q("slot-0").worldBound.yMax, "second row");
-            for (int i = 0; i < RoadNetwork.MaxSites; i++)
+            // Exercise every card through the real picker, including the second row.
+            // Refund the last three purchases before spending the starting 400.
+            foreach (int i in new[] { 5, 6, 7, 0, 1, 2, 3, 4 })
             {
                 Tap("slot-" + i);
                 yield return null;
                 Require(full.UnitAt(i) == null, "selecting another site does not deploy");
                 Tap(i == 1 ? "unit-beacon" : i % 2 == 0 ? "unit-snare" : "unit-guard");
+                Require(full.UnitAt(i) == (i == 1 ? Roster.Beacon : i % 2 == 0 ? Roster.Snare : Roster.Guard),
+                    "purchase at site " + i);
+                if (i >= 5)
+                {
+                    Tap("withdraw");
+                    Require(full.Balance == 400 && full.UnitAt(i) == null, "planning refund");
+                }
             }
-            Require(full.DeploymentOrder.Count == RoadNetwork.MaxSites &&
+            Require(full.Balance == 0 && full.DeploymentOrder.Count == 5 &&
+                full.QuoteDeploy(5, Roster.Guard).Issue == TradeIssue.InsufficientFunds, "starting budget");
+            string Funds() => root.Q<Label>("balance").text;
+            var dock = root.Q("loadout").worldBound;
+            var gatePoint = host.ScreenPoint(0);
+            Tap("start");
+            host.Advance(779);
+            Require(full.Tick == 779 && full.Spawned == 0 && full.Balance == 250 && Funds().Contains("250 /"),
+                "income before first wave");
+            Require(host.PointAtBoard(host.ScreenPoint(5), true) == 5, "running selection on the board");
+            yield return null;
+            Tap("unit-guard");
+            Tap("slot-6");
+            yield return null;
+            Tap("unit-snare");
+            Tap("slot-7");
+            yield return null;
+            var guard = root.Q<Button>("unit-guard");
+            Require(full.QuoteDeploy(7, Roster.Guard).Trade.Value.Shortfall == 10 &&
+                !guard.enabledInHierarchy && guard.Q<Label>(className: "unit-state").text.Contains("10") &&
+                full.UnitAt(7) == null && full.Balance == 90 && Funds().Contains("90 /"), "one tick short");
+            if (preview) yield return host.CapturePreview("battle-short");
+            host.Advance(1);
+            Tap("start");
+            host.Advance(60);
+            Require(full.IsPaused && full.Tick == 780 && full.Balance == 100 && full.Spawned == 0 &&
+                guard.enabledInHierarchy && Funds().Contains("100 /"), "pause on the income boundary");
+            Tap("unit-guard");
+            Require(full.Balance == 0 && full.DeploymentOrder.SequenceEqual(Enumerable.Range(0, RoadNetwork.MaxSites)) &&
                 full.UnitAt(7) == Roster.Guard && full.UnitAt(1) == Roster.Beacon, "deploy on all eight sites");
             host.Advance(0);
             yield return null;
+            Require(dock == root.Q("loadout").worldBound && gatePoint == host.ScreenPoint(0) &&
+                root.Q("withdraw").worldBound.yMax <= dock.yMax &&
+                host.PointAtBoard(new Vector2(dock.center.x, Screen.height - dock.center.y), true) == -1,
+                "dock stays fixed and intercepts board clicks");
             if (preview) yield return host.CapturePreview("deploy-full");
             Tap("withdraw");
-            Require(full.UnitAt(7) == null && full.DeploymentOrder.Count == 7, "withdraw last unit");
+            Require(full.UnitAt(7) == null && full.DeploymentOrder.Count == 7 &&
+                full.Balance == 50 && full.Tick == 780, "withdraw last unit at half price while paused");
+            Require(host.PointAtBoard(host.ScreenPoint(1), true) == 1, "select platform while paused");
+            yield return null;
+            // CapturePreview may have resumed at end of frame. Allow a full
+            // layout pass for the newly visible tower cards before sampling.
+            yield return null;
+            var beacon = full.DeploymentAt(1);
+            var watch = root.Q<Button>("unit-watch");
+            Require(!watch.enabledInHierarchy && watch.Q<Label>(className: "unit-state").text.Contains("30"),
+                "replacement shortfall accounts for the old receipt");
+            var at = watch.worldBound.center;
+            Require(dock.Contains(at) && watch.worldBound.width > 100 && root.panel.Pick(at) == watch,
+                $"visible tower card at {watch.worldBound} in {dock}");
+            Require(host.PointAtBoard(new Vector2(at.x, Screen.height - at.y), false) == -1,
+                "hover a disabled card without picking the map");
+            host.Advance(0);
+            var range = GameObject.Find("Beacon reach").transform;
+            Require(Mathf.Approximately(range.localScale.x, Roster.Watch.Range / (float)MapPosition.Scale) &&
+                full.DeploymentAt(1) == beacon, $"preview alternate range without trading at {at}, radius {range.localScale.x}");
+            host.PointAtBoard(host.ScreenPoint(1), false);
+            host.Advance(0);
+            Require(Mathf.Approximately(range.localScale.x, Roster.Beacon.Range / (float)MapPosition.Scale),
+                "leaving the card restores deployed range");
+            Tap("pace");
+            Tap("start");
+            host.Advance(45);
+            Require(full.Tick == 870 && full.Balance == 80 && full.DeploymentAt(1) == beacon &&
+                watch.Q<Label>(className: "unit-state").text.Contains("-80"), "affordable net quote at double speed");
+            yield return null;
+            Require(watch[0][0].worldBound.xMax + 5 <= watch[0][1].worldBound.xMin,
+                "unit price and swap quote have separate space");
+            if (preview) yield return host.CapturePreview("battle-swap");
+            Tap("unit-watch");
+            var tower = full.DeploymentAt(1);
+            Require(tower != beacon && tower.Unit == Roster.Watch && full.Balance == 0 &&
+                !watch.enabledInHierarchy, "running swap and duplicate guard");
+            Tap("withdraw");
+            Require(full.Balance == 70 && full.UnitAt(1) == null, "running refund");
+            Tap("pace");
+            host.Advance(45);
+            Require(full.Tick == 1050 && full.Balance == 130 && full.Spawned > 0, "quad speed after first departure");
+            Tap("unit-beacon");
+            Require(full.UnitAt(1) == Roster.Beacon && full.DeploymentAt(1) != beacon && full.Balance == 10,
+                "buy a tower after departures");
+            Tap("pace");
+            Tap("reset");
+            host.Advance(0);
+            Require(host.ActiveBattle.State == Phase.Planning && host.ActiveBattle.Balance == BattleEconomy.InitialBalance &&
+                !host.ActiveBattle.DeploymentOrder.Any() && root.Q("slot-0").ClassListContains("current"),
+                "fresh planning after reset");
+            Debug.Log("HXLS_TRADE Passed short=10 paused=780 swap=80 rearmed=1050");
             Click("workshop");
             yield return null;
+            Click("undo"); // first-wave delay
             foreach (int x in extra) Click("undo");
             Require(Editor.Current == layout && !Editor.Dirty && files.Read(file).Source == saved,
                 "full test restored the two-site draft");
-            Debug.Log("HXLS_LOADOUT Passed snareWatch=220 guardWatch=160 sites=8");
+            Debug.Log("HXLS_LOADOUT Passed snareWatch=224 guardWatch=164 sites=8 cost=660 tick=780 refund=50");
             Tap("edit-roads");
             yield return null;
             Tap("link");

@@ -316,8 +316,8 @@ namespace Hxls.Tests
             Ok(e.StartManualSites(false));
             Ok(e.PlacePlatform(750, 350, false));
             Ok(e.SetGroup(0, 0, 0, 1, 30, 0));
-            var b = new Battle(new Stage(e.Current));
-            Assert.That(b.Deploy(0, Defender.Tower("test:needle", 35, 2)));
+            var b = new Battle(new Stage(e.Current), Defender.Tower(Roster.Beacon.Id, 35, 2));
+            Assert.That(b.Deploy(0, Roster.Beacon));
             int hits = 0;
             b.Shot += (slot, unit) =>
             {
@@ -352,9 +352,9 @@ namespace Hxls.Tests
 
         [TestCase(false, 984)]
         [TestCase(true, 977)]
-        public void SkyreachReplaysMixedFlightsPairsAndAlternatingGroups(bool guard, int finish)
+        public void HistoricalSkyreachReplaysMixedFlightsPairsAndAlternatingGroups(bool guard, int finish)
         {
-            var b = new Battle(Stage.Parse(Json()));
+            var b = HistoricalBattle.Create(Stage.Parse(Json()));
             b.Deploy(0, guard ? Roster.Guard : Roster.Snare);
             b.Deploy(1, Roster.Beacon);
             b.Deploy(2, Roster.Beacon);

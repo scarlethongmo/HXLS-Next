@@ -8,7 +8,7 @@ using static Hxls.Player.StudioArt;
 
 namespace Hxls.Player
 {
-    internal sealed partial class StageStudio
+    public sealed partial class StageStudio
     {
         private readonly Button[] routeRows = new Button[RoadNetwork.MaxRoutes];
         private TextField routeName;
@@ -63,7 +63,7 @@ namespace Hxls.Player
             for (int i = 0; i < routeRows.Length; i++)
             {
                 int index = i;
-                var row = routeRows[i] = new Button(() => { routeIndex = index; Refresh(); Guide(); })
+                var row = routeRows[i] = new Button(() => { canvas.Finish(); routeIndex = index; Refresh(); Guide(); })
                     { name = "path-row-" + i };
                 foreach (string part in new[] { "path-index", "path-name", "path-count" })
                 {
@@ -153,20 +153,21 @@ namespace Hxls.Player
             {
                 PlanIssue.InvalidName => T("请输入 1 至 32 个字符的单行路线名。", "Enter a route name of 1–32 characters on one line."),
                 PlanIssue.DuplicateName => T("已有同名路线。请换个名称。", "That route name is already in use."),
-                PlanIssue.RouteInUse => ReferencesHint(),
+                PlanIssue.RouteInUse => T("仍有编队使用这条路线。点「引用编队」逐队换路后再删除。",
+                    "Route in use. Open Groups and reassign each group before deleting."),
+                PlanIssue.RouteLimit => T("路线已满，请先删除一条未使用的路线。", "Route limit reached. Delete an unused route first."),
+                PlanIssue.WaveLimit => T("波次已满，请先移除一波。", "Wave limit reached. Remove a wave first."),
+                PlanIssue.GroupLimit => T("本波编队已满，请换一波。", "This wave is full. Choose another wave."),
+                PlanIssue.LastWave => T("至少保留一波。", "Keep at least one wave."),
+                PlanIssue.LastGroup => T("每波至少保留一个编队。", "Keep at least one group per wave."),
+                PlanIssue.UnknownEnemy => ProblemText.Advice(DraftProblemCode.UnknownEnemy),
+                PlanIssue.EnemyRouteMismatch => ProblemText.Advice(DraftProblemCode.EnemyRouteMismatch),
+                PlanIssue.Outside => T("超出可用范围，请检查位置或数值。", "Out of range. Check the position or value."),
+                PlanIssue.Unavailable => T("请先完成路网或选好路线。", "Finish the roads or select a route first."),
                 PlanIssue.UnservedEntry => T("这是该入口唯一的航线，须为它保留一条路线。", "This entry needs at least one route."),
                 PlanIssue.InvalidPath => T("从入口沿箭头选到核心，最多 48 段。", "Follow arrows from an entry to the core, up to 48 links."),
                 _ => T("暂时无法这样编排，请检查路线和编队。", "Check the selected route and group.")
             }, true);
-        }
-
-        private string ReferencesHint()
-        {
-            var waves = Editor.Current.Plan.Waves;
-            int w = Enumerable.Range(0, waves.Count).First(i => waves[i].Groups.Any(g => g.Route == routeIndex));
-            int group = Enumerable.Range(0, waves[w].Groups.Count).First(i => waves[w].Groups[i].Route == routeIndex);
-            return T($"第 {w + 1} 波的编队 {group + 1} 正在使用这条路线。请先去「波次」换路。",
-                $"Wave {w + 1}, group {group + 1} uses this route. Reassign it in Waves first.");
         }
 
         private static string LinkCount(int n) => T($"{n} 段", n == 1 ? "1 link" : $"{n} links");
@@ -196,6 +197,11 @@ namespace Hxls.Player
             var draft = Editor.Current;
             if (!draft.IsPlayable)
             {
+                if (draft.Sketch?.Preview != null || draft.Network?.Sites.Count > 0)
+                {
+                    Hint(ProblemText.First(draft), true);
+                    return;
+                }
                 if (draft.Sketch != null && draft.Sketch.Issue == SketchIssue.DeadEnd &&
                     draft.Sketch.Entrances.Contains(draft.Sketch.ProblemPoint))
                     Hint(T("入口可以连接地面道路，也可点「+ 空中路线」直接起飞。", "Draw a road or add an air route from the unconnected entry."));
@@ -216,7 +222,8 @@ namespace Hxls.Player
             else if (draft.Plan?.Routes[routeIndex].IsAir == true)
                 Hint(T("拖动金色圆环调整弧度。点「调整航线」可以增减控制点或更换入口。",
                     "Drag a gold ring to bend the flight. Edit flight to add handles or switch entry."));
-            else Hint(T("选路线看走向，切到左侧「波次」安排编队与时间。", "Select a path to preview it. Use Waves to assign groups and timing."));
+            else Hint(T("拖动下方滑块预览走向。点「引用编队」查看使用这条路线的所有编队。",
+                "Drag the slider to preview the route. Open Groups to see all assignments."));
         }
 
         private void PlanShow(string id, bool show) =>
@@ -238,6 +245,14 @@ namespace Hxls.Player
                     var previous = before.Waves[waveIndex];
                     int moved = after.Waves.ToList().IndexOf(previous);
                     if (moved >= 0) waveIndex = moved;
+                    else if (groupIndex < previous.Groups.Count && after.Waves[waveIndex].Groups.Count == previous.Groups.Count)
+                    {
+                        var groups = after.Waves[waveIndex].Groups;
+                        var selected = previous.Groups[groupIndex];
+                        if (!groups[groupIndex].Equals(selected) && groups.Count(g => g.Equals(selected)) == 1 &&
+                            previous.Groups.All(g => groups.Contains(g)))
+                            groupIndex = groups.ToList().IndexOf(selected);
+                    }
                     else if (after.Waves[waveIndex].Groups.Count > previous.Groups.Count)
                     {
                         var groups = after.Waves[waveIndex].Groups;
@@ -248,7 +263,15 @@ namespace Hxls.Player
                 }
                 return;
             }
-            if (after.Routes.Count <= before.Routes.Count) return;
+            if (after.Routes.Count <= before.Routes.Count)
+            {
+                var selected = before.Routes[routeIndex];
+                // A regenerated suggestion can reuse both an index and an ID for a different walk.
+                routeIndex = after.IsCustom ? after.Routes.ToList().FindIndex(r => r.Id == selected.Id)
+                    : after.Routes.ToList().IndexOf(selected);
+                if (routeIndex < 0) routeIndex = 0;
+                return;
+            }
             for (int i = 0; i < after.Routes.Count; i++)
                 if (!before.Routes.Any(r => r.Id == after.Routes[i].Id)) { routeIndex = i; break; }
         }
@@ -348,7 +371,8 @@ namespace Hxls.Player
                 return;
             }
             var route = plan.Routes[routeIndex];
-            int uses = plan.Waves.Sum(w => w.Groups.Count(g => g.Route == routeIndex));
+            int uses = DraftDiagnostics.RouteUses(d, route.Id).Count;
+            root.Q<Button>("route-uses").text = T($"引用编队  {uses}", $"Groups  {uses}");
             routeName.SetValueWithoutNotify(route.Name);
             Label("paths-status", auto ? T("采用推荐可保留所有路线。自行选路会从一条路线和一个编队开始。",
                     "Keep all suggested paths or trace a first route with one group.")

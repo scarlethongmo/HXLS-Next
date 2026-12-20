@@ -223,11 +223,12 @@ namespace Hxls.Player
                 {
                     if (active.hover == i || active.tail == i)
                         Dot(p, deleting ? new Color(1,.35f,.3f,.4f) : new Color(.43f,1,.83f,.24f), at, size * .43f);
-                    if (active.tail == i || graph.ProblemPoint == i)
+                    bool problem = active.LocatedPoint == null ? graph.ProblemPoint == i : active.LocatedPoint == points[i].Id;
+                    if (active.tail == i || problem)
                     {
                         p.BeginPath();
                         p.Arc(at, size * .38f, Angle.Degrees(0), Angle.Degrees(360));
-                        p.strokeColor = graph.ProblemPoint == i ? Warning : Mint;
+                        p.strokeColor = problem ? Warning : Mint;
                         p.lineWidth = 2;
                         p.Stroke();
                     }

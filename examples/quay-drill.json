@@ -1,0 +1,40 @@
+{
+  "formatVersion": 8,
+  "id": "examples:quay-drill",
+  "title": "Quay Drill",
+  "width": 10,
+  "height": 6,
+  "health": 3,
+  "travelTicks": 16,
+  "rules": {
+    "initialBalance": 210,
+    "defenders": ["base:guard", "base:beacon"]
+  },
+  "draftType": "sketch",
+  "entrances": ["ferry"],
+  "core": "depot",
+  "points": [
+    { "id": "ferry", "x": 50, "y": 450 },
+    { "id": "ramp", "x": 350, "y": 450 },
+    { "id": "arch", "x": 550, "y": 250 },
+    { "id": "depot", "x": 950, "y": 250 },
+    { "id": "crane", "x": 550, "y": 400 }
+  ],
+  "roads": [
+    { "id": "pier", "from": "ferry", "to": "ramp" },
+    { "id": "rise", "from": "ramp", "to": "arch" },
+    { "id": "yard", "from": "arch", "to": "depot" }
+  ],
+  "sites": [
+    { "id": "gate", "kind": "ground", "point": "arch" },
+    { "id": "post", "kind": "platform", "point": "crane" }
+  ],
+  "routes": [
+    { "id": "landing", "name": "Pier approach", "roads": ["pier", "rise", "yard"] }
+  ],
+  "waves": [
+    { "delay": 0, "groups": [
+      { "route": "landing", "enemy": "base:raider", "count": 4, "interval": 48, "delay": 60, "pattern": "single" }
+    ] }
+  ]
+}

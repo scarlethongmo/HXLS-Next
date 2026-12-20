@@ -7,7 +7,7 @@ using static Hxls.Player.StudioArt;
 
 namespace Hxls.Player
 {
-    internal sealed partial class StageStudio
+    public sealed partial class StageStudio
     {
         private readonly Button[] siteRows = new Button[RoadNetwork.MaxSites];
         private readonly bool[] groundIcons = new bool[RoadNetwork.MaxSites];
@@ -78,8 +78,8 @@ namespace Hxls.Player
             OnPaint(issue);
         }
 
-        private static string MissingSites() => T("请在「部署点」放置至少一个地面位或高台，即可试玩。",
-            "Add a ground site or platform in Sites to playtest.");
+        private static string MissingSites() => T("请在「部署点」放置至少一个地面位或高台。",
+            "Add a ground site or platform in Sites.");
 
         private static string SiteName(int index, bool ground) => ground
             ? T($"地面位  {index + 1}", $"Ground  {index + 1}")
@@ -128,11 +128,14 @@ namespace Hxls.Player
             Show("site-start", auto);
             Show("site-auto", !auto && d.Sketch != null);
             Show("site-detail", selected >= 0);
-            root.Q("site-keep").SetEnabled(d.IsPlayable);
+            root.Q("site-keep").SetEnabled(auto && d.Sketch.Preview != null);
             Label("sites-heading", auto ? T("自动推荐", "Suggested sites") : T("部署点", "Sites"));
             Label("site-count", $"{sites.Count} / {RoadNetwork.MaxSites}");
             root.Q("site-status").EnableInClassList("error", !d.IsPlayable);
-            Label("site-status", !d.IsPlayable ? (d.Sketch != null ? SketchStatus(d.Sketch) : MissingSites())
+            Label("site-status", !auto && sites.Count == 0 ? ProblemText.Advice(DraftProblemCode.NoSite)
+                : d.Sketch != null && d.Sketch.Preview == null ? SketchStatus(d.Sketch)
+                : auto && d.Tutorial != null ? T("先采用推荐，再到教学中指定高台与地面位。", "Use layout first, then select both sites in Tutorial.")
+                : !d.IsPlayable ? ProblemText.First(d)
                 : auto ? T("站位随道路自动调整。采用推荐后可逐个移动。",
                     "Suggestions follow your roads. Use this layout to edit each site.")
                 : T("地编设位置，试玩时选单位。", "Choose units during playtest."));

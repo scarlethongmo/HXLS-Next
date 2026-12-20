@@ -7,7 +7,7 @@ using static Hxls.Player.PlayerText;
 
 namespace Hxls.Player
 {
-    internal sealed partial class StageStudio
+    internal sealed partial class MapCatalog
     {
         private VisualElement dragSource;
         private Label dragLabel;
@@ -35,8 +35,13 @@ namespace Hxls.Player
             if (folders == null) return;
             foreach (var f in folders.Children("")) Row(f.Id, 0);
             directory.scrollOffset = offset;
+            var owner = page;
             var active = directory.Q("node-" + scope);
-            if (active != null) active.schedule.Execute(() => directory.ScrollTo(active));
+            if (active != null) active.schedule.Execute(() =>
+            {
+                if (page == owner && active.hierarchy.parent == directory.contentContainer)
+                    directory.ScrollTo(active);
+            });
         }
 
         private void Row(string id, int depth)
@@ -47,6 +52,8 @@ namespace Hxls.Player
             row.EnableInClassList("chosen", scope == id);
             row.style.marginLeft = Mathf.Min(depth, 4) * 13;
             directory.Add(row);
+            var owner = page;
+            bool Current() => page == owner && row.hierarchy.parent == directory.contentContainer;
             bool expanded = !collapsed.Contains(id);
             bool children = folder != null && folders.Children(id).Any();
             Action toggle = null;
@@ -54,6 +61,7 @@ namespace Hxls.Player
             {
                 toggle = () =>
                 {
+                    if (!Current()) return;
                     if (expanded)
                     {
                         collapsed.Add(id);
@@ -70,7 +78,10 @@ namespace Hxls.Player
                 fold.AddToClassList("arrow");
                 row.Add(fold);
             }
-            void Choose() => Browse(id, scope == Examples || id == Examples ? null : selected);
+            void Choose()
+            {
+                if (Current()) Browse(id, scope == Examples || id == Examples ? null : selected);
+            }
             var button = new Button(Choose) { name = "dir-" + id };
             if (folder != null && !children) button.style.marginLeft = 29;
             button.AddToClassList("branch-name");
@@ -101,6 +112,7 @@ namespace Hxls.Player
         {
             var source = dragSource;
             dragSource = null;
+            pressAction = null;
             Highlight();
             if (dragLabel != null) dragLabel.style.display = DisplayStyle.None;
             if (source == null) return;
@@ -196,9 +208,11 @@ namespace Hxls.Player
         // Capture the entire row, including the count and the space beside the disclosure.
         private void Draggable(VisualElement button, MapFolders.Node folder, StageDraft map, string key, Action tap, Action toggle = null)
         {
+            var owner = page;
             button.RegisterCallback<PointerDownEvent>(e =>
             {
-                if (e.button != 0 || (dragSource != null && dragPointer != e.pointerId)) return;
+                if (page != owner || button.hierarchy.parent != (folder == null ? cards : directory).contentContainer ||
+                    e.button != 0 || (dragSource != null && dragPointer != e.pointerId)) return;
                 EndDrag();
                 pressAction = toggle != null && e.target is Button arrow && arrow.ClassListContains("arrow") ? toggle : tap;
                 dragSource = button;

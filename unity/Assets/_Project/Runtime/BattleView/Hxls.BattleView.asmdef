@@ -1,0 +1,5 @@
+{
+  "name": "Hxls.BattleView",
+  "overrideReferences": true,
+  "references": ["Hxls.Content", "Hxls.Simulation", "Hxls.SharedUI"]
+}

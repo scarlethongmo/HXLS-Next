@@ -1,0 +1,53 @@
+{
+  "formatVersion": 11,
+  "id": "examples:jetty-shoal",
+  "title": "浅滩守桥",
+  "width": 10,
+  "height": 6,
+  "health": 3,
+  "travelTicks": 16,
+  "draftType": "sketch",
+  "entrances": ["bank"],
+  "core": "wharf",
+  "points": [
+    { "id": "bank", "x": 50, "y": 350 },
+    { "id": "wharf", "x": 950, "y": 150 },
+    { "id": "lamp", "x": 550, "y": 400 }
+  ],
+  "roads": [
+    { "id": "bridge", "from": "bank", "to": "wharf" }
+  ],
+  "sites": [
+    { "id": "platform1", "kind": "platform", "point": "lamp" },
+    { "id": "ground1", "kind": "ground", "road": "bridge", "along": 5000 }
+  ],
+  "requires": [
+    { "id": "jetty", "version": 1, "sha256": "3d5c24e276bb0eddd09d9baf4745bddb25de3068e774b1537fc51b694e21db72" },
+    { "id": "shoal", "version": 1, "sha256": "dd2f57d26956e2151296b8c1b8a4f74f31d907f230578ed54bfcbed0426c70cb" }
+  ],
+  "rules": {
+    "initialBalance": 400,
+    "defenders": ["base:guard", "base:beacon", "jetty:guard", "jetty:lamp"]
+  },
+  "triggers": [
+    {
+      "id": "tide",
+      "event": "started",
+      "site": null,
+      "text": "轻艇探路，重艇随后。把岸灯塔架在桥边，让护堤手守住桥心。",
+      "pause": false,
+      "highlight": false
+    }
+  ],
+  "routes": [
+    { "id": "crossing", "name": "过桥", "roads": ["bridge"] }
+  ],
+  "waves": [
+    { "delay": 0, "groups": [
+      { "route": "crossing", "enemy": "shoal:guard", "count": 1, "interval": 45, "delay": 30, "pattern": "single" }
+    ] },
+    { "delay": 30, "groups": [
+      { "route": "crossing", "enemy": "shoal:iron", "count": 1, "interval": 45, "delay": 0, "pattern": "single" }
+    ] }
+  ]
+}

@@ -7,12 +7,13 @@ using UnityEngine.UIElements;
 
 namespace Hxls.Player
 {
-    internal sealed partial class StageStudio
+    public sealed partial class StageStudio
     {
         private void BindSketchTools()
         {
             void Choose(SketchTool tool)
             {
+                canvas.LocatedProblem = null;
                 canvas.Choose(tool);
                 Refresh();
                 Guide();
@@ -45,15 +46,19 @@ namespace Hxls.Player
             Selected("move-point", SketchTool.Move);
             Selected("remove", SketchTool.Delete);
             root.Q("sketch-snap").EnableInClassList("selected", canvas.Snap);
-            bool ready = graph.Preview != null;
+            bool ready = Editor.Current.IsPlayable;
             root.Q("network-state").EnableInClassList("ready", ready);
             Label("network-state", ready ? T("可试玩", "Ready") : T("未完成", "In progress"));
             int n = graph.Points.Count, r = graph.Roads.Count, e = graph.Entrances.Count;
             Label("sketch-counts", T($"入口  {e} / 8     路点  {n} / 48     道路  {r} / 48",
                 $"Entries {e}/8     Points {n}/48     Links {r}/48"));
-            Label("sketch-check", SketchStatus(graph));
+            var focused = canvas.LocatedProblem;
+            Label("sketch-check", focused == null
+                ? graph.Preview != null && !ready ? ProblemText.First(Editor.Current) : SketchStatus(graph)
+                :
+                (ProblemText.Location(focused, Editor.Current) + "\n" + ProblemText.Advice(focused.Code)).TrimStart());
             int routes = graph.Preview?.Routes.Count ?? 0;
-            Label("length", ready ? T($"{routes} 条路线", routes == 1 ? "1 path" : $"{routes} paths")
+            Label("length", graph.Preview != null ? T($"{routes} 条路线", routes == 1 ? "1 path" : $"{routes} paths")
                 : T($"{r} 段道路", r == 1 ? "1 link" : $"{r} links"));
             Label("tip-heading", T("画路技巧", "Drawing tips"));
             Label("sketch-tip", T("从已有路点出发可以分岔，点到另一条路上就会合流。直接跨过道路互不相通，点击交叉处才会接通。",

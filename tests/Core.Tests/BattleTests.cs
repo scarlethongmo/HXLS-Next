@@ -27,14 +27,18 @@ namespace Hxls.Tests
             Assert.That(game.ToggleTower(21));
             Assert.That(game.Towers, Is.EqualTo(new[] { 24 }));
             game.Start();
-            Assert.That(game.ToggleTower(24), Is.False);
+            Assert.That(game.QuoteToggleTower(24).Trade.Value.Refund, Is.EqualTo(60));
+            Assert.That(game.ToggleTower(24));
+            Assert.That(game.Balance, Is.EqualTo(340));
+            Assert.That(game.Towers, Is.Empty);
+            Assert.That(game.ToggleTower(game.Map.Route[0]), Is.False);
         }
 
         [TestCase(true, Phase.Victory, 393, 8, 3)]
         [TestCase(false, Phase.Defeat, 304, 0, 0)]
-        public void SampleReplay(bool deploy, Phase outcome, int ticks, int stopped, int health)
+        public void HistoricalSampleReplay(bool deploy, Phase outcome, int ticks, int stopped, int health)
         {
-            var game = new Battle(Stage.Parse(Json));
+            var game = HistoricalBattle.Create(Stage.Parse(Json));
             int shots = 0;
             game.Shot += (_, _) => shots++;
             if (deploy)

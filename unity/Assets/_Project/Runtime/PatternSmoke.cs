@@ -84,7 +84,7 @@ namespace Hxls.Player
             var saved = Editor.Current;
             Click("exit");
             yield return null;
-            yield return OpenPlan(0);
+            yield return OpenPlan(file);
             Tap("plan-waves");
             yield return null;
             TapLane(3);
@@ -99,7 +99,7 @@ namespace Hxls.Player
             Click("home-refresh");
             Click("dir-samples");
             yield return null;
-            yield return OpenPlan(6);
+            yield return OpenPlan("examples:breakwater");
 
             Tap("test");
             yield return null;
@@ -144,14 +144,14 @@ namespace Hxls.Player
                 yield return host.CapturePreview("breakwater-scatter");
             }
             host.Advance(1000);
-            Require(battle.State == Phase.Victory && battle.Tick == 1070 && battle.Spawned == 24 &&
-                battle.Defeated == 24 && battle.Blocks == 10 && battle.Health == 5, "Breakwater matches CLI");
+            Require(battle.State == Phase.Victory && battle.Tick == 1072 && battle.Spawned == 24 &&
+                battle.Defeated == 24 && battle.Blocks == 11 && battle.Health == 5, "Breakwater matches CLI");
             Click("workshop");
             yield return null;
             Click("exit");
             yield return null;
             Require(host.Studio.InCatalog && !files.Files().Any(), "clean pattern library");
-            Debug.Log("HXLS_PATTERN Passed formations=4 spawned=24 tick=1070");
+            Debug.Log("HXLS_PATTERN Passed formations=4 spawned=24 blocks=11 tick=1072");
         }
     }
 }

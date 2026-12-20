@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text;
 using Hxls.Content;
 using Hxls.Player;
 using NUnit.Framework;
@@ -223,6 +224,38 @@ namespace Hxls.Tests
             Assert.Throws<InvalidDataException>(() => library.Save(draft, imported));
             Assert.Throws<InvalidDataException>(() => library.Save(draft.CopyAs("base:tideway"), null));
             Assert.AreEqual(2, Directory.GetFiles(library.Folder).Length);
+        }
+
+        [Test]
+        public void DraftLimitCountsUtf8BytesIncludingBomAndPreservesTheOriginal()
+        {
+            library.EnsureFolder();
+            const string name = "import.json";
+            string path = Path.Combine(library.Folder, name);
+            var encoding = new UTF8Encoding(true, true);
+            string source = draft.ToJson();
+            source += new string(' ', 65536 - encoding.GetPreamble().Length - encoding.GetByteCount(source));
+            File.WriteAllText(path, source, encoding);
+            Assert.AreEqual(65536, new FileInfo(path).Length);
+            var file = library.Read(name);
+            Assert.AreEqual(source, file.Source);
+            Assert.IsFalse(file.Draft.IsPlayable);
+            Assert.AreEqual(draft.Title, file.Draft.Title);
+            File.AppendAllText(path, " ");
+            Assert.Throws<InvalidDataException>(() => library.Read(name));
+            Assert.AreEqual(65537, new FileInfo(path).Length);
+        }
+
+        [Test]
+        public void DraftDecodingRejectsUtf16AndInvalidUtf8BeforeParsing()
+        {
+            library.EnsureFolder();
+            const string name = "bad.json";
+            string path = Path.Combine(library.Folder, name);
+            File.WriteAllText(path, draft.ToJson(), Encoding.Unicode);
+            Assert.Throws<DecoderFallbackException>(() => library.Read(name));
+            File.WriteAllBytes(path, new byte[] { 0xC3, 0x28 });
+            Assert.Throws<DecoderFallbackException>(() => library.Read(name));
         }
 
         [Test]

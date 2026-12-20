@@ -1,65 +1,49 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Hxls.Content;
 
 namespace Hxls.Simulation
 {
     public enum Phase { Planning, Running, Victory, Defeat }
 
-    public sealed class Runner
-    {
-        public int Id { get; }
-        public int Progress { get; internal set; }
-        public int Life { get; internal set; } = 4;
-        public RoadRoute Route { get; }
-        public bool Airborne => Route?.IsAir == true;
-        public int Lateral { get; }
-        public int HeldAt { get; internal set; } = -1;
-        internal int ReleaseTick;
-        internal readonly IReadOnlyList<RoadStop> Stops;
-        internal int NextStop;
-        // Hundredths of a tile multiplied by travelTicks. Retain the remainder between roads.
-        public int RoadProgress { get; internal set; }
-
-        internal Runner(int id, RoadRoute route = null, IReadOnlyList<RoadStop> stops = null, int lateral = 0)
-        {
-            Id = id;
-            Route = route;
-            Stops = stops;
-            Lateral = lateral;
-        }
-    }
-
     public sealed partial class Battle
     {
-        public const int TickRate = 30;
+        public const int TickRate = UnitStats.TicksPerSecond;
         public const int TowerLimit = 2;
-        public const int Cooldown = 17;
-        private readonly List<int> deploymentOrder = new List<int>();
+        public const int Cooldown = UnitCatalog.BeaconIntervalTicks;
         private readonly List<Runner> runners = new List<Runner>();
-        private readonly int[] ready;
+        private bool busy, playerPaused;
+        private long lastInstance;
         public Stage Map { get; }
+        public PlayerActions Actions { get; private set; }
         public Phase State { get; private set; }
+        public bool PlayerPaused => playerPaused;
+        public bool IsPaused => PlayerPaused || Tutorial?.PausesClock == true || TriggerPaused;
         public int Tick { get; private set; }
         public int Health { get; private set; }
         public int Spawned { get; private set; }
         public int Defeated { get; private set; }
-        // Grid cell numbers in v1, site indices on a road network.
-        public IReadOnlyList<int> DeploymentOrder { get; }
-        public IReadOnlyList<int> Towers => DeploymentOrder; // Original grid API.
         public IReadOnlyList<Runner> Runners { get; }
-        public event Action<int, Runner> Shot;
 
-        public Battle(Stage map)
+        public Battle(Stage map) : this(map, requireOpeningIntel: false) { }
+
+        public Battle(Stage map, bool requireOpeningIntel)
         {
             Map = map ?? throw new ArgumentNullException(nameof(map));
+            if (requireOpeningIntel && map.Network == null)
+                throw new ArgumentException("Opening intel requires a road network.", nameof(requireOpeningIntel));
+            Actions = new PlayerActions(this, requireOpeningIntel);
+            economy = new BattleEconomy(map.Rules, map.Catalog);
+            ground = FilterRoster(SiteKind.Ground);
+            platforms = FilterRoster(SiteKind.Platform);
+            // Choose the rule once. Buying or removing a distant guard cannot
+            // change how a contested point is resolved elsewhere on the map.
+            foreach (var unit in ground)
+                if (unit.BlockRange > 0) { spatialRules = true; break; }
             Health = map.Health;
-            ready = new int[map.Network?.Sites.Count ?? TowerLimit];
+            deployments = new Deployment[map.Network?.Sites.Count ?? map.Width * map.Height];
             if (map.Network != null)
             {
-                defenders = new Defender[map.Network.Sites.Count];
-                occupied = new Runner[map.Network.Sites.Count];
                 routeStops = new IReadOnlyList<RoadStop>[map.Network.Routes.Count];
                 for (int i = 0; i < routeStops.Length; i++) routeStops[i] = map.Network.StopsOn(i);
                 WaveStartTick = map.Network.Waves[0].Delay;
@@ -68,56 +52,141 @@ namespace Hxls.Simulation
             Runners = runners.AsReadOnly();
         }
 
-        public bool ToggleTower(int cell)
+        internal PlayerActionIssue CheckAction(PlayerActions source, bool requiresNetwork = true)
         {
-            if (Map.Network != null || State != Phase.Planning || cell < 0 || cell >= Map.Width * Map.Height
-                || Map.Route.Contains(cell)) return false;
-            if (deploymentOrder.Remove(cell)) return true;
-            if (deploymentOrder.Count >= TowerLimit) return false;
-            deploymentOrder.Add(cell);
-            return true;
+            if (source != Actions) return PlayerActionIssue.StaleRun;
+            if (busy) return PlayerActionIssue.Busy;
+            if (requiresNetwork && Map.Network == null) return PlayerActionIssue.WrongMap;
+            return PlayerActionIssue.None;
         }
 
-        public void Start()
+        public void Start() => TryStart(Actions);
+
+        internal PlayerActionIssue TryStart(PlayerActions source)
         {
-            if (State == Phase.Planning) State = Phase.Running;
+            var issue = CheckAction(source, requiresNetwork: false);
+            if (issue != PlayerActionIssue.None) return issue;
+            if (State != Phase.Planning) return PlayerActionIssue.WrongPhase;
+            if (source.RequiresOpeningIntel && !source.OpeningIntelViewed) return PlayerActionIssue.IntelRequired;
+            busy = true;
+            try
+            {
+                State = Phase.Running;
+                economy.Sync(State, Tick);
+                Tutorial?.Started();
+                RecordFact(BattleFactKind.Started, Tick);
+                PublishFacts();
+                return PlayerActionIssue.None;
+            }
+            finally { EndOperation(); }
         }
 
-        // Spawn, attack in placement order, resolve movement/leaks, then determine outcome.
+        // Pause only suspends the clock. Trading still uses the running refund schedule.
+        public void SetPaused(bool paused)
+        {
+            if (!busy && State == Phase.Running) playerPaused = paused;
+        }
+
+        public void Reset()
+        {
+            if (busy) return;
+            busy = true;
+            try
+            {
+                foreach (var slot in deploymentOrder)
+                {
+                    var defender = deployments[slot];
+                    Release(defender);
+                    if (defender.Target != null) defender.EndAttack();
+                    deployments[slot] = null;
+                }
+                foreach (var runner in runners)
+                    if (runner.Target != null) runner.EndAttack();
+                deploymentOrder.Clear();
+                runners.Clear();
+                contacts.Clear();
+                economy.Reset();
+                State = Phase.Planning;
+                playerPaused = false;
+                Health = Map.Health;
+                Tick = Spawned = Defeated = WaveIndex = Blocks = waveSpawned = 0;
+                WaveStartTick = Map.Network?.Waves[0].Delay ?? 0;
+                Actions = new PlayerActions(this, Actions.RequiresOpeningIntel);
+                tutorial = Tutorial?.NewRun();
+                factSequence = 0;
+                RecordFact(BattleFactKind.Reset, Tick);
+                PublishFacts(DeploymentChange.Reset);
+            }
+            finally { EndOperation(); }
+        }
+
+        // Inputs have already committed at this boundary. Departures use the old Tick.
+        // Defenders act in placement order, then survivors in spawn order. Remove deaths
+        // and release seats before moving. Complete the clock, decide the wave/outcome,
+        // then pay through that completed tick (including the terminal step).
         public void Step()
         {
-            if (State != Phase.Running) return;
-            if (Map.Network != null) { StepRoads(Map.Network); return; }
-            if (Spawned < Map.WaveSize && Tick % Map.SpawnInterval == 0)
-                runners.Add(new Runner(++Spawned));
-
-            for (int i = 0; i < deploymentOrder.Count; i++)
+            if (busy || IsPaused || State != Phase.Running) return;
+            busy = true;
+            try
             {
-                if (Tick < ready[i]) continue;
-                // Oldest living enemy in range wins ties. Each cell covers its eight neighbours.
-                foreach (var target in runners)
-                {
-                    int cell = Map.Route[target.Progress / Map.TravelTicks];
-                    if (target.Life == 0 || Math.Abs(deploymentOrder[i] % Map.Width - cell % Map.Width) > 1
-                        || Math.Abs(deploymentOrder[i] / Map.Width - cell / Map.Width) > 1) continue;
-                    ready[i] = Tick + Cooldown;
-                    if (--target.Life == 0) Defeated++;
-                    Shot?.Invoke(deploymentOrder[i], target);
-                    break;
-                }
-            }
+                if (Map.Network != null) SpawnWave(Map.Network);
+                else if (Spawned < Map.WaveSize && Tick % Map.SpawnInterval == 0)
+                    Spawn(new Runner(++lastInstance, ++Spawned, EnemyCatalog.Raider, CellCenter(Map.Route[0])));
 
-            int finish = (Map.Route.Count - 1) * Map.TravelTicks;
-            for (int i = runners.Count - 1; i >= 0; i--)
-            {
-                var unit = runners[i];
-                if (unit.Life > 0 && ++unit.Progress < finish) continue;
-                if (unit.Life > 0) Health--;
-                runners.RemoveAt(i);
+                RefreshContacts();
+                foreach (int slot in deploymentOrder) Act(deployments[slot]);
+                foreach (var runner in runners)
+                    if (runner.Life > 0) Act(runner);
+                ClearCasualties();
+                MoveRunners();
+                for (int i = runners.Count - 1; i >= 0; i--)
+                    if (Finished(runners[i]))
+                    {
+                        var leaked = runners[i];
+                        RemoveRunner(leaked);
+                        runners.RemoveAt(i);
+                        int beforeLeak = Health;
+                        if (Health > 0) Health--;
+                        RecordFact(BattleFactKind.Leaked, Tick + 1, leaked, amount: beforeLeak - Health);
+                    }
+
+                Tick++;
+                foreach (int slot in deploymentOrder) deployments[slot].UpdateClock(Tick);
+                foreach (var runner in runners) runner.UpdateClock(Tick);
+                if (Health == 0) State = Phase.Defeat;
+                else if (runners.Count == 0) CheckWave();
+                if (State == Phase.Defeat) RecordFact(BattleFactKind.Defeat, Tick);
+                else if (State == Phase.Victory) RecordFact(BattleFactKind.Victory, Tick);
+
+                int beforeIncome = Balance;
+                economy.Sync(State, Tick);
+                if (Balance > beforeIncome) RecordFact(BattleFactKind.Income, Tick, amount: Balance - beforeIncome);
+                Tutorial?.AfterStep();
+                PublishFacts();
             }
-            Tick++;
-            if (Health <= 0) State = Phase.Defeat;
-            else if (Spawned == Map.WaveSize && runners.Count == 0) State = Phase.Victory;
+            finally { EndOperation(); }
+        }
+
+        private void Spawn(Runner runner)
+        {
+            runners.Add(runner);
+            RecordFact(BattleFactKind.Spawned, Tick + 1, runner);
+        }
+
+        private MapPosition CellCenter(int cell) => new MapPosition(
+            cell % Map.Width * MapPosition.Scale + MapPosition.Scale / 2,
+            cell / Map.Width * MapPosition.Scale + MapPosition.Scale / 2);
+
+        private MapPosition GridPosition(int distance)
+        {
+            int index = distance / MapPosition.Scale;
+            var a = CellCenter(Map.Route[index]);
+            if (index + 1 == Map.Route.Count) return a;
+            var b = CellCenter(Map.Route[index + 1]);
+            int t = distance % MapPosition.Scale;
+            return new MapPosition(a.X + (b.X - a.X) * t / MapPosition.Scale,
+                a.Y + (b.Y - a.Y) * t / MapPosition.Scale);
         }
     }
 }

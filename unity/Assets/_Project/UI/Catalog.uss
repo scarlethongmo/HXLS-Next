@@ -41,12 +41,17 @@
 #catalog .card.chosen { border-color: #64eace; border-left-width: 4px; background-color: #193447; }
 #catalog .card .mini { width: 72px; height: 54px; margin-right: 10px; }
 #catalog .card .caption { color: #aecada; font-size: 14px; }
-#catalog .card .name { font-size: 16px; }
+#catalog .card .name { font-size: 16px; margin-bottom: 1px; }
+#catalog .card .tutorial-state { color: #86f1d8; font-size: 13px; }
 #catalog .sheet { margin: 12px 12px 0; min-width: 0; }
 #catalog #home-map { flex-grow: 1; flex-basis: 0; background-color: #0f2030; overflow: hidden; }
-#catalog #map-key { background-color: #0f2030; flex-direction: row; height: 38px; align-items: center; justify-content: center; padding-bottom: 8px; }
-#catalog #map-key Label { font-size: 14px; color: #a9c4d4; margin: 0 6px 0 4px; }
-#catalog #map-key .swatch { width: 18px; height: 18px; margin-left: 3px; }
+#catalog #map-key {
+    background-color: #0f2030; flex-direction: row; height: 44px; padding: 2px 0 4px;
+    flex-wrap: wrap; flex-shrink: 0; align-content: center; justify-content: center;
+}
+#catalog #map-key .legend-item { flex-direction: row; flex-shrink: 0; align-items: center; }
+#catalog #map-key Label { font-size: 13px; color: #a9c4d4; margin: 0 4px 0 2px; }
+#catalog #map-key .swatch { width: 18px; height: 18px; margin-left: 1px; }
 #catalog .route-badge { color: #102a3d; -unity-font-style: bold; }
 #catalog #home-stats { color: #bbd4e1; font-size: 14px; padding: 10px 20px; white-space: normal; }
 #catalog .map-footer { padding: 0 8px; height: 54px; }
@@ -65,13 +70,10 @@
 #catalog .tools { height: 54px; }
 #catalog .map-footer Button { padding: 0 9px; min-width: 0; }
 #catalog #shelf-title { height: 36px; margin: 0 6px 8px; }
-#catalog #map-key Label { font-size: 13px; }
-#catalog #map-key { flex-wrap: wrap; flex-shrink: 0; }
 #catalog #detail .section-title { min-width: 0; flex-shrink: 1; }
 #catalog #home-list .card { background-color: #192f43; }
 #catalog #home-list .chosen { background-color: #194340; }
 #catalog #home-map { min-height: 0; }
-#catalog #home-stats { font-size: 14px; }
 #catalog .foot #home-note { flex-shrink: 1; min-width: 0; }
 #catalog #folder-add { padding: 0 4px; }
 /* Use the dock padding for the scroll thumb. Cards keep their width when it appears. */
@@ -83,3 +85,107 @@
 }
 #catalog #home-list Scroller .unity-base-slider__dragger,
 #catalog #directory Scroller .unity-base-slider__dragger { min-width: 0; width: 6px; }
+
+.ul46-panel {
+    flex-grow: 1;
+    min-height: 0;
+    background-color: #0b1623;
+    color: #e8f3f6;
+    font-size: 16px;
+}
+.ul46-panel Label {
+    padding: 0;
+    margin: 0;
+    white-space: normal;
+    min-width: 0;
+    flex-shrink: 0;
+    -unity-text-align: middle-left;
+}
+.ul46-bar, .ul46-header, .ul46-target {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+}
+.ul46-bar {
+    background-color: #122333;
+    padding: 12px 18px;
+    border-bottom-width: 1px;
+    border-bottom-color: #294155;
+}
+.ul46-panel .ul46-title { font-size: 22px; -unity-font-style: bold; margin-right: 22px; }
+.ul46-divider { height: 24px; width: 1px; background-color: #38536a; margin: 0 16px; }
+.ul46-space { flex-grow: 1; }
+.ul46-panel .ul46-choice {
+    width: auto;
+    min-width: 64px;
+    height: 38px;
+    padding: 0 14px;
+    margin: 0 3px;
+    font-size: 15px;
+}
+.ul46-panel .ul46-choice.ul46-active { background-color: #67edc9; color: #0c2a34; -unity-font-style: bold; }
+.ul46-hostile .ul46-choice.ul46-active { background-color: #ffad90; }
+.ul46-body { flex-direction: row; flex-grow: 1; flex-basis: 0; min-height: 0; }
+.ul46-index { width: 28%; min-width: 230px; max-width: 360px; background-color: #122333; padding: 16px 12px; }
+.ul46-panel .ul46-count { color: #aec6d6; margin: 0 6px 10px; font-size: 14px; }
+.ul46-panel ScrollView { flex-grow: 1; min-height: 0; min-width: 0; }
+.ul46-panel .ul46-entry {
+    flex-direction: row;
+    justify-content: flex-start;
+    align-items: center;
+    width: auto;
+    height: auto;
+    min-height: 78px;
+    flex-shrink: 0;
+    background-color: #192f43;
+    border-radius: 9px;
+    border-width: 2px;
+    border-color: rgba(0,0,0,0);
+    margin: 3px 0;
+    padding: 10px 12px;
+}
+.ul46-panel .ul46-entry:hover { background-color: #21435a; }
+.ul46-panel .ul46-entry.ul46-active { background-color: #194340; border-left-color: #67edc9; }
+.ul46-hostile .ul46-entry.ul46-active { background-color: #493536; border-left-color: #ffad90; }
+.ul46-panel .ul46-entry:focus, .ul46-panel .ul46-choice:focus { border-color: #9dc9e7; }
+.ul46-icon { width: 40px; height: 40px; margin-right: 14px; flex-shrink: 0; }
+.ul46-caption { flex-grow: 1; flex-basis: 0; min-width: 0; }
+.ul46-panel .ul46-name { font-size: 17px; -unity-font-style: bold; margin-bottom: 4px; }
+.ul46-panel .ul46-key, .ul46-panel .ul46-group {
+    font-size: 13px;
+    color: #a4c3d6;
+    margin-top: 2px;
+    -unity-font-style: normal;
+}
+.ul46-muted, .ul46-note { font-size: 14px; color: #aec6d6; }
+.ul46-card { flex-basis: 0; margin: 18px 22px; }
+.ul46-header { padding: 0 4px 14px; }
+.ul46-portrait { width: 80px; height: 80px; margin-right: 18px; flex-shrink: 0; background-color: #152b3d; border-radius: 16px; }
+.ul46-headline { font-size: 26px; -unity-font-style: bold; }
+.ul46-panel .ul46-id { color: #7cefd3; margin-top: 3px; }
+.ul46-hostile .ul46-id { color: #ffad90; }
+.ul46-grid { flex-direction: row; flex-wrap: wrap; flex-shrink: 0; }
+.ul46-field {
+    width: 32%;
+    margin: 4px 0.66%;
+    padding: 10px 14px;
+    border-radius: 8px;
+    background-color: #152b3d;
+}
+.ul46-panel .ul46-value { font-size: 18px; -unity-font-style: bold; margin-top: 4px; }
+.ul46-target { background-color: #193447; padding: 14px; margin: 10px 4px; border-radius: 8px; }
+.ul46-panel .ul46-targets { flex-basis: 0; flex-grow: 1; margin-left: 18px; color: #7cefd3; -unity-font-style: bold; }
+.ul46-hostile .ul46-targets { color: #ffad90; }
+.ul46-panel .ul46-note { margin: 4px 6px; }
+
+/* Pack names and qualified IDs may occupy several lines in the narrow dock. */
+#loadout .unit-card { height: auto; min-height: 78px; padding: 5px 9px; }
+#loadout .unit-card .unit-name, #loadout .unit-card .unit-id, #loadout #selected-slot {
+    white-space: normal;
+    min-width: 0;
+    flex-shrink: 0;
+    -unity-text-align: middle-left;
+}
+#loadout .unit-card .unit-name { flex-grow: 1; flex-basis: 0; }
+#loadout .unit-card .unit-state { flex-shrink: 0; margin-left: 5px; }
+#loadout .unit-card .unit-id { font-size: 12px; color: #a4c3d6; -unity-font-style: normal; }

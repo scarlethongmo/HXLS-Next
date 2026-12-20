@@ -66,17 +66,60 @@
 .studio #path-auto { background-color: #182e40; color: #b4cfdf; }
 .studio #path-auto:hover { background-color: #294354; }
 .studio #plan-panel .section-head Button { margin: 0 0 0 5px; }
-.studio #plan-panel .stepper { height: 42px; margin-top: 8px; }
+.studio #plan-panel .stepper { height: 40px; margin-top: 5px; }
+.studio.plan-mode #inspector #waves-panel .divider { margin: 8px 0; }
 .studio #plan-panel .stepper Button { margin: 0; font-size: 20px; padding: 0; }
+.studio #plan-panel #waves-panel .order-button { width: 31px; padding: 0; }
+.studio #waves-panel .order-arrow { width: 18px; height: 18px; flex-shrink: 0; }
 .studio #plan-panel #squad-path {
-    margin-top: 11px;
+    margin-top: 9px;
     background-color: #0e1e2d;
     border-radius: 8px;
 }
 .studio #plan-panel #squad-path Button { width: 35px; margin: 0; font-size: 24px; padding: 0; }
-.studio #path-assignment { -unity-text-align: middle-center; margin: 0 6px; font-size: 15px; }
+.studio #path-assignment { flex-basis: 0; -unity-text-align: middle-center; margin: 0 6px; font-size: 15px; }
+.studio #enemy-picker { margin-top: 10px; flex-shrink: 0; }
+.studio #enemy-current { font-size: 15px; color: #e0f0f6; -unity-font-style: bold; }
+.studio #enemy-rule { font-size: 13px; color: #a4c4d6; }
+.studio #enemy-picker .enemy-row { margin-top: 5px; }
+.studio #enemy-picker .enemy-layer { width: 51px; flex-shrink: 0; font-size: 13px; color: #b7cfdd; }
+.studio #plan-panel #enemy-picker Button {
+    height: 31px;
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+    margin: 0 0 0 5px;
+    padding: 0 4px;
+    background-color: #1b3449;
+    border-color: #30506a;
+    border-radius: 7px;
+    color: #d3e6ee;
+}
+.studio #plan-panel #enemy-picker Button:hover { background-color: #274c66; }
+.studio #plan-panel #enemy-picker Button:disabled {
+    background-color: #13293a;
+    border-color: #233d50;
+    opacity: 0.55;
+}
+.studio #plan-panel #enemy-picker Button.selected {
+    color: #96ffdf;
+    background-color: #1d494d;
+    border-color: #56beaa;
+}
+.studio #plan-panel #enemy-picker Button:focus { border-color: #c2f9ff; }
+.studio #enemy-picker Button Label { font-size: 14px; }
+.studio #enemy-picker Button.selected Label { -unity-font-style: bold; }
+.studio #enemy-picker .enemy-icon { width: 18px; height: 18px; flex-shrink: 0; margin-right: 7px; }
+.studio #enemy-stats {
+    margin-top: 7px;
+    background-color: #0e1e2d;
+    padding: 5px 10px;
+    border-radius: 8px;
+}
+.studio #enemy-stats Label { font-size: 13px; height: 18px; color: #b7d1e0; }
+.studio #enemy-stats #enemy-vitals { font-size: 14px; height: 20px; color: #e0f2f8; -unity-font-style: bold; }
 .studio #plan-panel #squad-help { color: #94afc4; font-size: 14px; }
-.studio #plan-panel #pattern-header { margin-top: 10px; height: 28px; }
+.studio #plan-panel #pattern-header { margin-top: 6px; height: 28px; }
 .studio #pattern-title { font-size: 15px; -unity-font-style: bold; color: #d3e6ee; }
 .studio #pattern-total { font-size: 14px; color: #a4c4d6; }
 .studio #plan-panel #pattern-reroll {
@@ -130,9 +173,42 @@
 }
 .studio #spawn-lanes Label.time-name {
     left: 9px;
-    width: 84px;
+    width: 80px;
+    color: #d2e7f2;
+    -unity-font-style: bold;
+}
+.studio #spawn-lanes Label.time-name.selected { color: #96ffdf; }
+.studio #spawn-lanes Label.time-route {
+    font-size: 13px;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
 }
 .studio #spawn-lanes Label.time-value { right: 7px; -unity-text-align: middle-right; }
+
+/* The fixed network's compact wave summary also preserves the route and group identity. */
+.studio.network #group-picker #group-summary { min-width: 0; flex-basis: 0; flex-shrink: 1; margin: 0 5px; }
+.studio.network #group-picker #group-label { flex-basis: auto; height: 20px; font-size: 15px; }
+.studio.network #group-picker #group-route {
+    height: 18px;
+    font-size: 13px;
+    -unity-text-align: middle-center;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.studio #trace-guide { -unity-text-align: middle-center; white-space: normal; }
+.studio #trace-guide, .studio #route-preview {
+    height: 52px;
+    padding: 0 14px;
+    background-color: #152b3e;
+    color: #c4deec;
+    font-size: 14px;
+}
+.studio #route-progress { flex-grow: 1; margin: 0 12px; height: 30px; }
+.studio #route-progress .unity-base-slider__tracker { background-color: #557a90; height: 4px; }
+.studio #route-progress .unity-base-slider__dragger { background-color: #ffcf74; width: 16px; height: 16px; border-radius: 8px; }
+.studio #preview-percent { width: 55px; color: #ffcf74; -unity-text-align: middle-center; }
+.studio #route-uses, .studio #show-route { color: #95f1dc; height: 32px; margin-left: 8px; font-size: 14px; }
+.studio #canvas-frame.stacked #plan-info { font-size: 12px; margin-left: 6px; }

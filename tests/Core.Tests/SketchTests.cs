@@ -93,9 +93,9 @@ namespace Hxls.Tests
             Assert.Throws<NotSupportedException>(() => ((IList<Waypoint>)graph.Points).Clear());
             Assert.Throws<NotSupportedException>(() => ((IList<Road>)graph.Roads).Clear());
             Assert.Throws<NotSupportedException>(() => ((IList<int>)graph.Entrances).Clear());
-            var battle = new Battle(Stage.Parse(draft.ToJson()));
+            var battle = new Battle(Stage.Parse(draft.ToJson()), Defender.Tower(Roster.Beacon.Id, 360, 17));
             for (int i = 0; i < preview.Sites.Count; i++) Assert.That(battle.Deploy(i,
-                preview.Sites[i].Kind == SiteKind.Ground ? Roster.Snare : Defender.Tower("test:old", 360, 17)));
+                preview.Sites[i].Kind == SiteKind.Ground ? Roster.Snare : Roster.Beacon));
             battle.Start();
             while (battle.State == Phase.Running && battle.Tick < 1000) battle.Step();
             Assert.That((battle.State, battle.Tick, battle.Defeated, battle.Blocks, battle.Health),

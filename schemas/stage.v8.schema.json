@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HXLS Next · playable roads with stage rules",
+  "description": "The runtime checks connectivity, geometry, route compatibility and automatic sites. A roster may omit either terrain.",
+  "$ref": "draft.v8.schema.json",
+  "properties": {
+    "core": { "type": "string" },
+    "points": { "minItems": 2 },
+    "entrances": { "minItems": 1 },
+    "sites": { "minItems": 1 }
+  },
+  "if": { "not": { "required": ["routes"] } },
+  "then": { "properties": { "roads": { "minItems": 1 } } }
+}

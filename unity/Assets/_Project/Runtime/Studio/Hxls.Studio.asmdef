@@ -1,0 +1,9 @@
+{
+  "name": "Hxls.Studio",
+  "references": [
+    "Hxls.Content",
+    "Hxls.Storage",
+    "Hxls.SharedUI",
+    "Unity.InputSystem"
+  ]
+}

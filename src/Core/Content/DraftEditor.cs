@@ -41,6 +41,60 @@ namespace Hxls.Content
             Current = next;
         }
 
+        public StageRuleIssue SetRules(int initialBalance, IEnumerable<string> defenderIds)
+        {
+            if (Current.IsGrid) return StageRuleIssue.Unavailable;
+            var issue = StageRules.TryCreate(initialBalance, defenderIds, out var rules, out _, Current.Catalog);
+            if (issue != StageRuleIssue.None) return issue;
+            if (Current.Rules.InitialBalance == initialBalance &&
+                Current.Rules.DefenderIds.SequenceEqual(rules.DefenderIds)) return StageRuleIssue.None;
+
+            EndStroke();
+            Record(Current);
+            Current = Current.WithRules(rules);
+            return StageRuleIssue.None;
+        }
+
+        public bool SetTriggers(IEnumerable<TriggerRule> rules, out string invalidField)
+        {
+            invalidField = "triggers";
+            if (Current.IsGrid || !TriggerRule.TrySnapshot(rules, out var next, out invalidField)) return false;
+            var old = Current.Triggers;
+            if (old.Count == next.Count && old.Zip(next, (a, b) => a.SameAs(b)).All(equal => equal))
+                return true;
+
+            EndStroke();
+            Record(Current);
+            Current = Current.WithTriggers(next);
+            return true;
+        }
+
+        public TutorialEditIssue SetTutorial(string entryId, string coreId,
+            string platformSiteId, string groundSiteId, string briefing, string beacon,
+            string guard, string block, string summary, out string invalidField)
+        {
+            invalidField = null;
+            if (Current.IsGrid) return TutorialEditIssue.Unavailable;
+            var issue = TutorialPlan.TryCreate(entryId, coreId, platformSiteId, groundSiteId,
+                briefing, beacon, guard, block, summary, out var plan, out invalidField);
+            if (issue != TutorialEditIssue.None || plan.SameAs(Current.Tutorial)) return issue;
+            return ApplyTutorial(plan);
+        }
+
+        public TutorialEditIssue ClearTutorial()
+        {
+            if (Current.IsGrid) return TutorialEditIssue.Unavailable;
+            return Current.Tutorial == null ? TutorialEditIssue.None : ApplyTutorial(null);
+        }
+
+        private TutorialEditIssue ApplyTutorial(TutorialPlan plan)
+        {
+            EndStroke();
+            Record(Current);
+            Current = Current.WithTutorial(plan);
+            return TutorialEditIssue.None;
+        }
+
         public void ClearRoute()
         {
             EndStroke();
@@ -181,6 +235,15 @@ namespace Hxls.Content
             }
             canBridge = true;
             return RouteIssue.None;
+        }
+
+        // Pointer cancellation rolls back the preview without consuming undo or redo.
+        public void CancelStroke()
+        {
+            if (!Drawing) return;
+            Current = strokeStart;
+            RejectedCell = -1;
+            EndStroke();
         }
 
         public void EndStroke()

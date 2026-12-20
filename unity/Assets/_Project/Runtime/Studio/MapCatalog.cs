@@ -9,25 +9,42 @@ using static Hxls.Player.PlayerText;
 
 namespace Hxls.Player
 {
-    internal sealed partial class StageStudio
+    internal sealed partial class MapCatalog
     {
+        private readonly VisualElement root;
+        private readonly DraftLibrary library;
+        private readonly StudioDialogs dialogs;
+        private readonly Action<Stage> trial;
+        private readonly Action exit;
+        // A refresh replaces the page, even when it opens the same folder and selection.
+        private object page;
         private const string Examples = "samples", All = "all", Inbox = "inbox";
         private string scope = Examples, selected;
         private MapFolders folders;
         private string[] filenames = Array.Empty<string>();
         private readonly HashSet<string> collapsed = new HashSet<string>();
-        private StageDraft[] examples;
+        private readonly StageDraft[] examples;
         private StageDraft previewDraft;
-        private RouteCanvas previewMap;
-        private ScrollView directory, cards;
+        private readonly RouteCanvas previewMap;
+        private readonly ScrollView directory, cards;
         private Button selectedCard;
+        private readonly CatalogCache previews = new CatalogCache();
+        private const int FirstPage = 10, BatchSize = 4;
+        private IVisualElementScheduledItem loadRows;
+        private string[] pending;
+        private int cursor;
         private string Destination => folders?.Find(scope)?.Id ?? "";
-        public bool InCatalog { get; private set; }
 
-        private void SetupCatalog(StageDraft[] stages)
+        public MapCatalog(VisualElement root, DraftLibrary library, StudioDialogs dialogs, StageDraft[] examples,
+            Action<int, int, bool> newMap, Action<StageDraft> openSample, Action<string> openFile,
+            Action<Stage> trial, Action exit)
         {
-            InCatalog = true;
-            examples = stages;
+            this.root = root;
+            this.library = library;
+            this.dialogs = dialogs;
+            this.examples = examples;
+            this.trial = trial;
+            this.exit = exit;
             directory = root.Q<ScrollView>("directory");
             cards = root.Q<ScrollView>("home-list");
             previewMap = new RouteCanvas(root.Q("home-map"), null, true);
@@ -41,11 +58,15 @@ namespace Hxls.Player
                 var b = root.Q<Button>(key);
                 if (icon == null) b.text = text;
                 else StudioArt.ButtonIcon(b, icon, text);
-                b.clicked += run;
+                b.clicked += () => { if (page != null && !dialogs.Visible) run(); };
             }
-            void New() => dialogs.NewMap(NewMap, FolderPath(Destination));
-            ActionKey("home-exit", "", ExitCatalog, "exit");
+            void New() => dialogs.NewMap(newMap, FolderPath(Destination));
+            ActionKey("home-exit", "", exit, "exit");
             root.Q("home-exit").tooltip = T("返回战斗   Esc", "Return to battle   Esc");
+            int installed = library?.Packs.Catalog.Packages.Count ?? 0;
+            string warning = library?.Packs.Issues.Count > 0 ? "  !" : "";
+            ActionKey("home-packs", T($"内容包 · {installed}", $"Packs · {installed}") + warning, dialogs.ShowPacks);
+            ActionKey("home-units", T("单位图鉴", "Unit library"), dialogs.ShowUnitLibrary);
             ActionKey("home-new", T("新建关卡", "New map"), New, "new");
             ActionKey("empty-new", T("新建关卡", "New map"), New, "new");
             ActionKey("empty-copy", T("从示例复制", "Copy example"), () =>
@@ -53,18 +74,24 @@ namespace Hxls.Player
             ActionKey("home-play", T("直接试玩", "Playtest"), PreviewTrial, "test");
             ActionKey("home-edit", "", () =>
             {
-                if (scope == Examples) OpenSample(previewDraft);
-                else OpenFile(selected);
+                if (previewDraft == null) return;
+                if (scope == Examples) openSample(previewDraft);
+                else openFile(selected);
             });
             ActionKey("home-file", "", () =>
             {
+                if (previewDraft == null || folders == null) return;
                 if (scope == Examples) CopyDialog(previewDraft, "");
-                else dialogs.Organize(folders, null, folders.Location(selected), previewDraft.Title, false,
-                    (to, _) => Organize(() => MoveMap(selected, to)));
+                else
+                {
+                    string key = selected;
+                    dialogs.Organize(folders, null, folders.Location(key), previewDraft.Title, false,
+                        (to, _) => Organize(() => MoveMap(key, to)));
+                }
             });
             ActionKey("folder-add", T("新建文件夹", "New folder"), () => EditFolder(null), "new");
             ActionKey("folder-edit", T("管理文件夹", "Manage folder"), () => EditFolder(scope), "draw");
-            ActionKey("home-refresh", T("刷新", "Refresh"), ShowCatalog);
+            ActionKey("home-refresh", T("刷新", "Refresh"), Show);
             ActionKey("home-folder", T("打开草稿目录", "Open drafts folder"), () =>
             {
                 try
@@ -74,7 +101,12 @@ namespace Hxls.Player
                 }
                 catch (Exception e) when (StudioDialogs.FileError(e)) { Note(T("目录无法打开。", "Cannot open folder."), true); }
             }, "open");
+            if (library == null)
+                foreach (var name in new[] { "home-folder", "home-packs", "home-units", "home-new", "empty-new" })
+                    root.Q(name).SetEnabled(false);
         }
+
+        private void Label(string name, string text) => root.Q<Label>(name).text = text;
 
         private void Note(string message, bool error = false)
         {
@@ -82,36 +114,62 @@ namespace Hxls.Player
             root.Q("home-note").EnableInClassList("error", error);
         }
 
-        private void ShowCatalog()
+        public void Show()
         {
-            InCatalog = true;
-            root.Q("workspace").style.display = DisplayStyle.None;
-            root.Q("catalog").style.display = DisplayStyle.Flex;
+            root.style.display = DisplayStyle.Flex;
             folders = null;
             filenames = Array.Empty<string>();
             try
             {
-                filenames = library.Files().Select(f => f.Name).ToArray();
-                folders = new MapFolders(library);
+                if (library != null)
+                {
+                    filenames = library.Files().Select(f => f.Name).ToArray();
+                    folders = new MapFolders(library);
+                }
             }
             catch (Exception e) when (StudioDialogs.FileError(e)) { /* Still show samples and any readable files. */ }
+            previews.Retain(filenames);
             if (scope != Examples && scope != All && scope != Inbox && folders?.Find(scope) == null) scope = All;
             Browse(scope, selected);
         }
 
-        private void ExitCatalog()
+        public void Hide()
         {
+            page = null;
+            StopCatalogLoad();
             EndDrag();
-            Hide();
-            exit();
+            root.style.display = DisplayStyle.None;
         }
 
-        private void PreviewTrial()
+        public void Escape()
         {
-            if (previewDraft == null || !previewDraft.IsPlayable) return;
-            var stage = new Stage(previewDraft);
-            Hide();
-            trial(stage);
+            if (page == null) return;
+            if (dragSource != null) EndDrag();
+            else exit();
+        }
+
+        public void PreviewTrial()
+        {
+            if (page == null || previewDraft == null || !previewDraft.IsPlayable) return;
+            var ready = previewDraft;
+            if (scope != Examples)
+            {
+                if (!dialogs.TryOpen(selected, out var current, out var error, previews))
+                {
+                    Show();
+                    dialogs.OpenProblem(error);
+                    return;
+                }
+                // Large files can fall outside the cache. Compare the map, not just its object identity.
+                ready = current.Draft;
+                if (ready != previewDraft && (!ready.IsPlayable || ready.ToJson() != previewDraft.ToJson()))
+                {
+                    Show();
+                    Note(T("地图文件已更改。请核对预览后再试玩。", "Map changed. Check the preview before playing."), true);
+                    return;
+                }
+            }
+            trial(new Stage(ready));
         }
 
         private string FolderPath(string id) => id == "" ? T("未归档", "Unfiled") : folders.Breadcrumb(id);
@@ -124,14 +182,14 @@ namespace Hxls.Player
             return id == All || (id == Inbox ? at == "" : folders != null && folders.Within(at, id));
         }
 
-        private void SelectFile(string name)
+        public void SelectFile(string name)
         {
             selected = name;
             string id = folders?.Location(name);
             scope = string.IsNullOrEmpty(id) ? Inbox : id;
         }
 
-        private bool FileSaved(string name, bool created)
+        public bool FileSaved(string name, bool created)
         {
             try
             {
@@ -150,7 +208,9 @@ namespace Hxls.Player
 
         private void Browse(string id, string pick = null)
         {
+            StopCatalogLoad();
             EndDrag();
+            page = new object();
             scope = id;
             selected = pick;
             previewDraft = null;
@@ -163,38 +223,121 @@ namespace Hxls.Player
             DrawTree();
             cards.Clear();
             cards.scrollOffset = Vector2.zero;
-            int index = 0;
+            int count;
             if (id == Examples)
             {
-                foreach (var stage in examples) AddMap(stage, stage.Id, index++, pick);
+                count = examples.Length;
+                for (int i = 0; i < count; i++) cards.Add(Card(examples[i], examples[i].Id, i, pick));
             }
             else
             {
-                foreach (string name in filenames.Where(f => Includes(id, f)))
+                var rows = filenames.Where(f => Includes(id, f)).ToArray();
+                count = rows.Length;
+                for (int i = 0; i < count; i++)
                 {
-                    try { AddMap(library.Read(name).Draft, name, index, pick); }
-                    catch (Exception e) when (StudioDialogs.FileError(e))
+                    if (i < FirstPage || rows[i] == pick)
                     {
-                        var error = new Label(T("无法读取  ", "Unreadable  ") + name) { enableRichText = false };
-                        error.AddToClassList("clip");
-                        error.AddToClassList("problem");
-                        error.AddToClassList("caption");
-                        cards.Add(error);
+                        cards.Add(ReadCard(rows[i], i, pick));
+                        rows[i] = null;
                     }
-                    index++;
+                    else
+                    {
+                        // Reserve the scroll range without reading a file or building a thumbnail.
+                        var space = new VisualElement { pickingMode = PickingMode.Ignore };
+                        space.AddToClassList("card");
+                        space.style.flexShrink = 0;
+                        cards.Add(space);
+                    }
+                }
+                if (count > FirstPage)
+                {
+                    pending = rows;
+                    cursor = FirstPage;
+                    loadRows = cards.schedule.Execute(() =>
+                    {
+                        if (pending == rows) LoadBatch();
+                    }).Every(16).StartingIn(16);
                 }
             }
-            Label("shelf-title", ScopeTitle(id) + "   /   " + index.ToString("00"));
+            Label("shelf-title", ScopeTitle(id) + "   /   " + count.ToString("00"));
+            ShowSelection(count);
+        }
+
+        private VisualElement ReadCard(string name, int index, string pick) =>
+            dialogs.TryOpen(name, out var file, out var error, previews)
+                ? Card(file.Draft, name, index, pick) : error;
+
+        private void StopCatalogLoad()
+        {
+            loadRows?.Pause();
+            loadRows = null;
+            pending = null;
+        }
+
+        // The panel scheduler calls this on the UI thread. A queued row may never
+        // override a choice made since Browse, even when the selection was offscreen.
+        internal void LoadBatch()
+        {
+            if (pending == null) return;
+            bool findingFirst = previewDraft == null;
+            int budget = BatchSize;
+            int count = pending.Length;
+            var list = cards.contentContainer;
+            void Fill(int i)
+            {
+                if (pending[i] == null) return;
+                var row = ReadCard(pending[i], i, null);
+                list.RemoveAt(i);
+                list.Insert(i, row);
+                pending[i] = null;
+                budget--;
+            }
+            if (!findingFirst)
+            {
+                // Use actual layout. An error message can be taller than a normal card.
+                float top = cards.scrollOffset.y, bottom = top + cards.contentViewport.layout.height;
+                int first = cursor, end = count;
+                while (first < end)
+                {
+                    int mid = first + (end - first) / 2;
+                    if (list[mid].layout.yMax < top) first = mid + 1;
+                    else end = mid;
+                }
+                for (int i = first; i < count && budget > 0 && list[i].layout.yMin < bottom; i++) Fill(i);
+            }
+            while (cursor < count && budget > 0) Fill(cursor++);
+            if (cursor >= count) StopCatalogLoad();
+            if (findingFirst && (previewDraft != null || pending == null)) ShowSelection(count);
+        }
+
+        private void ShowSelection(int count)
+        {
             root.Q("detail").style.display = previewDraft != null ? DisplayStyle.Flex : DisplayStyle.None;
             root.Q("home-empty").style.display = previewDraft == null ? DisplayStyle.Flex : DisplayStyle.None;
             root.Q("empty-copy").SetEnabled(folders != null);
-            Label("empty-title", index == 0 ? T("这里还没有地图", "No maps here yet") : T("没有可读取的地图", "No readable maps"));
+            Label("empty-title", count == 0 ? T("这里还没有地图", "No maps here yet") :
+                pending != null ? T("正在读取地图…", "Reading maps…") : T("没有可读取的地图", "No readable maps"));
             Label("empty-note", FolderPath(Destination));
             if (previewDraft == null) Note(T("新地图将保存到当前目录。", "New maps will be saved here."));
             if (folders == null)
                 Note(T("目录读取失败，已停用整理。请检查草稿目录和 folders.hxls 后刷新。",
                     "Organization unavailable. Check Drafts and folders.hxls, then refresh."), true);
-            if (selectedCard != null) cards.schedule.Execute(() => { if (selectedCard != null) cards.ScrollTo(selectedCard); });
+            var card = selectedCard;
+            if (card == null) return;
+            // A scheduled item alone can run before the newly built rows have a layout.
+            // Wait for this card, then let the ScrollView update its range before scrolling.
+            void Placed(GeometryChangedEvent evt)
+            {
+                if (evt.newRect.height <= 0) return;
+                card.UnregisterCallback<GeometryChangedEvent>(Placed);
+                cards.schedule.Execute(() =>
+                {
+                    // Add via ScrollView and direct replacement have different logical parents.
+                    if (page != null && card == selectedCard && card.hierarchy.parent == cards.contentContainer)
+                        cards.ScrollTo(card);
+                });
+            }
+            card.RegisterCallback<GeometryChangedEvent>(Placed);
         }
 
         private static (string Title, string Lesson) ExampleInfo(StageDraft d) => d.Id switch
@@ -202,11 +345,14 @@ namespace Hxls.Player
             "examples:prism-bay" => (T("折光湾", "Prism Bay"), T("分岔与独立交叉", "Forks & crossings")),
             "base:twinwake" => (T("双汐汇流", "Twinwake"), T("双入口与地面位", "Shared defense")),
             "base:tideway" => (d.Title, T("方格绘制入门", "Grid basics")),
-            "examples:lantern-bay" => (T("灯塔湾", "Lantern Bay"), T("弯道与射程", "Bends & range")),
-            "examples:tidegate" => (T("潮闸", "Tidegate"), T("选装练习", "Site placement")),
+            "inlet:crossing" => (T("潮湾截击", "Inlet Interception"), T("多人阻挡与区域打击", "Multi-block & area attacks")),
+            "examples:tidegate" => (T("潮闸", "Tidegate"), T("拦截与换防", "Blocking & swaps")),
             "examples:bellport" => (T("钟楼港", "Bellport"), T("手选路线与波次", "Routes & waves")),
             "examples:skyreach" => (T("掠风港", "Skyreach"), T("空中路线与对空", "Air routes & defense")),
             "examples:breakwater" => (T("叠浪堤", "Breakwater"), T("四种波形预设", "Four formations")),
+            "examples:quay-drill" => (T("码头演练", "Quay Drill"), T("两种守方，初始 210", "Two units, 210 funds")),
+            "examples:trigger-bridge" => (T("雾灯桥", "Foglight Bridge"), T("开战提示与拦截高亮", "Start hint & block marker")),
+            "examples:moonhook" => (T("弦月岬", "Moonhook"), T("四种敌人与战中换防", "Mixed waves & trades")),
             _ => (d.Title, Kind(d))
         };
 
@@ -215,9 +361,9 @@ namespace Hxls.Player
         private static string Kind(StageDraft d) => d.IsGrid ? T("方格路线", "Grid")
             : d.Plan?.IsCustom == true ? T("手动编排", "Planned") : d.Sketch != null ? T("自由路网", "Free roads") : T("多路多波", "Network");
 
-        private void AddMap(StageDraft d, string key, int index, string pick)
+        private Button Card(StageDraft d, string key, int index, string pick)
         {
-            var card = new Button { name = "map-card-" + index };
+            var card = new Button { name = "map-card-" + index, userData = key };
             card.AddToClassList("card");
             var mini = new VisualElement { pickingMode = PickingMode.Ignore };
             mini.AddToClassList("mini");
@@ -234,15 +380,19 @@ namespace Hxls.Player
                 labels.Add(label);
             }
             Caption(MapTitle(d), "name");
+            bool playable = d.IsPlayable;
             string subtitle = Kind(d);
             if (scope == Examples) subtitle = ExampleInfo(d).Lesson;
-            else if (!d.IsPlayable) subtitle = T("未完成", "Incomplete");
+            else if (!playable) subtitle = T("未完成", "Incomplete");
             else if (folders != null && (scope == All || Destination != folders.Location(key)))
                 subtitle = FolderPath(folders.Location(key));
             Caption(subtitle, "caption");
-            cards.Add(card);
+            string state = ProblemText.CatalogStatus(d, scope == Examples && d.Id == "examples:quay-drill");
+            Caption(state, "tutorial-state");
+            var owner = page;
             void Select()
             {
+                if (page != owner) return;
                 selectedCard?.RemoveFromClassList("chosen");
                 selectedCard = card;
                 card.AddToClassList("chosen");
@@ -253,19 +403,18 @@ namespace Hxls.Player
                 int routes = network?.Routes.Count ?? 1, waves = network?.Waves.Count ?? 1;
                 Label("home-title", MapTitle(d));
                 Label("home-dim", $"{d.Width} × {d.Height}     " + Kind(d));
-                Label("home-stats", d.IsPlayable
-                    ? T($"{routes} 条路线     ·     {waves} 波     ·     {d.UnitCount} 个目标",
-                        $"Routes   {routes}     /     Waves   {waves}     /     Units   {d.UnitCount}")
-                    : d.Sketch != null ? SketchStatus(d.Sketch) : d.Network != null ? MissingSites()
-                    : T("请补齐入口和核心。", "Add the entrance and core."));
-                root.Q("home-play").SetEnabled(d.IsPlayable);
+                Label("home-stats", state + "  ·  " + (playable
+                    ? T($"{routes} 条路线  ·  {waves} 波  ·  {d.UnitCount} 个目标",
+                        $"Routes {routes}  ·  Waves {waves}  ·  Units {d.UnitCount}")
+                    : ProblemText.First(d)));
+                root.Q("home-play").SetEnabled(playable);
                 root.Q<Button>("home-edit").text = example || DraftLibrary.FileName(d.Id) != key
                     ? T("编辑副本", "Edit copy") : T("继续编辑", "Edit");
                 root.Q<Button>("home-file").text = example ? T("复制到…", "Copy to…") : T("移动到…", "Move to…");
                 root.Q("home-file").SetEnabled(folders != null);
                 previewMap.Bind(new DraftEditor(d));
                 MapKey(d);
-                if (!d.IsPlayable) root.Q("home-play").tooltip = T("在编辑器中完成关卡后即可试玩。", "Complete the stage to playtest.");
+                if (!playable) root.Q("home-play").tooltip = T("在编辑器中完成关卡后即可试玩。", "Complete the stage to playtest.");
                 else root.Q("home-play").tooltip = "F5";
                 if (folders != null) Note(example
                     ? T("拖动示例可复制。文件夹拖到行边缘排序，拖到中间移入。",
@@ -275,6 +424,7 @@ namespace Hxls.Player
             card.clicked += Select;
             if (folders != null) Draggable(card, null, d, key, Select);
             if (previewDraft == null || pick == key) Select();
+            return card;
         }
 
         private void MapKey(StageDraft map)
@@ -286,8 +436,12 @@ namespace Hxls.Player
                 var mark = new VisualElement();
                 mark.AddToClassList("swatch");
                 mark.generateVisualContent += c => draw(c.painter2D);
-                legend.Add(mark);
-                legend.Add(new Label(caption));
+                // Allow wrapping only between complete symbol / caption pairs.
+                var item = new VisualElement();
+                item.AddToClassList("legend-item");
+                item.Add(mark);
+                item.Add(new Label(caption));
+                legend.Add(item);
             }
             var center = new Vector2(9, 9);
             // Even an unused entrance keeps its badge, independent of route order.
@@ -318,7 +472,7 @@ namespace Hxls.Player
             try { operation(); }
             catch (Exception e) when (StudioDialogs.FileError(e))
             {
-                ShowCatalog();
+                Show();
                 Note(T("整理失败。请检查同名目录、目录层级和写入权限后重试。", "Check for duplicate names, nesting or write conflicts."), true);
             }
         }
@@ -350,7 +504,7 @@ namespace Hxls.Player
             var saved = library.Save(map.CopyAs(DraftLibrary.NewId(), name), null);
             scope = destination == "" ? Inbox : destination;
             bool filed = FileSaved(saved.Name, true);
-            ShowCatalog();
+            Show();
             if (!filed) Note(T("已保存副本，请检查未归档。", "Copy saved. Check Unfiled."), true);
         }
 

@@ -3,6 +3,10 @@
   "references": [
     "Hxls.Content",
     "Hxls.Simulation",
-    "Unity.InputSystem"
+    "Hxls.Storage",
+    "Unity.InputSystem",
+    "Hxls.SharedUI",
+    "Hxls.Studio",
+    "Hxls.BattleView"
   ]
 }

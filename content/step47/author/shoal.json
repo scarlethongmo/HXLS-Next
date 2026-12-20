@@ -1,0 +1,38 @@
+{
+  "sourceVersion": 1,
+  "origin": "original",
+  "purpose": "原创地面敌人，验证同组变体的编队、预览与实战",
+  "units": {
+    "ticksPerSecond": 30,
+    "distancePerTile": 100,
+    "normalSpeed": 100,
+    "speed": "relativeToTravelTicks",
+    "interval": "startToStart"
+  },
+  "id": "shoal",
+  "version": 1,
+  "dependencies": [],
+  "defenders": [],
+  "enemies": [
+    {
+      "key": "guard",
+      "group": "skiff",
+      "nameZh": "浅滩艇 · 轻型",
+      "nameEn": "Skiff · Light",
+      "stats": {
+        "health": 5, "power": 1, "range": 60, "radius": 20,
+        "speed": 100, "interval": 30, "windup": 5, "air": false
+      }
+    },
+    {
+      "key": "iron",
+      "group": "skiff",
+      "nameZh": "浅滩艇 · 重型",
+      "nameEn": "Skiff · Heavy",
+      "stats": {
+        "health": 12, "power": 2, "range": 60, "radius": 20,
+        "speed": 70, "interval": 36, "windup": 5, "air": false
+      }
+    }
+  ]
+}

@@ -20,6 +20,15 @@
       "source": "local",
       "dependencies": {}
     },
+    "com.hxls.host": {
+      "version": "file:../../src/Host",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {
+        "com.hxls.core": "0.1.0",
+        "com.unity.nuget.newtonsoft-json": "3.2.2"
+      }
+    },
     "com.unity.addressables": {
       "version": "2.10.3",
       "depth": 0,

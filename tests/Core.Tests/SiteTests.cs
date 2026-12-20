@@ -29,10 +29,10 @@ namespace Hxls.Tests
 
         private static Battle Play(StageDraft draft, int hold = 60, int range = 360)
         {
-            var battle = new Battle(Stage.Parse(draft.ToJson()));
+            var battle = new Battle(Stage.Parse(draft.ToJson()),
+                Defender.Trap(Roster.Snare.Id, hold), Defender.Tower(Roster.Beacon.Id, range, 17));
             for (int i = 0; i < draft.Sites.Count; i++) Assert.That(battle.Deploy(i,
-                draft.Sites[i].Kind == SiteKind.Ground ? Defender.Trap("test:trap", hold) :
-                Defender.Tower("test:tower", range, 17)));
+                draft.Sites[i].Kind == SiteKind.Ground ? Roster.Snare : Roster.Beacon));
             battle.Start();
             while (battle.State == Phase.Running && battle.Tick < 2000) battle.Step();
             Assert.That(battle.State, Is.Not.EqualTo(Phase.Running));

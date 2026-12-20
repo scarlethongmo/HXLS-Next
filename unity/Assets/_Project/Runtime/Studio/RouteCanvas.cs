@@ -16,7 +16,7 @@ namespace Hxls.Player
         private StageDraft drawn;
         private int hover = -1, rejected = -1, pointer = -1;
         private int lastSample = -1;
-        private bool eraser;
+        public bool Erasing { get; private set; }
 
         private readonly struct Grid
         {
@@ -63,7 +63,7 @@ namespace Hxls.Player
                     PaintSketch(context.painter2D, Layout, editor.Current.Sketch, this);
                 else if (editor.Current.Network != null)
                     PaintNetwork(context.painter2D, Layout, editor.Current.Network, Snap, Highlight, false, EditingSites || preview);
-                else Paint(context.painter2D, Layout, editor.Current, hover, rejected, eraser);
+                else Paint(context.painter2D, Layout, editor.Current, hover, rejected, Erasing);
                 if (EditingSites) PaintSiteOverlay(context.painter2D, Layout);
             };
             canvas.RegisterCallback<GeometryChangedEvent>(_ => Axes());
@@ -93,7 +93,11 @@ namespace Hxls.Player
             canvas.RegisterCallback<PointerCancelEvent>(e =>
             {
                 if (flightPointer == e.pointerId) EndFlightDrag(false);
-                if (pointer == e.pointerId) Finish();
+                if (pointer != e.pointerId) return;
+                editor.CancelStroke();
+                rejected = -1;
+                lastIssue = RouteIssue.None;
+                Finish();
             });
             canvas.RegisterCallback<PointerCaptureOutEvent>(e =>
             {
@@ -144,7 +148,7 @@ namespace Hxls.Player
         public void SetEraser(bool enabled)
         {
             Finish();
-            eraser = enabled;
+            Erasing = enabled;
             rejected = -1;
             canvas.MarkDirtyRepaint();
         }
@@ -191,7 +195,7 @@ namespace Hxls.Player
             pointer = e.pointerId;
             canvas.CapturePointer(pointer);
             hover = lastSample = cell;
-            Sample(editor.BeginStroke(cell, eraser || e.button == 1));
+            Sample(editor.BeginStroke(cell, Erasing || e.button == 1));
             e.StopPropagation();
         }
 
@@ -267,20 +271,32 @@ namespace Hxls.Player
                 Caption(((char)('A' + i)).ToString(), grid.At(network.Points[network.Entrances[i]].Position), true);
         }
 
-        public static void Thumbnail(VisualElement target, StageDraft draft)
+        public static void Thumbnail(VisualElement target, StageDraft draft, Func<MapPosition?> focus = null)
         {
             target.generateVisualContent += c =>
             {
-                var grid = new Grid(target.contentRect, draft, 4);
+                var grid = new Grid(target.contentRect, draft, focus == null ? 4 : 30);
+                void Mark(Painter2D pen)
+                {
+                    if (!(focus?.Invoke() is MapPosition position)) return;
+                    var at = grid.At(position);
+                    pen.BeginPath();
+                    pen.Arc(at, 8, Angle.Degrees(0), Angle.Degrees(360));
+                    pen.strokeColor = Gold;
+                    pen.lineWidth = 3;
+                    pen.Stroke();
+                }
                 var p = c.painter2D;
                 if (draft.Sketch != null)
                 {
                     PaintSketch(p, grid, draft.Sketch, null);
+                    Mark(p);
                     return;
                 }
                 if (draft.Network != null)
                 {
                     PaintNetwork(p, grid, draft.Network, false, -1, true);
+                    Mark(p);
                     return;
                 }
                 for (int i = 0; i < draft.Width * draft.Height; i++)
