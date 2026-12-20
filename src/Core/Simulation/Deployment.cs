@@ -138,9 +138,12 @@ namespace Hxls.Simulation
                     unit == null ? DeploymentChange.Withdrawn : DeploymentChange.Replaced;
                 if (change == DeploymentChange.Placed) Tutorial?.Placed(deployments[slot]);
                 DeploymentChanged?.Invoke(change, old, deployments[slot]);
+                if (change == DeploymentChange.Withdrawn) RecordFact(BattleFactKind.Withdrawn, Tick, old);
+                else RecordFact(BattleFactKind.Deployed, Tick, deployments[slot]);
+                PublishFacts();
                 return change;
             }
-            finally { busy = false; }
+            finally { EndOperation(); }
         }
 
         private bool Install(int slot, Defender unit, DefenderReceipt receipt)
@@ -169,6 +172,7 @@ namespace Hxls.Simulation
             if (!economy.Forfeit(dead.Receipt))
                 throw new InvalidOperationException("Missing defender receipt");
             Install(dead.Slot, null, null);
+            RecordFact(BattleFactKind.Destroyed, Tick + 1, dead);
             DeploymentChanged?.Invoke(DeploymentChange.Destroyed, dead, null);
         }
     }
