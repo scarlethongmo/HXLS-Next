@@ -46,8 +46,8 @@ namespace Hxls.Player
             void New() => dialogs.NewMap(NewMap, FolderPath(Destination));
             ActionKey("home-exit", "", ExitCatalog, "exit");
             root.Q("home-exit").tooltip = T("返回战斗   Esc", "Return to battle   Esc");
-            int installed = library.Packs.Catalog.Packages.Count;
-            string warning = library.Packs.Issues.Count > 0 ? "  !" : "";
+            int installed = library?.Packs.Catalog.Packages.Count ?? 0;
+            string warning = library?.Packs.Issues.Count > 0 ? "  !" : "";
             ActionKey("home-packs", T($"内容包 · {installed}", $"Packs · {installed}") + warning, dialogs.ShowPacks);
             ActionKey("home-units", T("单位图鉴", "Unit library"), dialogs.ShowUnitLibrary);
             ActionKey("home-new", T("新建关卡", "New map"), New, "new");
