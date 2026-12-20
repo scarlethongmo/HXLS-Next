@@ -3,38 +3,55 @@
     <Style src="Studio.uss" />
     <Style src="Catalog.uss" />
     <Style src="Plan.uss" />
-    <ui:VisualElement name="battle" class="screen" picking-mode="Ignore">
-        <ui:VisualElement name="combat-overlay" picking-mode="Ignore" />
-        <ui:VisualElement name="battle-header" class="row">
-            <ui:VisualElement class="stage-heading">
-                <ui:Label name="mode" text="HXLS   /   NEXT      +      01" class="eyebrow" />
-                <ui:Label name="title" class="title" enable-rich-text="false" />
+    <ui:VisualElement name="battle" picking-mode="Ignore">
+        <ui:VisualElement name="battle-controls" class="screen" picking-mode="Ignore">
+            <ui:VisualElement name="combat-overlay" picking-mode="Ignore" />
+            <ui:VisualElement name="battle-header" class="row">
+                <ui:VisualElement class="stage-heading">
+                    <ui:Label name="mode" text="HXLS   /   NEXT      +      01" class="eyebrow" />
+                    <ui:Label name="title" class="title" enable-rich-text="false" />
+                </ui:VisualElement>
+                <ui:Button name="intel-open" />
+                <ui:Label name="readout" class="counter" />
+                <ui:VisualElement name="wallet">
+                    <ui:Label name="balance" />
+                    <ui:Label name="income" />
+                    <ui:VisualElement name="income-track"><ui:VisualElement name="income-fill" /></ui:VisualElement>
+                </ui:VisualElement>
+                <ui:Button name="workshop" text="Workshop" class="workshop-button" />
             </ui:VisualElement>
-            <ui:Label name="readout" class="counter" />
-            <ui:VisualElement name="wallet">
-                <ui:Label name="balance" />
-                <ui:Label name="income" />
-                <ui:VisualElement name="income-track"><ui:VisualElement name="income-fill" /></ui:VisualElement>
+            <ui:ScrollView name="loadout" mode="Vertical" horizontal-scroller-visibility="Hidden" style="display: none;">
+                <ui:VisualElement class="row">
+                    <ui:Label name="loadout-title" />
+                    <ui:Button name="cancel-selection" />
+                    <ui:Label name="loadout-count" />
+                </ui:VisualElement>
+                <ui:VisualElement name="slot-list" />
+                <ui:Label name="selected-slot" />
+                <ui:VisualElement name="unit-options" />
+                <ui:Button name="withdraw" />
+                <ui:Label name="choice-help" />
+            </ui:ScrollView>
+            <ui:VisualElement class="row bottom">
+                <ui:Label name="prompt" class="prompt" />
+                <ui:VisualElement class="buttons">
+                    <ui:Button name="pace" class="pace" style="display: none;" />
+                    <ui:Button name="reset" text="Reset   R" />
+                    <ui:Button name="start" class="primary" text="Start wave" />
+                </ui:VisualElement>
             </ui:VisualElement>
-            <ui:Button name="workshop" text="Workshop" class="workshop-button" />
         </ui:VisualElement>
-        <ui:ScrollView name="loadout" mode="Vertical" horizontal-scroller-visibility="Hidden" style="display: none;">
-            <ui:VisualElement class="row">
-                <ui:Label name="loadout-title" />
-                <ui:Label name="loadout-count" />
-            </ui:VisualElement>
-            <ui:VisualElement name="slot-list" />
-            <ui:Label name="selected-slot" />
-            <ui:VisualElement name="unit-options" />
-            <ui:Button name="withdraw" />
-            <ui:Label name="choice-help" />
-        </ui:ScrollView>
-        <ui:VisualElement class="row bottom">
-            <ui:Label name="prompt" class="prompt" />
-            <ui:VisualElement class="buttons">
-                <ui:Button name="pace" class="pace" style="display: none;" />
-                <ui:Button name="reset" text="Reset   R" />
-                <ui:Button name="start" class="primary" text="Start wave" />
+        <ui:VisualElement name="intel-panel" style="display: none;">
+            <ui:VisualElement name="intel-sheet">
+                <ui:VisualElement class="row">
+                    <ui:Label name="intel-heading" />
+                    <ui:Button name="intel-close" />
+                </ui:VisualElement>
+                <ui:Label name="intel-summary" />
+                <ui:ScrollView name="intel-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden">
+                    <ui:VisualElement name="intel-filters" />
+                    <ui:VisualElement name="intel-groups" />
+                </ui:ScrollView>
             </ui:VisualElement>
         </ui:VisualElement>
     </ui:VisualElement>
