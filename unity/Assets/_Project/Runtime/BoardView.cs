@@ -90,8 +90,15 @@ namespace Hxls.Player
             return p + Vector3.up * y;
         }
 
+        public Vector2Int ViewSize => new Vector2Int(camera.pixelWidth, camera.pixelHeight);
+
+        public Vector2 PanelPoint(IPanel panel, Vector2 screen) =>
+            RuntimePanelUtils.ScreenToPanel(panel, new Vector2(screen.x, camera.pixelHeight - screen.y));
+
         public float PixelsPerTile => camera.pixelHeight / (2 * camera.orthographicSize);
         public Vector2 ScreenPoint(int cell) => camera.WorldToScreenPoint(Placement(cell));
+
+        public Vector2 NodeScreenPoint(int index) => camera.WorldToScreenPoint(Node(index));
 
         public int Pick(Vector2 cursor)
         {
@@ -137,7 +144,7 @@ namespace Hxls.Player
                 displayed[i] != battle.DeploymentAt(i)?.InstanceId).ToArray())
             {
                 deployedModels[cell].gameObject.SetActive(false);
-                Object.Destroy(deployedModels[cell].gameObject);
+                Release(deployedModels[cell].gameObject);
                 displayed.Remove(cell);
                 deployedModels.Remove(cell);
             }
@@ -202,7 +209,7 @@ namespace Hxls.Player
             foreach (long id in units.Keys.Where(id => !active.Contains(id)).ToArray())
             {
                 units[id].gameObject.SetActive(false);
-                Object.Destroy(units[id].gameObject);
+                Release(units[id].gameObject);
                 units.Remove(id);
             }
         }
@@ -217,7 +224,7 @@ namespace Hxls.Player
         {
             var obj = GameObject.CreatePrimitive(type);
             obj.name = name;
-            Object.Destroy(obj.GetComponent<Collider>());
+            Release(obj.GetComponent<Collider>());
             obj.transform.SetParent(root.transform, false);
             obj.transform.position = pos;
             obj.transform.localScale = scale;
@@ -232,6 +239,13 @@ namespace Hxls.Player
 
         public void SetVisible(bool visible) => root.SetActive(visible);
 
+        // EditMode panels have no end-of-frame destruction pass.
+        private static void Release(Object item)
+        {
+            if (Application.isPlaying) Object.Destroy(item);
+            else Object.DestroyImmediate(item);
+        }
+
         public void Dispose()
         {
             battle.Hit -= RecordHit;
@@ -240,9 +254,9 @@ namespace Hxls.Player
             if (root != null)
             {
                 root.SetActive(false);
-                Object.Destroy(root);
+                Release(root);
             }
-            foreach (var material in palette.Values) Object.Destroy(material);
+            foreach (var material in palette.Values) Release(material);
         }
     }
 }

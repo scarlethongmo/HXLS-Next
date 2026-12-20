@@ -81,7 +81,8 @@ namespace Hxls.Player
 
         public void Refresh(bool trading)
         {
-            open.SetEnabled(trading && game.Map.Network != null);
+            open.SetEnabled(trading && game.Map.Network != null && game.Tutorial?.Step != TutorialStep.Briefing);
+            open.EnableInClassList("lesson-target", game.Tutorial?.Step == TutorialStep.Intel);
             if (!Visible) return;
             if (!trading) Close();
             else if (shown.WaveIndex != game.WaveIndex)
