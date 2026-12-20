@@ -122,7 +122,7 @@ namespace Hxls.Player
             float dock = map.Network != null ? 288 : 0;
             float across = .96f * map.Width + .31f * map.Height + 1;
             float down = .96f * map.Height + .31f * map.Width + 1;
-            float top = battle.Tutorial?.Plan != null ? LessonTop : Footer;
+            float top = battle.Tutorial?.Plan != null || map.Triggers.Count > 0 ? LessonTop : Footer;
             camera.orthographicSize = Mathf.Max(down * .46f * height / Mathf.Max(1, height - top - Footer),
                 across * .54f * height / Mathf.Max(1, width - dock));
             camera.transform.position = -camera.transform.forward * 25 +

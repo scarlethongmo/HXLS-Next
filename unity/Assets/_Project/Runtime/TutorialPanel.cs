@@ -6,7 +6,8 @@ using static Hxls.Player.PlayerText;
 
 namespace Hxls.Player
 {
-    // Only the rendered step is cached, to invalidate presses across a transition.
+    // Both kinds of guidance use the same strip. Cache the rendered identity
+    // to invalidate presses across a transition.
     // The battle owns progress, target identities and the clock.
     internal sealed class TutorialPanel
     {
@@ -16,6 +17,11 @@ namespace Hxls.Player
         private readonly BattleButtons buttons;
         private readonly Action<PlayerActionResult> processed;
         public TutorialStep? Rendered { get; private set; }
+        private TriggerNotice renderedNotice;
+        private int renderedCount;
+
+        public bool Changed(Battle battle) => Rendered != battle.Tutorial?.Step ||
+            renderedNotice != battle.PendingTrigger || renderedCount != battle.PendingTriggerCount;
 
         public TutorialPanel(VisualElement hud, BattleButtons buttons, Action<PlayerActionResult> processed)
         {
@@ -40,7 +46,7 @@ namespace Hxls.Player
                 TutorialStep.PlaceBeacon => guide.PlatformSiteId,
                 TutorialStep.PlaceGuard or TutorialStep.WaitForBlock or TutorialStep.ExplainBlock
                     or TutorialStep.InspectGuard or TutorialStep.Summary => guide.GroundSiteId,
-                _ => null
+                _ => battle.PendingTrigger?.Rule.Highlight == true ? battle.PendingTrigger.Rule.SiteId : null
             };
             if (id == null) return -1;
             var sites = battle.Map.Network.Sites;
@@ -52,19 +58,26 @@ namespace Hxls.Player
         public void Refresh(Battle battle, bool rebind)
         {
             var guide = battle.Tutorial;
-            if (rebind || Rendered != guide?.Step)
+            var notice = battle.PendingTrigger;
+            if (rebind || Changed(battle))
             {
                 buttons.CancelGestures();
                 Rendered = guide?.Step;
+                renderedNotice = notice;
+                renderedCount = battle.PendingTriggerCount;
                 projectedSize = Vector2Int.zero;
                 entry.style.display = core.style.display = site.style.display = DisplayStyle.None;
                 var source = battle.Actions;
                 var expected = Rendered;
                 var confirm = buttons.Replace(strip, "lesson-confirm", () =>
                 {
-                    if (expected.HasValue) processed(source.AdvanceTutorial(expected.Value));
+                    if (notice != null) processed(source.ConfirmTrigger(notice));
+                    else if (expected.HasValue) processed(source.AdvanceTutorial(expected.Value));
                 });
-                confirm.text = expected switch
+                confirm.text = notice != null
+                    ? (renderedCount > 1 ? T($"下一条 · 余 {renderedCount - 1}", $"Next · {renderedCount - 1} left")
+                        : T("确认提示", "Got it"))
+                    : expected switch
                 {
                     TutorialStep.Briefing => T("确认目标", "Got it"),
                     TutorialStep.ExplainBlock => T("继续观察", "Watch battle"),
@@ -76,8 +89,15 @@ namespace Hxls.Player
             }
 
             bool active = guide != null && !guide.ResultReleased;
-            strip.style.display = active ? DisplayStyle.Flex : DisplayStyle.None;
+            strip.style.display = active || notice != null ? DisplayStyle.Flex : DisplayStyle.None;
             string message = active ? Instruction(battle, guide) : "";
+            if (notice != null)
+            {
+                string state = battle.TriggerPaused ? T("关卡暂停", "Stage paused") : T("关卡提示", "Stage hint");
+                if (battle.PlayerPaused) state += T(" · 手动暂停", " · Manually paused");
+                message = T($"{state}  ·  第 {notice.Fact.Tick} 步", $"{state}  ·  Tick {notice.Fact.Tick}")
+                    + "\n" + notice.Rule.Text;
+            }
             var plan = guide?.Plan;
             if (plan != null)
             {
@@ -167,7 +187,8 @@ namespace Hxls.Player
         public void Project(Battle battle, BoardView board, LoadoutPanel loadout)
         {
             var guide = battle.Tutorial;
-            if (guide == null || projectedSize == board.ViewSize) return;
+            if ((guide == null && battle.PendingTrigger?.Rule.Highlight != true) ||
+                projectedSize == board.ViewSize) return;
             projectedSize = board.ViewSize;
             var net = battle.Map.Network;
             Vector2 Point(int index) => board.PanelPoint(entry.panel, board.NodeScreenPoint(index));
@@ -180,7 +201,7 @@ namespace Hxls.Player
 
             var area = Rect.MinMaxRect(12, BoardView.LessonTop,
                 projectedSize.x - 294, projectedSize.y - BoardView.Footer);
-            if (guide.Step == TutorialStep.Briefing)
+            if (guide?.Step == TutorialStep.Briefing)
             {
                 if (guide.Plan == null)
                 {
@@ -196,7 +217,7 @@ namespace Hxls.Player
             int slot = Target(battle);
             if (slot < 0) return;
             var at = board.PanelPoint(site.panel, board.ScreenPoint(slot));
-            if (guide.Plan == null) Mark(site, at + new Vector2(-120, -13));
+            if (guide != null && guide.Plan == null) Mark(site, at + new Vector2(-120, -13));
             else Place(site, at, at, area, loadout);
         }
 

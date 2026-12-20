@@ -16,7 +16,7 @@ namespace Hxls.Player
     {
         [SerializeField] private TextAsset stage;
         [SerializeField] private TextAsset twinwake;
-        [SerializeField] private TextAsset prism, lantern, tidegate, bellport, breakwater, skyreach, moonhook, quayDrill;
+        [SerializeField] private TextAsset prism, lantern, tidegate, bellport, breakwater, skyreach, moonhook, quayDrill, triggerBridge;
         [SerializeField] private Material surface;
         [SerializeField] private Camera view;
         private Battle battle, suspended;
@@ -85,7 +85,7 @@ namespace Hxls.Player
                 StageDraft.Parse(prism.text), library, ResumeGame, StartTrial,
                 StageDraft.Parse(lantern.text), StageDraft.Parse(tidegate.text), StageDraft.Parse(bellport.text),
                 StageDraft.Parse(breakwater.text), StageDraft.Parse(skyreach.text), StageDraft.Parse(moonhook.text),
-                quay);
+                quay, StageDraft.Parse(triggerBridge.text));
             Attach(new Battle(new Stage(sample)));
             if (studioSmoke)
                 StartCoroutine(new StudioSmoke(this, root, library, preview != null).Run());
@@ -124,7 +124,7 @@ namespace Hxls.Player
             actions = battle.Actions;
             var bound = actions;
             buttons.IsCurrent = () => ReferenceEquals(actions, bound) && ReferenceEquals(battle.Actions, bound)
-                && lesson.Rendered == battle.Tutorial?.Step && Studio?.Visible != true;
+                && !lesson.Changed(battle) && Studio?.Visible != true;
             buttons.IgnoreMultiClick = battle.Tutorial != null;
             beginLesson = buttons.Replace(hud, "lesson-begin", () =>
             {
@@ -180,7 +180,7 @@ namespace Hxls.Player
                 loadout.ClearPreview();
                 if (result.Accepted) needsIntel = false;
             }
-            if (lesson.Rendered != battle.Tutorial?.Step || result.Kind == PlayerActionKind.ViewIntel)
+            if (lesson.Changed(battle) || result.Kind == PlayerActionKind.ViewIntel)
                 Refresh();
             ActionProcessed?.Invoke(result);
         }
@@ -304,6 +304,7 @@ namespace Hxls.Player
 
         private void Refresh()
         {
+            if (battle.TriggerPaused) debt = 0;
             bool rebind = actions != battle.Actions;
             if (rebind) BindControls();
             lesson.Refresh(battle, rebind);
@@ -466,14 +467,14 @@ namespace Hxls.Player
         internal void ClickCell(int cell)
         {
             if (!CanPick || intel.Visible || Studio?.Visible == true || actions != battle.Actions ||
-                lesson.Rendered != battle.Tutorial?.Step) return;
+                lesson.Changed(battle)) return;
             if (battle.Map.Network != null) loadout.Select(cell);
             else if (battle.ToggleTower(cell)) SyncTrade();
         }
 
         internal void Advance(double ticks, int hover = -1)
         {
-            if (actions != battle.Actions || lesson.Rendered != battle.Tutorial?.Step)
+            if (actions != battle.Actions || lesson.Changed(battle))
             {
                 if (actions != battle.Actions || battle.IsPaused) debt = 0;
                 Refresh();
@@ -491,8 +492,8 @@ namespace Hxls.Player
                     debt--;
                 }
                 if (battle.State != Phase.Running) buttons.CancelGestures();
-                if (battle.Tutorial != null && (!Trading || battle.IsPaused)) debt = 0;
-                if (!deploymentsChanged && (lesson.Rendered != battle.Tutorial?.Step ||
+                if (battle.TriggerPaused || (battle.Tutorial != null && (!Trading || battle.IsPaused))) debt = 0;
+                if (!deploymentsChanged && (lesson.Changed(battle) ||
                     battle.State != Phase.Running || oldHealth != battle.Health ||
                     oldKills != battle.Defeated || oldSpawned != battle.Spawned || oldBalance != battle.Balance ||
                     oldLife != battle.DeploymentAt(loadout.Selected)?.Life || oldBlocks != battle.Blocks ||

@@ -91,6 +91,7 @@ namespace Hxls.Player
                 lanes.Cancel();
                 ConfigureTutorial();
             });
+            ButtonAction("stage-triggers", "", ConfigureTriggers);
             Bind("save", T("保存", "Save"), () => Save());
             Bind("save-copy", T("另存为新草稿", "Save as new draft"), () => Save(true));
             Bind("test", T("试玩", "Playtest"), Play);
@@ -365,7 +366,12 @@ namespace Hxls.Player
             tutorial.SetEnabled(!d.IsGrid && !canvas.Tracing);
             tutorial.text = (d.Tutorial == null ? T("基础防守教学 · 未启用", "Tutorial · Off")
                 : ProblemText.TutorialState(d)) + "   ›";
-            tutorial.EnableInClassList("blocked", d.Tutorial != null && !d.IsPlayable);
+            tutorial.EnableInClassList("blocked", d.Tutorial != null && ProblemText.NeedsTutorialRepair(d));
+            var triggers = root.Q<Button>("stage-triggers");
+            triggers.style.display = rules.style.display;
+            triggers.SetEnabled(!d.IsGrid && !canvas.Tracing);
+            triggers.text = T($"战斗触发器  ·  {d.Triggers.Count}   ›", $"Battle triggers  ·  {d.Triggers.Count}   ›");
+            triggers.EnableInClassList("blocked", ProblemText.NeedsTriggerRepair(d));
             int balance = d.Rules.InitialBalance, size = d.Rules.DefenderIds.Count;
             rules.text = T($"初始余额 {balance}   ·   守方名册 {size}   ›", $"Balance {balance}   ·   Roster {size}   ›");
             speed.Set(d.TravelTicks, Seconds(d.TravelTicks) + T(" / 格", " / tile"));

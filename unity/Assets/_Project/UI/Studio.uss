@@ -210,8 +210,8 @@
 .studio #settings { flex-shrink: 0; }
 .studio.network #title-divider, .studio.sketch #title-divider { display: none; }
 .studio #stage-rules { margin: 7px 0; height: 32px; color: #86f1d8; }
-.studio #stage-tutorial { margin: 0 0 7px; height: 32px; color: #86f1d8; }
-.studio #stage-tutorial.blocked { color: #ffce9a; border-color: #ad674f; }
+.studio #stage-tutorial, .studio #stage-triggers { margin: 0 0 7px; height: 32px; color: #86f1d8; }
+.studio #stage-tutorial.blocked, .studio #stage-triggers.blocked { color: #ffce9a; border-color: #ad674f; }
 .studio .tutorial-window { height: 88%; padding: 20px; }
 .studio .tutorial-window .heading { margin-bottom: 8px; }
 .studio #tutorial-enable { color: #86f1d8; font-size: 17px; margin-bottom: 10px; }

@@ -17,6 +17,7 @@ namespace Hxls.Editor
 
         public const string SkyreachAsset = "Packages/com.hxls.examples/skyreach.json";
         public const string QuayDrillAsset = "Packages/com.hxls.examples/quay-drill.json";
+        public const string TriggerBridgeAsset = "Packages/com.hxls.examples/trigger-bridge.json";
         public const string MoonhookAsset = "Packages/com.hxls.examples/moonhook.json";
         public const string BreakwaterAsset = "Packages/com.hxls.examples/breakwater.json";
         public const string BellportAsset = "Packages/com.hxls.examples/bellport.json";
@@ -38,12 +39,13 @@ namespace Hxls.Editor
             Stage.Parse(Require<TextAsset>(SkyreachAsset).text);
             Stage.Parse(Require<TextAsset>(MoonhookAsset).text);
             Stage.Parse(Require<TextAsset>(QuayDrillAsset).text);
+            Stage.Parse(Require<TextAsset>(TriggerBridgeAsset).text);
             Stage.Parse(Require<TextAsset>(LanternAsset).text);
             Stage.Parse(Require<TextAsset>(TidegateAsset).text);
             var root = Require<VisualTreeAsset>("Assets/_Project/UI/Hud.uxml").CloneTree();
             foreach (var id in new[] { "battle", "title", "readout", "prompt", "start", "reset", "pace",
                 "workshop", "studio", "catalog", "home-play", "directory", "workspace", "map", "map-title", "settings", "overlay", "test", "save", "open",
-                "stage-rules", "twinwake", "snap", "tool-rail", "loadout", "withdraw", "cancel-selection",
+                "stage-rules", "stage-triggers", "home-units", "twinwake", "snap", "tool-rail", "loadout", "withdraw", "cancel-selection",
                 "battle-controls", "intel-open", "intel-panel", "intel-heading", "intel-summary", "intel-scroll",
                 "intel-filters", "intel-groups", "intel-close", "prev-group", "next-group", "group-label",
                 "edit-plan", "path-add", "trace-apply", "path-flight", "air-straight", "air-assign", "wave-tabs", "spawn-lanes", "squad-path",
@@ -51,7 +53,7 @@ namespace Hxls.Editor
                 "edit-roads", "edit-sites", "site-ground", "site-platform", "site-list", "site-empty", "site-keep" })
                 if (root.Q(id) == null) throw new BuildFailedException("HUD element missing: " + id);
             foreach (var asset in new[] { StageAsset, TwinwakeAsset, PrismAsset, BellportAsset, BreakwaterAsset,
-                SkyreachAsset, LanternAsset, TidegateAsset, MoonhookAsset, QuayDrillAsset })
+                SkyreachAsset, LanternAsset, TidegateAsset, MoonhookAsset, QuayDrillAsset, TriggerBridgeAsset })
                 if (!File.ReadAllText(Scene).Contains(AssetDatabase.AssetPathToGUID(asset)))
                     throw new BuildFailedException("Scene does not reference " + asset);
             Debug.Log("HXLS_VALID " + map.Id + " " + network.Id);

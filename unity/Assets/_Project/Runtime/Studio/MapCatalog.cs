@@ -46,6 +46,7 @@ namespace Hxls.Player
             void New() => dialogs.NewMap(NewMap, FolderPath(Destination));
             ActionKey("home-exit", "", ExitCatalog, "exit");
             root.Q("home-exit").tooltip = T("返回战斗   Esc", "Return to battle   Esc");
+            ActionKey("home-units", T("单位图鉴", "Unit library"), dialogs.ShowUnitLibrary);
             ActionKey("home-new", T("新建关卡", "New map"), New, "new");
             ActionKey("empty-new", T("新建关卡", "New map"), New, "new");
             ActionKey("empty-copy", T("从示例复制", "Copy example"), () =>
@@ -202,6 +203,7 @@ namespace Hxls.Player
             "examples:skyreach" => (T("掠风港", "Skyreach"), T("空中路线与对空", "Air routes & defense")),
             "examples:breakwater" => (T("叠浪堤", "Breakwater"), T("四种波形预设", "Four formations")),
             "examples:quay-drill" => (T("码头演练", "Quay Drill"), T("两种守方，初始 210", "Two units, 210 funds")),
+            "examples:trigger-bridge" => (T("雾灯桥", "Foglight Bridge"), T("开战提示与拦截高亮", "Start hint & block marker")),
             "examples:moonhook" => (T("弦月岬", "Moonhook"), T("四种敌人与战中换防", "Mixed waves & trades")),
             _ => (d.Title, Kind(d))
         };
@@ -236,7 +238,7 @@ namespace Hxls.Player
             else if (folders != null && (scope == All || Destination != folders.Location(key)))
                 subtitle = FolderPath(folders.Location(key));
             Caption(subtitle, "caption");
-            string state = ProblemText.TutorialState(d, scope == Examples && d.Id == "examples:quay-drill");
+            string state = ProblemText.CatalogStatus(d, scope == Examples && d.Id == "examples:quay-drill");
             Caption(state, "tutorial-state");
             cards.Add(card);
             void Select()
