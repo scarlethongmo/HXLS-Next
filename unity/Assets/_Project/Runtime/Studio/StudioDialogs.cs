@@ -24,13 +24,18 @@ namespace Hxls.Player
             workspace = root.Q("workspace");
         }
 
-        private void Show(string title, bool wide = false)
+        private void OpenOverlay()
         {
             Visible = true;
             overlay.Clear();
             overlay.style.display = DisplayStyle.Flex;
             workspace.SetEnabled(false);
             catalog.SetEnabled(false);
+        }
+
+        private void Show(string title, bool wide = false)
+        {
+            OpenOverlay();
             window = new VisualElement();
             window.AddToClassList("window");
             if (wide) window.AddToClassList("wide");
@@ -50,6 +55,8 @@ namespace Hxls.Player
             overlay.style.display = DisplayStyle.None;
             workspace.SetEnabled(true);
             catalog.SetEnabled(true);
+            restoreFocus?.Focus();
+            restoreFocus = null;
         }
 
         private void Body(VisualElement content) => window.Insert(window.childCount - 1, content);

@@ -19,7 +19,7 @@ namespace Hxls.Simulation
             {
                 var spawn = wave.Departures[waveSpawned++];
                 var route = network.Routes[spawn.Route];
-                runners.Add(new Runner(++lastInstance, ++Spawned, spawn.Enemy,
+                Spawn(new Runner(++lastInstance, ++Spawned, spawn.Enemy,
                     route.PositionAt(0, spawn.Lateral), route, routeStops[spawn.Route], spawn.Lateral));
             }
         }
@@ -29,11 +29,12 @@ namespace Hxls.Simulation
             var network = Map.Network;
             if (network == null)
             {
-                if (Spawned == Map.WaveSize) State = Phase.Victory;
-                return;
+                if (Spawned != Map.WaveSize) return;
             }
-            if (waveSpawned != network.Waves[WaveIndex].Count) return;
-            if (WaveIndex + 1 == network.Waves.Count) State = Phase.Victory;
+            else if (waveSpawned != network.Waves[WaveIndex].Count) return;
+
+            RecordFact(BattleFactKind.WaveCleared, Tick);
+            if (network == null || WaveIndex + 1 == network.Waves.Count) State = Phase.Victory;
             else
             {
                 WaveIndex++;
@@ -89,6 +90,7 @@ namespace Hxls.Simulation
                     ? int.MaxValue : Tick + defender.Unit.HoldTicks + 1;
                 if (defender.Unit.Role == DefenderRole.Duelist) defender.PrepareDuel(Tick);
                 Blocks++;
+                RecordFact(BattleFactKind.Blocked, Tick + 1, defender, unit);
                 break;
             }
         }

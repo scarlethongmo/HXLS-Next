@@ -32,7 +32,8 @@ namespace Hxls.Player
             button.RegisterCallback<PointerDownEvent>(evt =>
             {
                 if (evt.button != 0) return;
-                pressed = IgnoreMultiClick && evt.clickCount > 1 && button.name != "pace" ? -1 : revision;
+                pressed = (IgnoreMultiClick || button.name == "lesson-confirm") &&
+                    evt.clickCount > 1 && button.name != "pace" ? -1 : revision;
             }, TrickleDown.TrickleDown);
             button.RegisterCallback<NavigationSubmitEvent>(_ => pressed = revision, TrickleDown.TrickleDown);
             button.clicked += () =>

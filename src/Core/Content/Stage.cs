@@ -21,6 +21,7 @@ namespace Hxls.Content
         public int TravelTicks => snapshot.TravelTicks;
         public StageRules Rules => snapshot.Rules;
         public TutorialPlan Tutorial => snapshot.Tutorial;
+        public IReadOnlyList<TriggerRule> Triggers => snapshot.Triggers;
         public int Health => snapshot.Health;
 
         public Stage(StageDraft draft)
@@ -29,7 +30,7 @@ namespace Hxls.Content
             if (!draft.LayoutReady)
                 throw new InvalidDataException(draft.Network != null ? "A network needs at least one deployment site" :
                     draft.Sketch == null ? "route needs two or more cells" : $"Road sketch is incomplete: {draft.Sketch.Issue}");
-            if (draft.Tutorial != null)
+            if (draft.Tutorial != null || draft.Triggers.Count != 0)
             {
                 var problems = DraftDiagnostics.Inspect(draft);
                 if (problems.Count != 0)

@@ -47,6 +47,11 @@ namespace Hxls.Player
         internal void Locate(DraftProblem problem)
         {
             canvas.EndLink();
+            if (ProblemText.IsTrigger(problem))
+            {
+                ConfigureTriggers();
+                return;
+            }
             if (problem.FieldPath == "rules.defenders" || problem.FieldPath == "rules.initialBalance")
             {
                 dialogs.EditRules(Editor, RefreshConfiguration, problem);

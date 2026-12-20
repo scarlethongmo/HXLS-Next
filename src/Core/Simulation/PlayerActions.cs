@@ -4,7 +4,8 @@ namespace Hxls.Simulation
 {
     public enum PlayerActionKind
     {
-        ViewIntel, ConfirmStart, SelectSite, CancelSelection, Deploy, Withdraw, AdvanceTutorial, InspectGuard
+        ViewIntel, ConfirmStart, SelectSite, CancelSelection, Deploy, Withdraw, AdvanceTutorial, InspectGuard,
+        ConfirmTrigger
     }
     public enum PlayerActionIssue
     {
@@ -91,6 +92,9 @@ namespace Hxls.Simulation
             }
             return new PlayerActionResult(this, kind, issue, intel);
         }
+
+        public PlayerActionResult ConfirmTrigger(TriggerNotice expected) =>
+            new PlayerActionResult(this, PlayerActionKind.ConfirmTrigger, battle.ConfirmTrigger(this, expected));
 
         public PlayerActionResult AdvanceTutorial(TutorialStep expected)
         {

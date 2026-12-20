@@ -28,6 +28,7 @@ namespace Hxls.Simulation
             if (Tick < actor.ImpactTick) return;
             actor.EndAttack();
             int amount = target.TakeHit(actor.Stats);
+            if (amount > 0) RecordFact(BattleFactKind.Hit, Tick + 1, actor, target, amount);
             if (target is Runner victim)
             {
                 if (victim.Life == 0) Defeated++;
@@ -127,6 +128,7 @@ namespace Hxls.Simulation
             for (int i = runners.Count - 1; i >= 0; i--)
                 if (runners[i].Life == 0)
                 {
+                    RecordFact(BattleFactKind.Destroyed, Tick + 1, runners[i]);
                     RemoveRunner(runners[i]);
                     runners.RemoveAt(i);
                 }

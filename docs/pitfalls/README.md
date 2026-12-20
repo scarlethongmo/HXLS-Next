@@ -39,6 +39,10 @@
 | 桌面合成键无反应，组件测试却通过 | 记录版本、焦点、输入路径和实际画面。实体键、桌面合成、Unity 虚拟设备分别验收。4.1 实体 F5 与 Esc、4.2 实体 F5 和快速双击、4.4 岔口哨所实体 F5 试玩和 R 教学重试有确认。只覆盖实际确认的组合 | 改[输入宿主](../../unity/Assets/_Project/Runtime/TidewayPlayer.cs)时按[证据层次](../specs/verification.md)复测。工具拦截的按键列为未测，不推断根因 |
 | 4.4 英文 960 × 600。窗口高度缩小 48，首页画布却缩小了 65，Core 与图标分行。定位规则后，选中的 119 难以辨认 | 统计栏新增状态后换行，额外占用 17。缩紧分隔，图例只在整组之间换行，输入框选区保留文字对比度 | 改[目录](../../unity/Assets/_Project/Runtime/Studio/MapCatalog.cs)时保留[原缩放断言](../../unity/Assets/_Project/Runtime/WorkbenchSmoke.cs)，同时看 `authored-home.png` 和 `authored-rules.png`，核实位置与文字 |
 
+### 加入常驻按钮后，敌人卡只剩半行
+
+4.6 在地图属性下另加一行，英文 960 × 600 的编排页切到空中组时，攻击机按钮中心落在滚动区域外，实际拾取到了检查器。把教学与触发器并排，保留原按钮命中检查。以后新增常驻入口时，用[敌种切换](../../unity/Assets/_Project/Runtime/EnemySmoke.cs)核对窄屏最后一行和滚动裁切，别只看新入口本身。单独验证控件和无画面回放都可能漏掉这个问题。
+
 <a id="verification"></a>
 ## 验收失败，先看测到了什么
 

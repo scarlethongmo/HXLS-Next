@@ -73,6 +73,7 @@
                 <ui:VisualElement class="separator" />
                 <ui:Label name="home-page" class="subtle" />
                 <ui:VisualElement class="spacer" />
+                <ui:Button name="home-units" />
                 <ui:Button name="home-new" class="accent" />
             </ui:VisualElement>
             <ui:VisualElement class="catalog-body">
@@ -221,7 +222,10 @@
                     </ui:VisualElement>
                     <ui:TextField name="map-title" />
                     <ui:Button name="stage-rules" />
-                    <ui:Button name="stage-tutorial" />
+                    <ui:VisualElement name="stage-guidance">
+                        <ui:Button name="stage-tutorial" />
+                        <ui:Button name="stage-triggers" />
+                    </ui:VisualElement>
                     <ui:VisualElement name="title-divider" class="divider" />
                     <ui:VisualElement name="plan-panel" class="plan-only">
                         <ui:VisualElement name="paths-panel">

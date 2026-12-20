@@ -39,16 +39,38 @@ namespace Hxls.Player
             _ => T("地图数据无效。请检查格式和字段，或恢复备份。", "Invalid map. Check the format and fields or restore a backup.")
         };
 
+        public static bool IsTrigger(DraftProblem problem) =>
+            problem.FieldPath?.StartsWith("triggers", StringComparison.Ordinal) == true;
+
+        public static string Advice(DraftProblem problem) => IsTrigger(problem)
+            ? T("打开战斗触发器，检查事件和站位引用，重新选择目标或移除这一条。",
+                "Open Battle triggers, check the event and site, then choose a valid site or remove the rule.")
+            : Advice(problem.Code);
+
         public static string TutorialState(StageDraft draft, bool originalDrill = false)
         {
             if (draft.Tutorial == null && !originalDrill) return T("普通图", "Free play");
-            return draft.IsPlayable ? T("可选教学", "Tutorial optional") : T("教学待修", "Fix tutorial");
+            return NeedsTutorialRepair(draft) ? T("教学待修", "Fix tutorial") : T("可选教学", "Tutorial optional");
+        }
+
+        public static bool NeedsTutorialRepair(StageDraft draft) => !draft.IsPlayable &&
+            (draft.Triggers.Count == 0 || !DraftDiagnostics.Inspect(draft).All(IsTrigger));
+
+        public static bool NeedsTriggerRepair(StageDraft draft) =>
+            draft.Triggers.Count != 0 && !draft.IsPlayable && DraftDiagnostics.Inspect(draft).Any(IsTrigger);
+
+        public static string CatalogStatus(StageDraft draft, bool originalDrill)
+        {
+            if (draft.Triggers.Count == 0) return TutorialState(draft, originalDrill);
+            if (NeedsTriggerRepair(draft)) return T("触发器待修", "Fix triggers");
+            if (draft.Tutorial == null) return T("含战斗触发器", "Battle triggers");
+            return draft.IsPlayable ? T("教学与触发器", "Tutorial + triggers") : TutorialState(draft);
         }
 
         public static string First(StageDraft draft)
         {
             var problem = DraftDiagnostics.Inspect(draft)[0];
-            return (problem.FieldPath == null ? "" : problem.FieldPath + "  ·  ") + Advice(problem.Code);
+            return (problem.FieldPath == null ? "" : problem.FieldPath + "  ·  ") + Advice(problem);
         }
 
         // Display identifiers, never arbitrary paths, control sequences or unbounded input.
@@ -92,19 +114,21 @@ namespace Hxls.Player
 
         private static string FileAdvice(DraftProblem problem)
         {
+            if (IsTrigger(problem)) return T("请检查 v10 的触发器列表、唯一标识、站位条件和提示文本。",
+                "Check the v10 trigger list, unique IDs, site conditions and hint text.");
             if (problem.Code != DraftProblemCode.InvalidData) return Advice(problem.Code);
             string field = problem.FieldPath;
             if (field == "tutorial" || field?.StartsWith("tutorial.", StringComparison.Ordinal) == true)
-                return T("仅 v9 路网支持教学。tutorial 和九个字段各一次，无额外字段。引用用本图 ID，未指定用 null。",
-                    "Only v9 roads support tutorial. Include it and all nine fields once, no extras. Use local IDs or null for unset anchors.") + " " + NoteAdvice;
+                return T("v9 和 v10 路网支持教学。tutorial 和九个字段各一次，无额外字段。引用用本图 ID，未指定用 null。",
+                    "Use a v9 or v10 road map. Include tutorial and all nine fields once, no extras. Use local IDs or null for unset anchors.") + " " + NoteAdvice;
             if (field == "rules.initialBalance")
                 return T("initialBalance 必须且只能出现一次。", "Include initialBalance exactly once. ") + BalanceAdvice;
             if (field == "rules.defenders" || field?.StartsWith("rules.defenders[", StringComparison.Ordinal) == true)
                 return T($"defenders 必须且只能出现一次，包含 1–{StageRules.Default.DefenderIds.Count} 个不重复的合法守方 ID。",
                     $"Include defenders exactly once with 1–{StageRules.Default.DefenderIds.Count} distinct valid defender IDs.");
             if (field == "rules" || field?.StartsWith("rules.", StringComparison.Ordinal) == true)
-                return T("版本 8 和 9 的路网需要 rules，且只含 initialBalance 和 defenders，各一次。",
-                    "Both v8 and v9 road maps require rules. Include initialBalance and defenders exactly once and no other fields.");
+                return T("版本 8–10 的路网需要 rules，且只含 initialBalance 和 defenders，各一次。",
+                    "Road maps v8–v10 require rules. Include initialBalance and defenders exactly once and no other fields.");
             return Advice(problem.Code);
         }
 
@@ -186,7 +210,7 @@ namespace Hxls.Player
                     string advice = problem.Code == DraftProblemCode.GridTooShort
                         ? draft.Route.Count == 0 ? T("尚无路线。点击方格放置入口，再拖到相邻格。", "Empty path. Place an entry and drag to the next tile.")
                             : T("只有入口。选择相邻格作为核心。", "Entry only. Draw to an adjacent tile for the core.")
-                        : ProblemText.Advice(problem.Code);
+                        : ProblemText.Advice(problem);
                     Choice(list, "issue-" + list.childCount, location, advice, () => locate(problem));
                 }
             }
