@@ -4,7 +4,7 @@ using UnityEngine.UIElements;
 
 namespace Hxls.Player
 {
-    internal static class PlayerText
+    public static class PlayerText
     {
         private static bool chinese;
         public static string T(string zh, string en) => chinese ? zh : en;

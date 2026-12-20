@@ -5,7 +5,7 @@ using UnityEngine.UIElements;
 namespace Hxls.Player
 {
     // Resolution-independent marks shared by the tools, route and miniature previews.
-    internal static class StudioArt
+    public static class StudioArt
     {
         public static readonly Color Mint = new Color32(103, 237, 201, 255);
         public static readonly Color Coral = new Color32(255, 145, 111, 255);

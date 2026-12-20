@@ -1,6 +1,17 @@
 {
   "name": "Hxls.EditMode.Tests",
-  "references": ["Hxls.Editor", "Hxls.Player", "Hxls.Simulation", "Hxls.Content", "Hxls.Storage"],
-  "includePlatforms": ["Editor"],
-  "optionalUnityReferences": ["TestAssemblies"]
+  "references": [
+    "Hxls.Editor",
+    "Hxls.Player",
+    "Hxls.Simulation",
+    "Hxls.Storage",
+    "Hxls.Content",
+    "Hxls.SharedUI"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ]
 }

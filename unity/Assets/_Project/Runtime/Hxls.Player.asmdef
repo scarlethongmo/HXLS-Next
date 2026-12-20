@@ -4,6 +4,7 @@
     "Hxls.Content",
     "Hxls.Simulation",
     "Hxls.Storage",
-    "Unity.InputSystem"
+    "Unity.InputSystem",
+    "Hxls.SharedUI"
   ]
 }

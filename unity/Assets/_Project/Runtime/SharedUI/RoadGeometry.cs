@@ -5,7 +5,7 @@ namespace Hxls.Player
 {
     // Drawing and picking share the same definition of an overpass. Never infer
     // connectivity here. Endpoints, collinear roads and near misses are excluded.
-    internal static class RoadGeometry
+    public static class RoadGeometry
     {
         public static bool Crossing(IReadOnlyList<Waypoint> points, Road first, Road second, out float fraction)
         {

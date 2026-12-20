@@ -1,0 +1,6 @@
+{
+  "name": "Hxls.SharedUI",
+  "references": [
+    "Hxls.Content"
+  ]
+}
