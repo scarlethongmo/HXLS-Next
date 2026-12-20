@@ -7,6 +7,17 @@ from itertools import zip_longest
 from common import read, require
 
 
+def inspection_summary(name, path):
+    lines = read(path).splitlines()
+    if name == "Docs":
+        matches = [line for line in lines if line.startswith("Docs OK.")]
+        require(len(matches) == 1, "文档自检缺少结束记录")
+        return matches[0]
+    matches = [s for s in lines if re.fullmatch(r"Ran [1-9]\d* tests? in [0-9.]+s", s)]
+    require(name == "Tools" and len(matches) == 1 and lines[-1] == "OK", "工具自测为空、跳过或未通过")
+    return matches[0] + " · OK"
+
+
 def tests(path):
     if path.suffix.lower() == ".trx":
         return trx(ET.parse(path).getroot())

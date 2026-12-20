@@ -1,5 +1,6 @@
 """Fast offline tests. All written fixtures are disposable and live under this tree's local/."""
-from contextlib import nullcontext
+from contextlib import nullcontext, redirect_stderr, redirect_stdout
+from io import StringIO
 from copy import deepcopy
 import json
 import os
@@ -16,7 +17,7 @@ import capture
 from common import Invalid, digest, git, load, local, rel, unity_only
 from evidence import failed_source, read_run, steps_for
 from gallery import select, window
-from results import case_delta, cli_delta, core_output, editmode, first_diff, trx
+from results import case_delta, cli_delta, core_output, editmode, first_diff, inspection_summary, trx
 from review import compare_names
 from traces import markers, same_rows
 from workflow import classify, in_scope, workers
@@ -65,6 +66,13 @@ class Scratch(unittest.TestCase):
 
 
 class InputTests(Scratch):
+    def test_no_empty_tool_run_or_skips(self):
+        for text in ("Ran 0 tests in 0.020s\n\nOK\n", "Ran 2 tests in 0.01s\n\nOK (skipped=1)\n"):
+            with self.assertRaises(Invalid):
+                inspection_summary("Tools", self.put("Tools.txt", text))
+        with self.assertRaises(Invalid):
+            inspection_summary("Docs", self.put("Docs.txt", "no result"))
+
     def test_trx_identity_and_parameters(self):
         self.assertEqual(trx(ET.fromstring(TRX)), ["Demo.Tests.Count.Value(1)"])
         for old, new in [('executionId="x"', 'executionId="z"'), ('outcome="Passed"', 'outcome="Failed"'),
@@ -240,7 +248,10 @@ class CaptureTests(Scratch):
                 patch("capture.LOCAL", self.folder / "live"), patch("capture.idle"), \
                 patch("capture.unity_lock", return_value=nullcontext()), patch("capture.assert_state"), \
                 patch("capture.directory", return_value=out):
-            return capture.execute(report, sequence, reuse)
+            with redirect_stdout(StringIO()) as stdout, redirect_stderr(StringIO()):
+                path = capture.execute(report, sequence, reuse)
+            self.assertEqual(stdout.getvalue(), "")
+            return path
 
     def test_failure_fresh_retry_and_review(self):
         self.failure = "English"

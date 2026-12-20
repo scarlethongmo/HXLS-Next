@@ -54,12 +54,14 @@ python -B tools/acceptance run --base $base --head $head --branch $branch
 `plan` 生成影响清单及 V、K 卡。`run` 默认预检，要求当前登记树干净且分支、提交符合预期。确认执行范围后使用相同参数加 `--execute`，如需升档则两次都指定相同档位。执行只调用当前树的工程命令，使用标准构建和日志目录。先归档仍需保留的未封存现场。遇忙、工作树变化或失败就停止，保留现场，不回滚用户修改。
 
 ~~~powershell
-python -B tools/acceptance run --base $base --head $head --branch $branch --execute
+$capture = python -B tools/acceptance run --base $base --head $head --branch $branch --execute | ConvertFrom-Json
+if ($capture.state -ne 'OK') { throw "保留失败报告 $($capture.report) 和摘要 $($capture.sha256)" }
+$report = $capture.report
 python -B tools/acceptance review $report --before $previous --check-build
 python -B tools/acceptance review $report --before $previous --workers local/round/workers.json --window local/round/mouse --final $final
 ~~~
 
-`run` 在 `local/acceptance/executions/` 下逐次归档，输出原始报告相对 `local/` 的路径和摘要。命令行路径从仓库根传入，如 `$report = 'local/acceptance/executions/某轮/report.json'`。`$previous` 和 `$report` 都可用原始报告或下文的清单。`--check-build` 在普通窗口前比对本机六项构建摘要，适用于有构建指纹的报告。`--final` 只接受实测后逐提交仅有文档变化的后代。缺少比较对象、窗口或定稿时省略相应参数，报告会写明范围。
+`run` 在 `local/acceptance/executions/` 下逐次归档，进度写入标准错误流，标准输出是含仓库相对路径和摘要的 JSON。命令行路径从仓库根传入，如 `$report = 'local/acceptance/executions/某轮/report.json'`。`$previous` 和 `$report` 都可用原始报告或下文的清单。`--check-build` 在普通窗口前比对本机六项构建摘要，适用于有构建指纹的报告。`--final` 只接受实测后逐提交仅有文档变化的后代。缺少比较对象、窗口或定稿时省略相应参数，报告会写明范围。
 
 `plan`、`workers`、`review` 每次在 `local/acceptance/results/` 下新建一份 `index.html`、`handoff.md`、`result.json`。指定 `--stdout` 只输出 JSON。退出码 0 表示所请求的机器核对完成，1 表示证据错误或执行失败，2 表示需要复核或命令参数错误。以输出中的 `OK`、`FAIL`、`REVIEW` 和错误说明为准。草稿不自动签收或更改工作流状态。发现未暂存的移动端渲染资产迁移时单列复核，保留差异。参见[常见误判](../pitfalls/README.md#verification)。
 

@@ -3,7 +3,7 @@ from pathlib import Path
 
 from common import (ROOT, changes, check_hash, digest, docs_only, git, load, local,
                     read, rel, require, revision, unity_only)
-from results import core_output, tests
+from results import core_output, inspection_summary, tests
 from workflow import LEVELS, TIERS
 
 
@@ -192,20 +192,21 @@ def read_run(spec):
     expected = steps_for(level, d.get("Narrow", "English" in d["Steps"]),
                          d.get("ExtraViews", False), "ReusedCore" in d["Steps"])
     require(d["Steps"] in (expected, expected + ["Compare"]), "执行序列与报告不符")
+    checks = {}
     if d["Schema"] == 3:
         require(d["CleanAfter"] and d["Level"] == d["Plan"]["level"]
                 and d["Plan"]["head"] == d["Head"] and d["Plan"]["base"] == d["Base"],
                 "收尾状态、基线或验证级别不符")
-        for key in ("Docs", "Tools"):
-            if key + ".txt" in d["Artifacts"]:
-                artifact(path.parent, key + ".txt", d)
+        for key, applies in (("Docs", docs_only), ("Tools", lambda p: p.startswith("tools/acceptance/"))):
+            if any(applies(p) for p in d["Plan"]["touched"]) or key + ".txt" in d["Artifacts"]:
+                checks[key] = inspection_summary(key, artifact(path.parent, key + ".txt", d))
     final = spec.get("final", d["Head"])
     tail = changes(d["Head"], final) if final != d["Head"] else []
     changed = [p for p in tail if not docs_only(p)]
     require(not changed, f"实测后仍有非文档变更，不能沿用 {changed}")
     data = {"base": d["Base"], "head": d["Head"], "branch": d["Branch"], "main": d["Main"],
             "level": level, "steps": d["Steps"], "report": rel(path), "final": final, "postDocs": tail,
-            "limits": [], "notes": spec.get("notes", [])}
+            "checks": checks, "limits": [], "notes": spec.get("notes", [])}
     if "handoff" in spec:
         proof = source(spec["handoff"])
         require(d["Head"] in read(proof), "交接与实测版本不符")

@@ -15,7 +15,7 @@ import time
 from common import (LOCAL, ROOT, check_hash, digest, docs_only, git, local, read, rel, require)
 from evidence import failed_source, steps_for
 from reporting import directory
-from results import core_output, tests
+from results import core_output, inspection_summary, tests
 from traces import inspect_views, previews, same_rows
 from workflow import registered
 from workspace import assert_state, build_hashes, preflight, unlinked
@@ -86,7 +86,7 @@ def prepare(proposal, branch, reuse=None, sha=None):
 
 
 def launch(folder, name, args):
-    print("运行", name, flush=True)
+    print("运行", name, file=sys.stderr, flush=True)
     with (folder / (name + ".txt")).open("xb") as log:
         proc = subprocess.run(args, cwd=ROOT, env=dict(os.environ, DOTNET_CLI_UI_LANGUAGE="en-US"),
                               stdout=log, stderr=subprocess.STDOUT)
@@ -159,7 +159,7 @@ def hashes(folder):
 
 def execute(report, sequence, reuse=None):
     folder = directory("executions")
-    print("原始记录", folder, flush=True)
+    print("原始记录", folder, file=sys.stderr, flush=True)
     start = time.monotonic()
     report["StartedUtc"] = datetime.now(timezone.utc).isoformat()
     stage = "Inspect"
@@ -175,6 +175,10 @@ def execute(report, sequence, reuse=None):
                     if any(p.startswith("tools/acceptance/") for p in paths):
                         require(not launch(folder, "Tools", [sys.executable, "-B", "-m", "unittest",
                                                             "discover", "-s", "tools/acceptance"]), "工具自测失败")
+                    for key in ("Docs", "Tools"):
+                        check = folder / (key + ".txt")
+                        if check.is_file():
+                            inspection_summary(key, check)
                 elif stage in ("Core", "ReusedCore"):
                     capture_core(folder, report, reuse)
                 else:

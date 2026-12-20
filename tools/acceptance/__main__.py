@@ -8,7 +8,7 @@ import time
 sys.dont_write_bytecode = True
 
 from capture import execute, prepare
-from common import digest, git, load, local, rel, require
+from common import ROOT, digest, git, load, local, rel, require
 from evidence import specification
 from reporting import write_draft
 from review import review_run
@@ -64,7 +64,7 @@ def run_command(args):
             return {"plan": impact, "sequence": sequence, "dryRun": True, "metas": report["MetaCount"],
                     "reusedCore": report.get("ReusedCore"), "changed": report.get("ChangedSinceOriginal")}
         path = execute(report, sequence, reuse)
-        return {"report": rel(path), "sha256": digest(path), "steps": report["Steps"],
+        return {"report": path.relative_to(ROOT).as_posix(), "sha256": digest(path), "steps": report["Steps"],
                 "errors": [report["Error"]] if report["ExitCode"] else []}
     path = cli_path(args.input)
     if args.command == "workers":
@@ -88,6 +88,8 @@ def run_command(args):
 
 
 def main():
+    if not sys.stdout.isatty():
+        sys.stdout.reconfigure(encoding="utf-8")
     args = arguments()
     start = time.perf_counter()
     try:

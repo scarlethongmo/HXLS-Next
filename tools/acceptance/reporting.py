@@ -43,7 +43,7 @@ def sections(result):
         if run["postDocs"]:
             ids.append("实测后只改文档 " + "、".join(run["postDocs"]))
         yield "适用范围", ids
-        rows = []
+        rows = [f"{k}　{v}" for k, v in run["checks"].items()]
         if "net" in run:
             rows.extend([f".NET {run['net']['count']} 项（{run['net']['basis']}），CLI {len(run['cli'])} 组",
                          f"Core 来源 {run['coreHead']}，回放 {run['trace']['lines']} 行"])
@@ -107,6 +107,8 @@ def links(result, folder):
     for label, key in (("交接原件", "handoff"), ("Core 原始输出", "coreSource")):
         if key in run:
             yield label, link(folder, run[key])
+    for key in run.get("checks", {}):
+        yield key + " 原件", link(folder, run["report"].rsplit("/", 1)[0] + "/" + key + ".txt")
     for i, row in enumerate(run.get("history", []), 1):
         yield f"第 {i} 轮 {row['result']}", link(folder, row["path"])
     if result.get("comparison"):
