@@ -43,7 +43,9 @@ namespace Hxls.Editor
             var root = Require<VisualTreeAsset>("Assets/_Project/UI/Hud.uxml").CloneTree();
             foreach (var id in new[] { "battle", "title", "readout", "prompt", "start", "reset", "pace",
                 "workshop", "studio", "catalog", "home-play", "directory", "workspace", "map", "map-title", "settings", "overlay", "test", "save", "open",
-                "stage-rules", "twinwake", "snap", "tool-rail", "loadout", "withdraw", "prev-group", "next-group", "group-label",
+                "stage-rules", "twinwake", "snap", "tool-rail", "loadout", "withdraw", "cancel-selection",
+                "battle-controls", "intel-open", "intel-panel", "intel-heading", "intel-summary", "intel-scroll",
+                "intel-filters", "intel-groups", "intel-close", "prev-group", "next-group", "group-label",
                 "edit-plan", "path-add", "trace-apply", "path-flight", "air-straight", "air-assign", "wave-tabs", "spawn-lanes", "squad-path",
                 "pattern-single", "pattern-pairs", "pattern-alternating", "pattern-scatter", "pattern-reroll",
                 "edit-roads", "edit-sites", "site-ground", "site-platform", "site-list", "site-empty", "site-keep" })

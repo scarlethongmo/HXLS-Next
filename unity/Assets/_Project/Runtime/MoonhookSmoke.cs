@@ -94,16 +94,41 @@ namespace Hxls.Player
                 yield return Press(Key.F5);
                 var trial = host.ActiveBattle;
                 Require(!host.Studio.Visible && trial.Map.Id == original.Id, "F5 starts the edited map");
+                yield return Press(Key.F5);
+                Require(host.ActiveBattle == trial && trial.State == Phase.Planning && trial.Tick == 0 &&
+                    !trial.Actions.OpeningIntelViewed, "F5 in a trial never confirms or views");
                 Tap("slot-0");
                 yield return null;
                 Tap("unit-guard");
                 Require(trial.Balance == 300, "paid before keyboard reset");
+                Tap("intel-open");
+                yield return null;
+                Require(trial.Actions.OpeningIntelViewed && !root.Q("start").enabledInHierarchy,
+                    "intel open before reset");
                 yield return Press(Key.R);
                 Require(host.ActiveBattle != trial && host.ActiveBattle.Map == trial.Map &&
-                    host.ActiveBattle.Balance == 400 && host.ActiveBattle.DeploymentOrder.Count == 0,
+                    host.ActiveBattle.Balance == 400 && host.ActiveBattle.DeploymentOrder.Count == 0 &&
+                    !host.ActiveBattle.Actions.OpeningIntelViewed && root.Q("start").enabledInHierarchy,
                     "R restores an empty trial");
+                var held = root.Q<Button>("unit-guard");
+                var point = held.worldBound.center;
+                Require(root.panel.Pick(point) == held, "guard card before keyboard reset");
+                Event Mouse(EventType type) => new Event { type = type, button = 0, mousePosition = point, clickCount = 1 };
+                using (var down = PointerDownEvent.GetPooled(Mouse(EventType.MouseDown))) held.SendEvent(down);
+                var previous = host.ActiveBattle;
+                yield return Press(Key.R);
+                using (var up = PointerUpEvent.GetPooled(Mouse(EventType.MouseUp))) held.SendEvent(up);
+                var fresh = host.ActiveBattle;
+                Require(fresh != previous && held.panel == null && fresh.DeploymentOrder.Count == 0 &&
+                    fresh.Balance == 400 && previous.DeploymentOrder.Count == 0, "R retires a held purchase");
+                Tap("intel-open");
+                yield return Press(Key.Escape);
+                Require(!host.Studio.Visible && host.ActiveBattle == fresh && fresh.State == Phase.Planning &&
+                    root.Q("intel-panel").resolvedStyle.display == DisplayStyle.None &&
+                    root.focusController.focusedElement == root.Q("intel-open"), "first Esc only closes intel");
                 yield return Press(Key.Escape);
                 Require(host.Studio.Visible && Editor.Current == original && !Editor.Dirty, "Esc returns to editor");
+                Debug.Log("HXLS_INTEL_KEYS Passed F5=planning R=clear Esc=panel,editor");
                 Debug.Log("HXLS_KEYS Passed play=F5 reset=R editor=Esc");
             }
             finally

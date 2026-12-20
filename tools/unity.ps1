@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Validate','Test','Build','Smoke','Preview','Studio')]
+    [ValidateSet('Validate','Test','Build','Smoke','Preview','Studio','Actions')]
     [string] $Task = 'Validate',
     [string] $Editor = $env:UNITY_EDITOR,
     [switch] $English,
@@ -14,8 +14,10 @@ $root = Split-Path $PSScriptRoot -Parent
 $project = Join-Path $root 'unity'
 $version = ((Get-Content "$project/ProjectSettings/ProjectVersion.txt" -TotalCount 1) -split ' ')[1]
 $working = $root
+$studio = $Task -in 'Studio','Actions'
+$player = $studio -or $Task -in 'Smoke','Preview'
 if ($PlayerDirectory) {
-    if ($Task -notin 'Smoke','Preview','Studio') { throw 'PlayerDirectory is for standalone player checks only.' }
+    if (!$player) { throw 'PlayerDirectory is for standalone player checks only.' }
     # Resolve assets and write logs beside an extracted build, never against repository examples.
     $working = (Get-Item -LiteralPath $PlayerDirectory).FullName
     if (!(Test-Path -LiteralPath "$working/HxlsNext.exe" -PathType Leaf)) { throw 'Expected an extracted player.' }
@@ -24,17 +26,18 @@ $logs = Join-Path $working 'local'
 New-Item -ItemType Directory -Force -Path $logs | Out-Null
 $log = Join-Path $logs "$Task.log"
 $results = Join-Path $logs 'EditMode.xml'
-if ($Task -in 'Smoke','Preview','Studio') {
+if ($player) {
     $program = if ($PlayerDirectory) { Join-Path $working 'HxlsNext.exe' } else { Join-Path $root 'builds/Windows/HxlsNext.exe' }
     if (!(Test-Path -LiteralPath $program)) { throw 'Build the Windows player first.' }
     $arguments = @('-batchmode','-nographics','-hxlsSmoke')
     if ($Task -eq 'Preview') {
         $arguments = @('-force-d3d11','-screen-width','1080','-screen-height','675','-screen-fullscreen','0','-hxlsSmoke','-hxlsPreview')
-    } elseif ($Task -eq 'Studio') {
+    } elseif ($studio) {
         if ($StudioWidth -lt 1 -or $StudioHeight -lt 1) { throw 'Window dimensions must be positive.' }
         $arguments = @('-force-d3d11','-screen-width',$StudioWidth,'-screen-height',$StudioHeight,'-screen-fullscreen','0','-hxlsStudioSmoke','-hxlsPreview')
     }
-    if ($Task -eq 'Studio' -and $Headless) { $arguments = @('-batchmode','-nographics','-hxlsStudioSmoke') }
+    if ($studio -and $Headless) { $arguments = @('-batchmode','-nographics','-hxlsStudioSmoke') }
+    if ($Task -eq 'Actions') { $arguments += '-hxlsActionsOnly' }
     if ($English) { $arguments += '-hxlsEnglish' }
 } else {
     if (!$Editor) {
@@ -64,7 +67,7 @@ if ($Task -in 'Smoke','Preview','Studio') {
 $arguments += @('-logFile',('"{0}"' -f $log))
 $started = [DateTime]::UtcNow
 $process = Start-Process -FilePath $program -ArgumentList $arguments -WorkingDirectory $working -WindowStyle Hidden -PassThru
-$timeout = if ($Task -in 'Smoke','Preview','Studio') { 60000 } else { 1800000 }
+$timeout = if ($player) { 60000 } else { 1800000 }
 if (!$process.WaitForExit($timeout)) { throw "$Task timed out. Inspect PID $($process.Id) and $log" }
 if ($process.ExitCode -ne 0) {
     if (Test-Path $log) { Get-Content $log -Tail 30 }
@@ -78,7 +81,8 @@ if ($Task -eq 'Test') {
         [int]$summary.passed -ne [int]$summary.total) { throw "Check $results" }
     Write-Host "Passed $($summary.passed) EditMode tests."
 } else {
-    $marker = @{Validate='HXLS_VALID'; Build='HXLS_BUILT'; Smoke='HXLS_SMOKE Victory tick=395 defeated=8 health=3'; Preview='HXLS_PREVIEW'; Studio='HXLS_STUDIO Passed'}[$Task]
+    $actionsMarker = 'HXLS_ACTIONS Passed sites=3 direct=1 intel=1 groups=4 north=3,4 south=0,4'
+    $marker = @{Validate='HXLS_VALID'; Build='HXLS_BUILT'; Smoke='HXLS_SMOKE Victory tick=395 defeated=8 health=3'; Preview='HXLS_PREVIEW'; Studio='HXLS_STUDIO Passed'; Actions=$actionsMarker}[$Task]
     if (!(Select-String -Path $log -Pattern $marker -SimpleMatch -Quiet)) { throw "Missing $marker in $log" }
     if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_CATALOG Passed' -SimpleMatch -Quiet)) {
         throw "Map library regression did not pass. See $log"
@@ -104,6 +108,8 @@ if ($Task -eq 'Test') {
             'HXLS_STRIKER Passed windup=100 impact=109 destroyed=199',
             'HXLS_CANCEL Passed paused=100 resumed=101',
             'HXLS_KEYS Passed play=F5 reset=R editor=Esc',
+            'HXLS_INTEL_KEYS Passed F5=planning R=clear Esc=panel,editor',
+            $actionsMarker,
             'HXLS_MOONHOOK Passed speeds=1,2,4 cap=6000 swap=2320') {
             if ($lines -cnotcontains $expected) { throw "Missing $expected in $log" }
         }
@@ -114,9 +120,9 @@ if ($Task -eq 'Test') {
             $hash = (Get-FileHash -LiteralPath $trace.FullName).Hash
             if ((Get-FileHash -LiteralPath $reference).Hash -ne $hash) {
                 $core = [IO.File]::ReadAllLines($reference)
-                $player = [IO.File]::ReadAllLines($trace.FullName)
+                $playerLines = [IO.File]::ReadAllLines($trace.FullName)
                 $i = 0
-                while ($i -lt [Math]::Min($core.Length,$player.Length) -and $core[$i] -ceq $player[$i]) { $i++ }
+                while ($i -lt [Math]::Min($core.Length,$playerLines.Length) -and $core[$i] -ceq $playerLines[$i]) { $i++ }
                 throw "Moonhook differs at line $($i+1). Compare $reference and $($trace.FullName)"
             }
             Write-Host "Moonhook .NET and player traces match. SHA256 $hash"
@@ -151,6 +157,10 @@ if ($Task -eq 'Test') {
             'studio-moonhook', 'moonhook-lock', 'moonhook-end', 'moonhook-cap',
             'studio-roads', 'studio-unfinished', 'studio-sketch', 'studio-junction', 'prism-bay')
     }
+    if ($studio -and !$Headless) {
+        $pictures += @('actions-deselected', 'actions-short', 'intel-moonhook', 'intel-moonhook-last', 'intel-long',
+            'intel-north', 'intel-north-next', 'intel-empty', 'intel-south-next')
+    }
     foreach ($picture in $pictures) {
         if (!(Select-String -LiteralPath $log -Pattern "^HXLS_PREVIEW $picture$" -Quiet)) { throw "Missing preview marker: $picture" }
         $file = Get-Item "$logs/$picture.png"
@@ -158,7 +168,7 @@ if ($Task -eq 'Test') {
         Add-Type -AssemblyName System.Drawing
         $bitmap = [Drawing.Bitmap]::FromFile($file.FullName)
         try {
-            if ($Task -eq 'Studio' -and ($bitmap.Width -ne $StudioWidth -or $bitmap.Height -ne $StudioHeight)) {
+            if ($studio -and ($bitmap.Width -ne $StudioWidth -or $bitmap.Height -ne $StudioHeight)) {
                 throw "Requested ${StudioWidth}x${StudioHeight}, captured $($bitmap.Width)x$($bitmap.Height). Check the display size."
             }
             $colors = [Collections.Generic.HashSet[int]]::new()
@@ -179,7 +189,7 @@ if ($Task -eq 'Test') {
             $bitmap.Dispose()
         }
     }
-    if (($Task -in 'Smoke','Preview','Studio') -and (Select-String -Path $log -Pattern 'Exception:|Assertion failed|Error:' -Quiet)) {
+    if ($player -and (Select-String -Path $log -Pattern 'Exception:|Assertion failed|Error:' -Quiet)) {
         throw "Runtime errors in $log"
     }
     Write-Host "$Task OK. $log"

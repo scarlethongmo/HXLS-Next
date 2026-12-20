@@ -29,8 +29,9 @@ namespace Hxls.Player
 
         public IEnumerator Run()
         {
+            bool actionsOnly = Array.IndexOf(Environment.GetCommandLineArgs(), "-hxlsActionsOnly") >= 0;
             var stack = new Stack<IEnumerator>();
-            stack.Push(Check());
+            stack.Push(Check(actionsOnly));
             while (stack.Count > 0)
             {
                 var steps = stack.Peek();
@@ -47,8 +48,9 @@ namespace Hxls.Player
                 }
                 yield return steps.Current;
             }
-            // The final check queues a normal player-loop quit. The runner also checks the exit code.
-            Debug.Log("HXLS_STUDIO Passed");
+            // Only the full suite reaches the final player-loop quit check.
+            if (actionsOnly) Application.Quit(0);
+            else Debug.Log("HXLS_STUDIO Passed");
         }
 
         private static void Require(bool value, string reason)
@@ -65,16 +67,17 @@ namespace Hxls.Player
             b.SendEvent(submit);
         }
 
-        private void Tap(string name)
+        private void Tap(string name, int clickCount = 1)
         {
             var button = root.Q<Button>(name);
             var point = button.worldBound.center;
             var hit = root.panel.Pick(point);
             Require(hit == button || hit?.GetFirstAncestorOfType<Button>() == button,
                 $"button hit test {name} at {point} hit {hit?.name} ({hit?.GetType().Name})");
-            using (var down = PointerDownEvent.GetPooled(new Event { type = EventType.MouseDown, button = 0, mousePosition = point }))
+            Event Mouse(EventType type) => new Event { type = type, button = 0, mousePosition = point, clickCount = clickCount };
+            using (var down = PointerDownEvent.GetPooled(Mouse(EventType.MouseDown)))
                 button.SendEvent(down);
-            using (var up = PointerUpEvent.GetPooled(new Event { type = EventType.MouseUp, button = 0, mousePosition = point }))
+            using (var up = PointerUpEvent.GetPooled(Mouse(EventType.MouseUp)))
                 button.SendEvent(up);
         }
 
@@ -637,7 +640,7 @@ namespace Hxls.Player
             Debug.Log("HXLS_CATALOG Passed");
         }
 
-        private IEnumerator Check()
+        private IEnumerator Check(bool actionsOnly)
         {
             yield return null;
             yield return null;
@@ -648,6 +651,8 @@ namespace Hxls.Player
             Tap("workshop");
             yield return null;
             yield return null;
+            yield return CheckPlayerActions();
+            if (actionsOnly) yield break;
             yield return Catalog();
             Require(host.Studio.Visible && Editor.Current.Id != original.Map.Id, "independent template");
             Require(root.Q("map").contentRect.width > 100, "map layout");
