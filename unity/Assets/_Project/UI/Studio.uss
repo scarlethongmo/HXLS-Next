@@ -142,7 +142,7 @@
     margin: 0;
     -unity-text-align: middle-left;
     --unity-cursor-color: #64efcd;
-    --unity-selection-color: #295c67;
+    --unity-selection-color: rgba(78, 196, 206, 0.32);
 }
 .studio .unity-base-text-field__input:focus { border-color: #67eaca; }
 .studio #map-title { margin-top: 10px; }

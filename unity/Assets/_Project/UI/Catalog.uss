@@ -45,9 +45,13 @@
 #catalog .card .tutorial-state { color: #86f1d8; font-size: 13px; }
 #catalog .sheet { margin: 12px 12px 0; min-width: 0; }
 #catalog #home-map { flex-grow: 1; flex-basis: 0; background-color: #0f2030; overflow: hidden; }
-#catalog #map-key { background-color: #0f2030; flex-direction: row; height: 38px; align-items: center; justify-content: center; padding-bottom: 8px; }
-#catalog #map-key Label { font-size: 14px; color: #a9c4d4; margin: 0 6px 0 4px; }
-#catalog #map-key .swatch { width: 18px; height: 18px; margin-left: 3px; }
+#catalog #map-key {
+    background-color: #0f2030; flex-direction: row; height: 44px; padding: 2px 0 4px;
+    flex-wrap: wrap; flex-shrink: 0; align-content: center; justify-content: center;
+}
+#catalog #map-key .legend-item { flex-direction: row; flex-shrink: 0; align-items: center; }
+#catalog #map-key Label { font-size: 13px; color: #a9c4d4; margin: 0 4px 0 2px; }
+#catalog #map-key .swatch { width: 18px; height: 18px; margin-left: 1px; }
 #catalog .route-badge { color: #102a3d; -unity-font-style: bold; }
 #catalog #home-stats { color: #bbd4e1; font-size: 14px; padding: 10px 20px; white-space: normal; }
 #catalog .map-footer { padding: 0 8px; height: 54px; }
@@ -66,13 +70,10 @@
 #catalog .tools { height: 54px; }
 #catalog .map-footer Button { padding: 0 9px; min-width: 0; }
 #catalog #shelf-title { height: 36px; margin: 0 6px 8px; }
-#catalog #map-key Label { font-size: 13px; }
-#catalog #map-key { flex-wrap: wrap; flex-shrink: 0; }
 #catalog #detail .section-title { min-width: 0; flex-shrink: 1; }
 #catalog #home-list .card { background-color: #192f43; }
 #catalog #home-list .chosen { background-color: #194340; }
 #catalog #home-map { min-height: 0; }
-#catalog #home-stats { font-size: 14px; }
 #catalog .foot #home-note { flex-shrink: 1; min-width: 0; }
 #catalog #folder-add { padding: 0 4px; }
 /* Use the dock padding for the scroll thumb. Cards keep their width when it appears. */

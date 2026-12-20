@@ -251,9 +251,9 @@ namespace Hxls.Player
                 int routes = network?.Routes.Count ?? 1, waves = network?.Waves.Count ?? 1;
                 Label("home-title", MapTitle(d));
                 Label("home-dim", $"{d.Width} × {d.Height}     " + Kind(d));
-                Label("home-stats", state + "   ·   " + (d.IsPlayable
-                    ? T($"{routes} 条路线     ·     {waves} 波     ·     {d.UnitCount} 个目标",
-                        $"Routes   {routes}     /     Waves   {waves}     /     Units   {d.UnitCount}")
+                Label("home-stats", state + "  ·  " + (d.IsPlayable
+                    ? T($"{routes} 条路线  ·  {waves} 波  ·  {d.UnitCount} 个目标",
+                        $"Routes {routes}  ·  Waves {waves}  ·  Units {d.UnitCount}")
                     : ProblemText.First(d)));
                 root.Q("home-play").SetEnabled(d.IsPlayable);
                 root.Q<Button>("home-edit").text = example || DraftLibrary.FileName(d.Id) != key
@@ -283,8 +283,12 @@ namespace Hxls.Player
                 var mark = new VisualElement();
                 mark.AddToClassList("swatch");
                 mark.generateVisualContent += c => draw(c.painter2D);
-                legend.Add(mark);
-                legend.Add(new Label(caption));
+                // Allow wrapping only between complete symbol / caption pairs.
+                var item = new VisualElement();
+                item.AddToClassList("legend-item");
+                item.Add(mark);
+                item.Add(new Label(caption));
+                legend.Add(item);
             }
             var center = new Vector2(9, 9);
             // Even an unused entrance keeps its badge, independent of route order.
