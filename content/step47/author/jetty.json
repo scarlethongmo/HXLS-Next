@@ -1,0 +1,42 @@
+{
+  "sourceVersion": 1,
+  "origin": "original",
+  "purpose": "原创守方，验证地面与高台的名册、报价和部署",
+  "units": {
+    "ticksPerSecond": 30,
+    "distancePerTile": 100,
+    "normalSpeed": 100,
+    "speed": "relativeToTravelTicks",
+    "interval": "startToStart"
+  },
+  "id": "jetty",
+  "version": 1,
+  "dependencies": [],
+  "defenders": [
+    {
+      "key": "guard",
+      "nameZh": "护堤手",
+      "nameEn": "Jetty Guard",
+      "role": "duelist",
+      "price": 90,
+      "holdTicks": 0,
+      "stats": {
+        "health": 12, "power": 1, "range": 0, "radius": 20,
+        "speed": 0, "interval": 27, "windup": 3, "air": false
+      }
+    },
+    {
+      "key": "lamp",
+      "nameZh": "岸灯塔",
+      "nameEn": "Shore Lamp",
+      "role": "tower",
+      "price": 130,
+      "holdTicks": 0,
+      "stats": {
+        "health": 8, "power": 1, "range": 260, "radius": 20,
+        "speed": 0, "interval": 20, "windup": 2, "air": false
+      }
+    }
+  ],
+  "enemies": []
+}
