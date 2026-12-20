@@ -450,6 +450,8 @@ namespace Hxls.Content
 
         public static JObject Write(StageDraft draft)
         {
+            if (draft.RequiredPackages.Count != 0)
+                throw new InvalidOperationException("External unit references require map formatVersion 11.");
             var n = draft.Network;
             var sketch = draft.Sketch;
             var plan = draft.Plan;

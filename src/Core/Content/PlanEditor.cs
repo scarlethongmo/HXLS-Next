@@ -213,7 +213,7 @@ namespace Hxls.Content
             EndStroke();
             if (!HasWave(wave) || group < 0 || group >= Current.Plan.Waves[wave].Groups.Count)
                 return PlanIssue.Outside;
-            if (!EnemyCatalog.TryGet(enemyId, out var enemy)) return PlanIssue.UnknownEnemy;
+            if (!Current.Catalog.TryGetEnemy(enemyId, out var enemy)) return PlanIssue.UnknownEnemy;
             var g = Current.Plan.Waves[wave].Groups[group];
             if (enemy.Stats.IsAir != Current.Plan.Routes[g.Route].IsAir) return PlanIssue.EnemyRouteMismatch;
             return ReplaceGroup(wave, group, g.WithSettings(g.Route, g.Count, g.Interval, g.Delay, enemy));

@@ -44,7 +44,7 @@ namespace Hxls.Content
         public StageRuleIssue SetRules(int initialBalance, IEnumerable<string> defenderIds)
         {
             if (Current.IsGrid) return StageRuleIssue.Unavailable;
-            var issue = StageRules.TryCreate(initialBalance, defenderIds, out var rules, out _);
+            var issue = StageRules.TryCreate(initialBalance, defenderIds, out var rules, out _, Current.Catalog);
             if (issue != StageRuleIssue.None) return issue;
             if (Current.Rules.InitialBalance == initialBalance &&
                 Current.Rules.DefenderIds.SequenceEqual(rules.DefenderIds)) return StageRuleIssue.None;
