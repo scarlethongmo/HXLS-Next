@@ -2,7 +2,7 @@
 
 [知识入口](../README.md) · [战斗与经济决策](../architecture.md#combat-replays) · [P01–P10 操作表](../architecture.md#player-actions)
 
-适用基线为 Step 4.1–4.6 的路网局。方格图继续走 `ToggleTower` 等原入口。这里列宿主和核心之间可验证的约定。价格、属性和时间常量分别由[经济](../../src/Core/Simulation/BattleEconomy.cs)、[守方名册](../../src/Core/Simulation/Defender.cs)和[敌种目录](../../src/Core/Content/EnemyCatalog.cs)维护。
+适用基线为 Step 4.1–4.7 的路网局。方格图继续走 `ToggleTower` 等原入口。这里列宿主和核心之间可验证的约定。[单位目录](../../src/Core/Content/UnitCatalog.cs)提供价格和属性，[经济](../../src/Core/Simulation/BattleEconomy.cs)按当局快照结算。静态 `Roster` 和 `BattleEconomy.TryGetPrice` 只查内置单位。宿主使用 `Battle.AllowedDefenders` 中的实际对象发起交易，不能按短名自行造卡。见[目录与实例](../architecture.md#pack-snapshot)。
 
 <a id="actions"></a>
 ## 操作来源和过期请求

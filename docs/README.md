@@ -15,6 +15,7 @@
 | 设置教学、定位待修项或重绑站位 | [配置步骤](creator-guide.md#author-tutorial) · [v9 约定](specs/content.md#tutorial-map) | [图内目标与当局进度](architecture.md#authored-tutorial) · [同名重建](pitfalls/README.md#rebind) |
 | 判断是教学卡住还是对局已结束 | [教学验收](specs/battle.md#tutorial) | [双暂停与收尾](knowledge/cards.md#clock) |
 | 编辑战斗提示、查找触发时机或接入观察者 | [雾灯桥](creator-guide.md#author-triggers) · [v10 字段](specs/content.md#stage-triggers) | [时钟与事件](specs/battle.md#trigger-runtime) · [提交顺序](architecture.md#battle-facts) |
+| 制作和安装单位包、定位缺包 | [工坊操作](creator-guide.md#unit-packs) · [制包与 v11](specs/unit-packs.md) | [启动快照](architecture.md#pack-snapshot) · [两端回放](specs/verification.md#pack-replay) |
 | 查询各类资源收纳情况、接入新的单位或资源 | [资源收纳清单](knowledge/resource-inventory.md) · [分批接入计划](plans/asset-adaptation.md) · [实测与推断](knowledge/cards.md#research) | [内容与实例](architecture.md#combat-replays) · [换算与拒绝条件](plans/asset-adaptation.md#换算与拒绝条件) |
 | 定验收范围、并行核收候选、失败后补验 | [分级与分工](specs/acceptance.md#tiers) | [执行入口](specs/acceptance.md#commands) · [补验条件](specs/acceptance.md#retry) |
 | 比较宿主、确认输入、验证 Windows 包 | [证据与验证层次](specs/verification.md) | [验收反例](pitfalls/README.md#verification) |

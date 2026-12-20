@@ -2,7 +2,7 @@
 
 [知识入口](../README.md) · [创作者操作](../creator-guide.md#哪些地图可以试玩) · [架构决策](../architecture.md)
 
-下表按 v1–v10 说明读写和拒绝条件。建议从一份真实 JSON 开始，依次核对解析、保存重开、试玩三次观察。涉及教学时对照[四处绑定与五段说明](#tutorial-map)。
+下表按 v1–v11 说明读写和拒绝条件。建议从一份真实 JSON 开始，依次核对解析、保存重开、试玩三次观察。涉及教学时对照[四处绑定与五段说明](#tutorial-map)。
 
 <a id="validation"></a>
 ## 三个不同的问题
@@ -18,7 +18,7 @@
 <a id="formats"></a>
 ## 保存时选择哪种格式
 
-读取旧版本时先执行原约束。写出版本取决于当前内容需要的能力。用 [RoadJson.Write](../../src/Core/Content/RoadJson.cs) 和 [StageDraft.ToJson](../../src/Core/Content/StageDraft.cs) 检查结果。表内每行链接到一个能区分行为的输入或测试。
+读取旧版本时先执行原约束。写出版本取决于当前内容需要的能力。用 [RoadJson.Write](../../src/Core/Content/RoadJson.cs) 和 [StageDraft.ToJson](../../src/Core/Content/StageDraft.cs) 检查结果。同一地图命中多行时，按所需的最高版本写出。表内每行链接到一个能区分行为的输入或测试。
 
 | 版本 | 决定格式的内容 | 容易误判的边界 |
 | --- | --- | --- |
@@ -32,8 +32,9 @@
 | [v8](../../examples/quay-drill.json) | 非默认初始余额或名册 | 必须有完整 `rules`。全默认再保存会降至所需版本。解析同时检查重复键、类型、成员和范围 |
 | [v9](../../examples/forkwatch.json) | 路网启用固定教学 | `rules` 和 `tutorial` 均必填，即使使用默认规则。旧版本不接受教学字段。关闭教学后按剩余内容选择格式 |
 | [v10](../../examples/trigger-bridge.json) | 路网带有战斗触发器 | `rules` 和 `triggers` 必填，可保留 `tutorial`。[空列表写回会降版](#stage-triggers) |
+| [v11](../../content/step47/maps/jetty-shoal.json) | 名册或波次引用包内单位 | 必填 `rules`、`triggers` 和非空 `requires`，可保留 `tutorial`。按[依赖与恢复约定](unit-packs.md#map)校验精确版本及摘要 |
 
-**辨别 v8–v10 的路网形态**。自由草图省略 `routes` 与 `waves` 时自动编排。显式编排使用含 `enemy`、`pattern` 的组。无 `entrances` 的固定图沿用推断入口和旧组结构。用[教学兼容用例](../../tests/Core.Tests/Step44C2FormatTests.cs)和[规则读写用例](../../tests/Core.Tests/Step41RulesTests.cs)覆盖三种路径，核对 v8 [草稿](../../schemas/draft.v8.schema.json)和[完整图](../../schemas/stage.v8.schema.json)各自的约束。
+**辨别 v8–v11 的路网形态**。自由草图省略 `routes` 与 `waves` 时自动编排。显式编排使用含 `enemy`、`pattern` 的组。无 `entrances` 的固定图沿用推断入口和旧组结构。用[教学兼容用例](../../tests/Core.Tests/Step44C2FormatTests.cs)和[规则读写用例](../../tests/Core.Tests/Step41RulesTests.cs)覆盖三种路径，核对 v8 [草稿](../../schemas/draft.v8.schema.json)和[完整图](../../schemas/stage.v8.schema.json)各自的约束。
 
 <a id="save"></a>
 ## 保存、撤销与引用
