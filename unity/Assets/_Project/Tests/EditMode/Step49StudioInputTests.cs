@@ -117,6 +117,28 @@ namespace Hxls.Tests
         }
 
         [Test]
+        public void AnOldNumberEventCannotWriteThroughAReusedField()
+        {
+            var active = document;
+            StudioFields fields = null;
+            fields = new StudioFields(root, () => fields.Apply(active, 0, 0));
+            fields.Refresh(active);
+            var field = root.Q<IntegerField>("health");
+            var before = field.value;
+            using var pending = ChangeEvent<int>.GetPooled(before, before + 1);
+            pending.target = field;
+            active = new StudioDocument(StageDraft.BlankRoads(DraftLibrary.NewId(), "Other", 9, 6));
+            fields.Refresh(active);
+            field.SendEvent(pending);
+            Assert.AreEqual(before, field.value);
+            Assert.IsFalse(active.Dirty || active.CanUndo);
+            field.value = before + 1;
+            Assert.AreEqual(before + 1, active.Current.Health);
+            Assert.IsTrue(active.CanUndo);
+            Assert.IsFalse(document.Dirty);
+        }
+
+        [Test]
         public void DelayedFieldsRequireBothTheSameDocumentAndTheDisplayedRevision()
         {
             var fields = new StudioFields(root, () => { });
