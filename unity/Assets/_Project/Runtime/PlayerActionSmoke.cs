@@ -59,6 +59,12 @@ namespace Hxls.Player
             var battle = host.ActiveBattle;
             Require(battle.Map.Id == id && battle.State == Phase.Planning && battle.Tick == 0 &&
                 !battle.Actions.RequiresOpeningIntel && !battle.Actions.OpeningIntelViewed, "free start " + id);
+            var title = root.Q("loadout-title").worldBound;
+            var count = root.Q("loadout-count").worldBound;
+            var cancel = root.Q("cancel-selection").worldBound;
+            var viewport = root.Q<ScrollView>("loadout").contentViewport.worldBound;
+            Require(title.xMax + 3 <= count.xMin && count.xMax + 3 <= cancel.xMin &&
+                cancel.xMax <= viewport.xMax + 1, $"deployment header clipped: {title} {count} {cancel} in {viewport}");
         }
 
         private IEnumerator CheckQuayActions(List<PlayerActionResult> results)
@@ -182,6 +188,12 @@ namespace Hxls.Player
             Require(first.text.Contains(entry) && first.text.Contains(route) &&
                 first.worldBound.xMax <= scroll.contentViewport.worldBound.xMax + 1, "long route IDs");
             if (preview) yield return host.CapturePreview("intel-long");
+            var last = root.Q("intel-group-3");
+            scroll.ScrollTo(last);
+            yield return null;
+            yield return null;
+            Require(last.worldBound.yMax <= scroll.contentViewport.worldBound.yMax + 1, "long list scrolls to last group");
+            if (preview) yield return host.CapturePreview("intel-long-last");
             Tap("intel-close");
             yield return null;
             Tap("workshop");
@@ -205,6 +217,14 @@ namespace Hxls.Player
             Tap("start");
             Tap("intel-open");
             yield return null;
+            var all = root.Q("intel-all").worldBound.center;
+            var close = root.Q("intel-close").worldBound.center;
+            void CheckAnchors()
+            {
+                Require(Vector2.Distance(all, root.Q("intel-all").worldBound.center) <= 1 &&
+                    Vector2.Distance(close, root.Q("intel-close").worldBound.center) <= 1,
+                    "filtering or refreshing moved the intel controls");
+            }
             Tap("intel-entry-1");
             if (bellport)
             {
@@ -218,6 +238,7 @@ namespace Hxls.Player
                 (bellport || (seen.Issue == PlayerActionIssue.NoGroups && root.Q("intel-empty") != null)),
                 "north three or a registered empty south");
             yield return null;
+            CheckAnchors();
             if (preview) yield return host.CapturePreview(bellport ? "intel-north" : "intel-empty");
             int before = results.Count;
             host.Advance(bellport ? 380 : 205);
@@ -225,6 +246,7 @@ namespace Hxls.Player
             yield return null;
             var heading = root.Q<Label>("intel-heading").text;
             var summary = root.Q<Label>("intel-summary").text;
+            CheckAnchors();
             Require(b.WaveIndex == 1 && b.WaveStartTick == b.Tick + 45 && heading.Contains("2 / 2") &&
                 summary.Contains("4") && summary.Contains(bellport ? "6" : "8") &&
                 root.Q(bellport ? "intel-entry-0" : "intel-entry-1").ClassListContains("current") &&

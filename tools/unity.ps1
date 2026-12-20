@@ -158,7 +158,7 @@ if ($Task -eq 'Test') {
             'studio-roads', 'studio-unfinished', 'studio-sketch', 'studio-junction', 'prism-bay')
     }
     if ($studio -and !$Headless) {
-        $pictures += @('actions-deselected', 'actions-short', 'intel-moonhook', 'intel-moonhook-last', 'intel-long',
+        $pictures += @('actions-deselected', 'actions-short', 'intel-moonhook', 'intel-moonhook-last', 'intel-long', 'intel-long-last',
             'intel-north', 'intel-north-next', 'intel-empty', 'intel-south-next')
     }
     foreach ($picture in $pictures) {

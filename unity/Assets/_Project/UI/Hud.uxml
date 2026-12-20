@@ -23,8 +23,8 @@
             <ui:ScrollView name="loadout" mode="Vertical" horizontal-scroller-visibility="Hidden" style="display: none;">
                 <ui:VisualElement class="row">
                     <ui:Label name="loadout-title" />
-                    <ui:Button name="cancel-selection" />
                     <ui:Label name="loadout-count" />
+                    <ui:Button name="cancel-selection" />
                 </ui:VisualElement>
                 <ui:VisualElement name="slot-list" />
                 <ui:Label name="selected-slot" />
