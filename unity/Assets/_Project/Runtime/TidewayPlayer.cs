@@ -25,6 +25,10 @@ namespace Hxls.Player
         private PlayerActions actions;
         private LoadoutPanel loadout;
         private IntelPanel intel;
+        private TutorialPanel lesson;
+        private RoadNetwork quayNetwork;
+        private Button beginLesson;
+        private bool traded;
         private bool needsIntel;
         private int closedFrame = -1;
         internal event Action<PlayerActionResult> ActionProcessed;
@@ -67,7 +71,8 @@ namespace Hxls.Player
 
             var root = document.rootVisualElement;
             interfaceFont = PlayerText.Configure(root, args.Contains("-hxlsEnglish"));
-            InitializeHud(root.Q("battle"));
+            var quay = StageDraft.Parse(quayDrill.text);
+            InitializeHud(root.Q("battle"), quay);
 
             var sample = StageDraft.Parse(stage.text);
             string storage = studioSmoke ? Path.Combine(Application.temporaryCachePath,
@@ -77,7 +82,7 @@ namespace Hxls.Player
                 StageDraft.Parse(prism.text), library, ResumeGame, StartTrial,
                 StageDraft.Parse(lantern.text), StageDraft.Parse(tidegate.text), StageDraft.Parse(bellport.text),
                 StageDraft.Parse(breakwater.text), StageDraft.Parse(skyreach.text), StageDraft.Parse(moonhook.text),
-                StageDraft.Parse(quayDrill.text));
+                quay);
             Attach(new Battle(new Stage(sample)));
             if (studioSmoke)
                 StartCoroutine(new StudioSmoke(this, root, library, preview != null).Run());
@@ -91,14 +96,20 @@ namespace Hxls.Player
             else if (!Application.isEditor) Application.wantsToQuit += WantsToQuit;
         }
 
-        internal void InitializeHud(VisualElement battleRoot)
+        internal void InitializeHud(VisualElement battleRoot, StageDraft quay = null)
         {
             hud = battleRoot;
+            quayNetwork = quay?.Network ?? quay?.Sketch?.Preview;
+            lesson = new TutorialPanel(hud, buttons, Process);
             var controls = hud.Q("battle-controls");
             hud.RegisterCallback<GeometryChangedEvent>(evt =>
                 controls.EnableInClassList("compact", evt.newRect.width < 1100));
             loadout = new LoadoutPanel(hud, SyncTrade, buttons, Process);
-            intel = new IntelPanel(hud, buttons, Process, () => closedFrame = Time.frameCount);
+            intel = new IntelPanel(hud, buttons, Process, () =>
+            {
+                closedFrame = Time.frameCount;
+                RefreshOffer();
+            });
             income = hud.Q<Label>("income");
             incomeFill = hud.Q("income-fill");
             readout = hud.Q<Label>("readout");
@@ -109,7 +120,14 @@ namespace Hxls.Player
         {
             actions = battle.Actions;
             var bound = actions;
-            buttons.IsCurrent = () => ReferenceEquals(actions, bound) && ReferenceEquals(battle.Actions, bound);
+            buttons.IsCurrent = () => ReferenceEquals(actions, bound) && ReferenceEquals(battle.Actions, bound)
+                && lesson.Rendered == battle.Tutorial?.Step && Studio?.Visible != true;
+            buttons.IgnoreMultiClick = battle.Tutorial != null;
+            beginLesson = buttons.Replace(hud, "lesson-begin", () =>
+            {
+                if (CanOffer) Attach(Battle.CreateTutorial(battle.Map, "post", "gate"));
+            });
+            beginLesson.text = T("开始教学", "Start tutorial");
             needsIntel = false;
             intel.Bind(battle);
             play = buttons.Replace(hud, "start", StartOrPause);
@@ -125,13 +143,24 @@ namespace Hxls.Player
             }, TrickleDown.TrickleDown);
             play.RegisterCallback<NavigationSubmitEvent>(_ => startedHere = false, TrickleDown.TrickleDown);
             var reset = buttons.Replace(hud, "reset", ResetStage);
-            reset.text = T("重置   R", "Reset   R");
+            reset.text = battle.Tutorial == null ? T("重置   R", "Reset   R") : T("重试   R", "Retry   R");
             workshop = buttons.Replace(hud, "workshop", OpenStudio);
             pace = buttons.Replace(hud, "pace", () =>
             {
                 multiplier = multiplier == 4 ? 1 : multiplier * 2;
                 Refresh();
             });
+        }
+
+        private bool CanOffer => InTrial && Studio?.InCatalog == true && quayNetwork != null &&
+            ReferenceEquals(battle.Map.Network, quayNetwork) && !actions.RequiresOpeningIntel &&
+            battle.State == Phase.Planning && !traded && !intel.Visible;
+
+        private void RefreshOffer()
+        {
+            bool visible = CanOffer;
+            beginLesson.SetEnabled(visible);
+            beginLesson.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
         private void Process(PlayerActionResult result)
@@ -141,12 +170,10 @@ namespace Hxls.Player
             if (result.Kind == PlayerActionKind.ViewIntel)
             {
                 loadout.ClearPreview();
-                if (result.Accepted && needsIntel)
-                {
-                    needsIntel = false;
-                    Refresh();
-                }
+                if (result.Accepted) needsIntel = false;
             }
+            if (lesson.Rendered != battle.Tutorial?.Step || result.Kind == PlayerActionKind.ViewIntel)
+                Refresh();
             ActionProcessed?.Invoke(result);
         }
 
@@ -179,7 +206,7 @@ namespace Hxls.Player
             actions = null;
             hud.SetEnabled(false);
             hud.style.display = DisplayStyle.None;
-            board.SetVisible(false);
+            board?.SetVisible(false);
             Studio.Show();
         }
 
@@ -200,13 +227,19 @@ namespace Hxls.Player
             Refresh();
         }
 
-        private void ResetStage() => Attach(new Battle(battle.Map, battle.Actions.RequiresOpeningIntel));
+        private void ResetStage()
+        {
+            var guide = battle.Tutorial;
+            Attach(guide == null ? new Battle(battle.Map, battle.Actions.RequiresOpeningIntel)
+                : Battle.CreateTutorial(battle.Map, guide.PlatformSiteId, guide.GroundSiteId));
+        }
 
         internal void Attach(Battle game, double remainder = 0)
         {
             if (battle != null) battle.DeploymentChanged -= OnDeploymentChanged;
             board?.Dispose();
             battle = game;
+            traded = battle.DeploymentOrder.Count != 0;
             actions = null;
             gridHover = -1;
             enteredFrame = Time.frameCount;
@@ -221,6 +254,7 @@ namespace Hxls.Player
         private void OnDeploymentChanged(DeploymentChange change, Deployment previous, Deployment current)
         {
             deploymentsChanged = true;
+            traded = change != DeploymentChange.Reset;
             if (change == DeploymentChange.Destroyed) loadout.Lost(previous.Slot);
         }
 
@@ -232,6 +266,8 @@ namespace Hxls.Player
         }
 
         private bool Trading => battle.State == Phase.Planning || battle.State == Phase.Running;
+
+        private bool CanPick => Trading || battle.Tutorial?.Step == TutorialStep.InspectGuard;
 
         private void ShowIncome()
         {
@@ -250,8 +286,12 @@ namespace Hxls.Player
                 Process(result);
                 return;
             }
-            if (battle.State == Phase.Running) battle.SetPaused(!battle.IsPaused);
-            else { ResetStage(); return; }
+            if (battle.State == Phase.Running) battle.SetPaused(!battle.PlayerPaused);
+            else
+            {
+                if (battle.Tutorial?.ResultReleased != false) ResetStage();
+                return;
+            }
             Refresh();
         }
 
@@ -259,6 +299,8 @@ namespace Hxls.Player
         {
             bool rebind = actions != battle.Actions;
             if (rebind) BindControls();
+            lesson.Refresh(battle, rebind);
+            RefreshOffer();
             loadout.Refresh(battle, rebind);
             intel.Refresh(Trading);
             string rate = $"+{BattleEconomy.IncomeAmount} / {BattleEconomy.IncomeInterval / (float)Battle.TickRate:0.##}";
@@ -275,10 +317,13 @@ namespace Hxls.Player
             pace.text = T($"{multiplier}×  速度", $"{multiplier}×  Speed");
             readout.text = T($"核心  {battle.Health}    ·    击退  {battle.Defeated:D2}/{battle.Map.UnitCount:D2}",
                 $"CORE  {battle.Health}   ·   KOs  {battle.Defeated:D2}/{battle.Map.UnitCount:D2}");
-            play.text = battle.State switch
+            var guide = battle.Tutorial;
+            bool pending = !Trading && guide?.ResultReleased == false;
+            play.SetEnabled(!pending && (guide == null || battle.State != Phase.Planning || guide.Step == TutorialStep.Start));
+            play.text = pending ? T("已结束", "Battle over") : battle.State switch
             {
                 Phase.Planning => T("开始波次", "Start wave"),
-                Phase.Running => battle.IsPaused ? T("继续", "Resume") : T("暂停", "Pause"),
+                Phase.Running => battle.PlayerPaused ? T("继续", "Resume") : T("暂停", "Pause"),
                 _ => T("再来一次", "Play again")
             };
             var net = battle.Map.Network;
@@ -286,7 +331,8 @@ namespace Hxls.Player
             {
                 string wave = $"{battle.WaveIndex+1} / {net.Waves.Count}";
                 hud.Q<Label>("mode").text = T($"关卡工坊    /    试玩      ·      波次  {wave}", $"PLAYTEST    /    WAVE  {wave}");
-                prompt.text = needsIntel ? T("请先查看敌情", "View enemy intel first") : RoadPrompt(battle);
+                prompt.text = guide != null ? TutorialPanel.Status(battle)
+                    : needsIntel ? T("请先查看敌情", "View enemy intel first") : RoadPrompt(battle);
                 return;
             }
             RefreshGrid();
@@ -377,7 +423,7 @@ namespace Hxls.Player
             }
             if (battle == null || studioSmoke || HandleShortcuts(Keyboard.current)) return;
             int hover = -1;
-            if (!smoke && Trading && Mouse.current != null && enteredFrame != Time.frameCount)
+            if (!smoke && CanPick && Mouse.current != null && enteredFrame != Time.frameCount)
             {
                 var mouse = Mouse.current;
                 Vector2 cursor = mouse.position.ReadValue();
@@ -397,13 +443,13 @@ namespace Hxls.Player
 
         internal int PointAtBoard(Vector2 cursor, bool deploy)
         {
-            if (!Trading || intel.Visible || closedFrame == Time.frameCount || Studio?.Visible == true ||
+            if (!CanPick || intel.Visible || closedFrame == Time.frameCount || Studio?.Visible == true ||
                 actions != battle.Actions) return -1;
-            var point = RuntimePanelUtils.ScreenToPanel(hud.panel, new Vector2(cursor.x, Screen.height - cursor.y));
+            if (board == null) return -1;
+            var point = board.PanelPoint(hud.panel, cursor);
             if (loadout.HoverPanel(point)) return -1;
             var hit = hud.panel.Pick(point);
             if (hit != null && hud.Contains(hit)) return -1;
-            if (board == null) return -1;
             board.FrameCamera();
             int cell = board.Pick(cursor);
             if (deploy) ClickCell(cell);
@@ -412,13 +458,19 @@ namespace Hxls.Player
 
         internal void ClickCell(int cell)
         {
-            if (!Trading || intel.Visible || Studio?.Visible == true || actions != battle.Actions) return;
+            if (!CanPick || intel.Visible || Studio?.Visible == true || actions != battle.Actions ||
+                lesson.Rendered != battle.Tutorial?.Step) return;
             if (battle.Map.Network != null) loadout.Select(cell);
             else if (battle.ToggleTower(cell)) SyncTrade();
         }
 
         internal void Advance(double ticks, int hover = -1)
         {
+            if (actions != battle.Actions || lesson.Rendered != battle.Tutorial?.Step)
+            {
+                if (actions != battle.Actions || battle.IsPaused) debt = 0;
+                Refresh();
+            }
             if (battle.State == Phase.Running && !battle.IsPaused)
             {
                 int oldBalance = battle.Balance;
@@ -426,13 +478,15 @@ namespace Hxls.Player
                 int oldHealth = battle.Health, oldKills = battle.Defeated, oldSpawned = battle.Spawned;
                 int oldBlocks = battle.Blocks, oldWave = battle.WaveIndex;
                 debt += ticks * multiplier;
-                while (debt >= 1 && battle.State == Phase.Running)
+                while (debt >= 1 && battle.State == Phase.Running && !battle.IsPaused)
                 {
                     battle.Step();
                     debt--;
                 }
                 if (battle.State != Phase.Running) buttons.CancelGestures();
-                if (!deploymentsChanged && (battle.State != Phase.Running || oldHealth != battle.Health ||
+                if (battle.Tutorial != null && (!Trading || battle.IsPaused)) debt = 0;
+                if (!deploymentsChanged && (lesson.Rendered != battle.Tutorial?.Step ||
+                    battle.State != Phase.Running || oldHealth != battle.Health ||
                     oldKills != battle.Defeated || oldSpawned != battle.Spawned || oldBalance != battle.Balance ||
                     oldLife != battle.DeploymentAt(loadout.Selected)?.Life || oldBlocks != battle.Blocks ||
                     oldWave != battle.WaveIndex)) Refresh();
@@ -448,6 +502,7 @@ namespace Hxls.Player
             int target = !Trading || intel.Visible ? -1 : loadout.Visible && hover < 0 ? loadout.Selected : hover;
             board.Draw(target, (float)Math.Min(1, debt), target == loadout.Selected ? loadout.Preview : null);
             loadout.ProjectSites(board);
+            lesson.Project(battle, board);
         }
 
         internal IEnumerator CapturePreview(string name)

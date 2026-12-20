@@ -32,6 +32,7 @@ namespace Hxls.Player
         public int Selected { get; private set; } = -1;
         public bool Visible => game?.Map.Network != null;
         private bool Trading => Visible && (game.State == Phase.Planning || game.State == Phase.Running);
+        private bool Inspecting => game.Tutorial?.Step == TutorialStep.InspectGuard;
         public Defender Preview { get; private set; }
 
         internal static string NoMatchingSite => T("没有匹配站位，请回工坊调整名册或站位。",
@@ -138,6 +139,7 @@ namespace Hxls.Player
                     PlacementIssue.OnPath => T("道路不可建造", "Cannot build on the path"),
                     PlacementIssue.TowerLimit => T("信标已满，先撤回一座", "Tower limit reached. Withdraw one first."),
                     PlacementIssue.Busy => T("结算中", "Busy"),
+                    PlacementIssue.TutorialLocked => T("教学锁定", "Tutorial lock"),
                     PlacementIssue.NotInRoster => T("本关不可用", "Not in this roster"),
                     PlacementIssue.Empty => T("空位", "Empty"),
                     _ => T("位置不可用", "Invalid site")
@@ -204,8 +206,16 @@ namespace Hxls.Player
 
         public void Select(int slot)
         {
-            if (!Trading || slot < 0 || slot >= game.Map.Network.Sites.Count) return;
-            if (actions == game.Actions && panel.enabledInHierarchy) Choose(actions.SelectSite(slot), slot);
+            if (!Visible || slot < 0 || slot >= game.Map.Network.Sites.Count ||
+                actions != game.Actions || !panel.enabledInHierarchy) return;
+            if (Inspecting && game.Tutorial.GuardInstanceId is long instance)
+            {
+                var result = actions.InspectGuard(slot, instance);
+                if (result.Issue == PlayerActionIssue.WrongTarget)
+                    panel.Q<Label>("choice-help").text = T("请点选标出的决斗员。", "Pick the marked Duelist.");
+                processed?.Invoke(result);
+            }
+            else if (Trading) Choose(actions.SelectSite(slot), slot);
         }
 
         internal void CancelSelection()
@@ -245,7 +255,7 @@ namespace Hxls.Player
         public void ProjectSites(BoardView board)
         {
             if (!Visible) return;
-            var size = new Vector2Int(Screen.width, Screen.height);
+            var size = board.ViewSize;
             if (size == screen) return;
             screen = size;
             var offset = new Vector2(.39f, .25f) * board.PixelsPerTile;
@@ -254,7 +264,7 @@ namespace Hxls.Player
             for (int i = 0; i < count; i++)
             {
                 var point = board.ScreenPoint(i);
-                centers[i] = RuntimePanelUtils.ScreenToPanel(panel.panel, new Vector2(point.x, size.y - point.y));
+                centers[i] = board.PanelPoint(panel.panel, point);
             }
             for (int i = 0; i < count; i++)
             {
@@ -298,19 +308,27 @@ namespace Hxls.Player
             if (!Trading || paused != game.IsPaused || phase != game.State) Preview = null;
             paused = game.IsPaused;
             phase = game.State;
-            if (!Trading) Selected = -1;
+            if (!Trading)
+            {
+                Selected = -1;
+                if (game.Tutorial != null) panel.scrollOffset = Vector2.zero;
+            }
             panel.style.display = Visible ? DisplayStyle.Flex : DisplayStyle.None;
             cancel.SetEnabled(Trading && Selected >= 0);
             cancel.style.display = Visible ? DisplayStyle.Flex : DisplayStyle.None;
             var sites = game.Map.Network?.Sites;
             int count = sites?.Count ?? 0;
             panel.Q<Label>("loadout-count").text = Visible ? $"{game.DeploymentOrder.Count} / {count}" : "";
+            int target = TutorialPanel.Target(game);
             for (int i = 0; i < slots.Length; i++)
             {
                 bool filled = i < count && game.UnitAt(i) != null;
                 slots[i].style.display = i < count ? DisplayStyle.Flex : DisplayStyle.None;
-                slots[i].SetEnabled(Trading && i < count);
-                pins[i].SetEnabled(Trading && i < count);
+                bool selectable = (Trading || Inspecting) && i < count;
+                slots[i].SetEnabled(selectable);
+                pins[i].SetEnabled(selectable);
+                slots[i].EnableInClassList("lesson-target", i == target);
+                pins[i].EnableInClassList("lesson-target", i == target);
                 pins[i].EnableInClassList("current", i == Selected);
                 pins[i].EnableInClassList("filled", filled);
                 slots[i].EnableInClassList("current", i == Selected);
@@ -322,6 +340,21 @@ namespace Hxls.Player
             var allowed = Selected < 0 ? Array.Empty<Defender>() : game.AllowedDefenders(sites[Selected].Kind);
             var deployed = game.DeploymentAt(Selected);
             RefreshTrades(allowed, deployed);
+            help.EnableInClassList("lesson-details", game.Tutorial?.Step == TutorialStep.Summary);
+            if (Inspecting)
+            {
+                title.text = T("战后查看", "Inspect defender");
+                help.text = T("点地图、战场编号或上方站位，查看决斗员。", "Click the map, a map number or a site above to inspect.");
+                return;
+            }
+            if (game.Tutorial?.Step == TutorialStep.Summary && game.Tutorial.Guard is TutorialGuardInfo guard)
+            {
+                title.text = T($"决斗员   ·   实例 #{guard.InstanceId}", $"Duelist   ·   Instance #{guard.InstanceId}");
+                string blocking = $"{guard.Occupied}/{guard.Capacity}";
+                help.text = T($"耐久  {guard.Life}     拦截  {blocking}\n\n若在战中撤回，可返还 {guard.RunningRefund}。\n战斗已结束，无法撤回。",
+                    $"Life  {guard.Life}     Blocking  {blocking}\n\nIn-battle refund: {guard.RunningRefund}.\nBattle over. Cannot withdraw.");
+                return;
+            }
             if (!Visible)
             {
                 title.text = help.text = "";
@@ -348,7 +381,9 @@ namespace Hxls.Player
                 return;
             }
             var rules = game.Map.Rules;
-            if (phase == Phase.Planning && !rules.IsDefault)
+            if (game.Tutorial != null)
+                help.text = T("教学中仅可按提示部署，不能换防或撤回。", "Follow the tutorial to deploy. No swaps or withdrawals.");
+            else if (phase == Phase.Planning && !rules.IsDefault)
                 help.text = T($"初始 {rules.InitialBalance} 点 · 战前撤回全额返还。",
                     $"Start with {rules.InitialBalance}. Full refund before battle.");
         }
@@ -367,6 +402,7 @@ namespace Hxls.Player
                 var card = pair.Value;
                 card.style.display = DisplayStyle.None;
                 card.SetEnabled(false);
+                card.RemoveFromClassList("lesson-target");
                 card.RemoveFromClassList("equipped");
                 card.RemoveFromClassList("short");
                 ((Label)card[0][1]).text = "";
@@ -377,6 +413,7 @@ namespace Hxls.Player
                 card.style.display = DisplayStyle.Flex;
                 var quote = game.QuoteDeploy(Selected, unit);
                 card.SetEnabled(quote.Allowed);
+                card.EnableInClassList("lesson-target", game.Tutorial != null && quote.Allowed);
                 card.EnableInClassList("equipped", unit == deployed?.Unit);
                 card.EnableInClassList("short", quote.Issue == TradeIssue.InsufficientFunds);
                 ((Label)card[0][0]).text = quote.Trade is TradeQuote price

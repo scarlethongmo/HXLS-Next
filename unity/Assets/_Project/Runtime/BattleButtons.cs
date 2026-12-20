@@ -8,6 +8,7 @@ namespace Hxls.Player
     internal sealed class BattleButtons
     {
         public Func<bool> IsCurrent { private get; set; }
+        public bool IgnoreMultiClick { get; set; }
         private int revision;
         public void CancelGestures() => revision++;
 
@@ -30,7 +31,8 @@ namespace Hxls.Player
             int pressed = -1;
             button.RegisterCallback<PointerDownEvent>(evt =>
             {
-                if (evt.button == 0) pressed = revision;
+                if (evt.button != 0) return;
+                pressed = IgnoreMultiClick && evt.clickCount > 1 && button.name != "pace" ? -1 : revision;
             }, TrickleDown.TrickleDown);
             button.RegisterCallback<NavigationSubmitEvent>(_ => pressed = revision, TrickleDown.TrickleDown);
             button.clicked += () =>

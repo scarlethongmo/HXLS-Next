@@ -20,6 +20,13 @@
                 </ui:VisualElement>
                 <ui:Button name="workshop" text="Workshop" class="workshop-button" />
             </ui:VisualElement>
+            <ui:VisualElement name="lesson" class="row" style="display: none;">
+                <ui:Label name="lesson-task" enable-rich-text="false" />
+                <ui:Button name="lesson-confirm" />
+            </ui:VisualElement>
+            <ui:Label name="lesson-entry" class="lesson-marker" picking-mode="Ignore" style="display: none;" />
+            <ui:Label name="lesson-core" class="lesson-marker" picking-mode="Ignore" style="display: none;" />
+            <ui:Label name="lesson-site" class="lesson-marker" picking-mode="Ignore" style="display: none;" />
             <ui:ScrollView name="loadout" mode="Vertical" horizontal-scroller-visibility="Hidden" style="display: none;">
                 <ui:VisualElement class="row">
                     <ui:Label name="loadout-title" />
@@ -35,6 +42,7 @@
             <ui:VisualElement class="row bottom">
                 <ui:Label name="prompt" class="prompt" />
                 <ui:VisualElement class="buttons">
+                    <ui:Button name="lesson-begin" style="display: none;" />
                     <ui:Button name="pace" class="pace" style="display: none;" />
                     <ui:Button name="reset" text="Reset   R" />
                     <ui:Button name="start" class="primary" text="Start wave" />

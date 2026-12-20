@@ -260,3 +260,56 @@ Button.pace { width: 104px; color: #7ce7d6; }
 #intel-groups Label.air { border-left-color: #70ceff; background-color: #173c56; }
 #intel-sheet Button { border-width: 2px; border-color: rgba(0, 0, 0, 0); }
 #intel-sheet Button:focus, #intel-open:focus { border-color: #fff3cc; }
+
+#lesson {
+    position: absolute;
+    top: 90px;
+    left: 24px;
+    right: 294px;
+    min-height: 54px;
+    padding: 6px 12px;
+    background-color: #122638;
+    border-radius: 10px;
+    border-left-width: 4px;
+    border-left-color: #ffcd84;
+}
+#lesson-task {
+    flex-grow: 1;
+    min-width: 0;
+    white-space: normal;
+    font-size: 16px;
+    color: #ffedce;
+}
+#lesson-confirm, #lesson-begin {
+    flex-shrink: 0;
+    width: 144px;
+    font-size: 15px;
+    color: #182f43;
+    background-color: #ffcd84;
+}
+#lesson-confirm { height: 36px; }
+#lesson-confirm:hover, #lesson-begin:hover { background-color: #ffe5b6; }
+.screen.compact #lesson-task { font-size: 14px; }
+.screen .lesson-marker {
+    position: absolute;
+    width: 90px;
+    height: 26px;
+    margin: 0;
+    padding: 0;
+    border-radius: 8px;
+    -unity-text-align: middle-center;
+    -unity-font-style: bold;
+    font-size: 14px;
+    background-color: #ffcd84;
+    color: #10293c;
+}
+#lesson-entry { background-color: #ff9988; }
+#lesson-core { background-color: #74ead3; }
+#loadout .slot.lesson-target, .screen Button.site-pin.lesson-target,
+#loadout .unit-card.lesson-target, .screen #intel-open.lesson-target {
+    border-width: 2px;
+    border-color: #ffcd84;
+    background-color: #604522;
+    color: #fff3cc;
+}
+#loadout #choice-help.lesson-details { font-size: 15px; color: #ffedce; }
