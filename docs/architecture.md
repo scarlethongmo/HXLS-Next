@@ -240,3 +240,27 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 [Battle](../src/Core/Simulation/Deployment.cs) 按地形和名册筛出 `AllowedDefenders`，缺款仍可预览。购买和替换都要重新核验，名册外的同地形单位返回 `NotInRoster`，无报价且不成交。战前可购买，开始波次保留已购实例。重置清空部署并恢复本关余额。全图无匹配站位时仍允许试玩，界面建议回工坊调整。只有实际存在高台且名册有塔时才建议用塔对空。
 
 [码头演练](../examples/quay-drill.json) 初始 210，零预部署，首队延迟 60 帧。[交易回归](../tests/Core.Tests/Step41BattleTests.cs)和[面板回归](../unity/Assets/_Project/Tests/EditMode/Step41PlayerTests.cs)核对买信标后余 90、第 29 步暂停仍差 10、第 30 步到账后买决斗员余 0。示例只要求能正常结算。历史回放与弦月岬逐步对照继续执行。
+
+<a id="player-actions"></a>
+## 决策 020 · 本局操作与敌情
+
+[Battle](../src/Core/Simulation/Battle.cs) 为每局分配一个 [PlayerActions](../src/Core/Simulation/PlayerActions.cs)。新建或重置都会更换这个引用。地图、站位与实例编号在另一局可以重复，因此接收结果时先检查 `Source` 对应当前 `Battle.Actions`，再读 `Kind`、`Accepted` 和具体字段。旧来源返回 `StaleRun`，结算回调重入返回 `Busy`。动作在调用时同步处理，不插入模拟步，也不依赖 UI 回调才能完成。
+
+| 操作 | 入口与可用条件 | 结果与反馈 |
+|---|---|---|
+| P01 主动查看 | 路网准备或运行时，含暂停，点波次旁的 **查看敌情** | `ViewIntel` 校验预期波号，面板显示整波计划。准备期有效查看记录一次开场事实，不开战 |
+| P02 筛选 | 面板中点全部或指定入口 | 按入口点 ID 精确匹配，按原组顺序显示路线名、标识、地空、敌种和人数。合法空入口回 `NoGroups` 和空快照，未知入口回 `UnknownEntrance` |
+| P03 换波 | 战斗推进，面板仍开着 | 保留入口，通过 `QueryIntel` 纯读刷新。等待期显示下一波计划。旧波请求回 `StaleWave`，刷新不记主动查看 |
+| P04 关闭 | **关闭** 或面板内 Esc | 保留选位、速度和暂停状态。打开时停用下层，关闭时恢复焦点，并拦截关闭帧的地图点击 |
+| P05 确认开战 | 准备期单击 **开始波次** | `ConfirmStart` 与旧 `Start` 共用判定。默认允许空场、战前购买或直接开始。重复确认回 `WrongPhase`。按钮屏蔽刚开战时的连续第二击 |
+| P06 查看前置条件 | 仅测试显式构造 `new Battle(stage, requireOpeningIntel: true)` | 未满足时返回 `IntelRequired`，提示先查看敌情。查询、等待、选位、购买和空入口不能解锁。有效查看后仍需另点开始。重开清除查看记录 |
+| P07 选位 | 路网准备、运行或暂停时点击站位、战场编号或侧栏编号 | `SelectSite` 返回稳定站位 ID 和已有驻守信息。默认预选首位、悬停和刷新不发命令 |
+| P08 取消 | 有选位时点 **取消选位** | `CancelSelection` 确认当前站位，界面清除高亮、预览与卡片，驻守和现款不变 |
+| P09 交易 | 有选位且允许交易时，点单位卡或 **撤回** | `Deploy`、`Withdraw` 重新报价。部署与换防返回新实例，撤回带走原实例信息。换防保持顺序。拒绝不成交，缺款显示差额 |
+| P10 控制与返回 | 战中独立点击暂停、继续，试玩切换速度，R 重置，终局重试，面板外 Esc 返回 | 暂停沿用 `SetPaused`。重置清面板和旧手势。终局关闭查看及交易。首页和编辑试玩各自返回原处，F5 只在工坊发起试玩 |
+
+[WaveIntel](../src/Core/Simulation/WaveIntel.cs) 从当前波的 `Groups` 建立只读快照，保留原组索引和重名路线的 ID。入口取路线首节点，即使纯飞行路线没有道路也能定位。已出发和已击退人数不从计划中扣除。`null` 入口代表全部。准备期有效查看只改变 `OpeningIntelViewed`，运行期查看不会补记。正式入口均采用自由开战，地图格式不增加教学条件。v1 沿用方格购退，隐藏路网操作，拒绝强制查看的构造。
+
+[IntelPanel](../unity/Assets/_Project/Runtime/IntelPanel.cs) 管理筛选、滚动与焦点。[BattleButtons](../unity/Assets/_Project/Runtime/BattleButtons.cs) 记录按下时的绑定和手势版本。取消、改选、阵亡、重开或换局后松开旧卡不能补买。[TidewayPlayer](../unity/Assets/_Project/Runtime/TidewayPlayer.cs) 在控件更新后通过 `ActionProcessed` 同步交付结果。成交依据是本局成功结果中的 `SiteId`、`DefenderId`、`InstanceId` 与 `Change`。`TradeRejected` 保留执行时的报价，允许报价而最终未提交时返回 `CommitFailed`。报价预览、取消选位和阵亡都不会产生成功交易。
+
+[核心边界](../tests/Core.Tests/Step42C2IntelTests.cs)以钟楼港第 380 步切波、第 425 步等待结束作对照。[EditMode](../unity/Assets/_Project/Tests/EditMode/Step42PlayerTests.cs) 覆盖双语反馈、失效手势和开战条件。[独立客户端操作](../unity/Assets/_Project/Runtime/PlayerActionSmoke.cs) 结合相机投影与真实控件核对两种试玩入口、遮挡、跨波与暂停交易。[键盘对照](../unity/Assets/_Project/Runtime/MoonhookSmoke.cs)使用 Unity 虚拟设备，保留普通窗口输入作为独立验证。

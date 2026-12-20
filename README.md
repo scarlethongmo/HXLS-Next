@@ -6,13 +6,16 @@
 
 完整解压 Windows 试玩包，双击 `HxlsNext.exe`，选择 **关卡工坊 → 示例关卡 → 弦月岬 → 直接试玩**。在右侧列表中向下滚动可找到这张图。
 
-1. 在 1 号位放决斗员，2、3 号位各放信标塔。初始 400，部署后余 60。点 **开始波次**，观察两条路线上的敌人、拦截和守方耐久。
-2. 按 R 重开。试着先留一个高台，开战后点 **暂停**，再选位置买塔。此时可以换防，收入也会暂停。信标塔换瞭望塔净花费 80，随后撤回瞭望塔可收回 70。
-3. 按 Esc 回到工坊，选 **编辑副本 → 编排 → 波次**。四行分别是重装兵、突袭兵、滑翔机、攻击机。[从空白图复做弦月岬](docs/creator-guide.md#弦月岬练习) 只用工坊控件。
+1. 点波次旁的 **查看敌情**。南堤有重装兵 2 人、突袭兵 2 人，北弧有滑翔机 3 架、攻击机 2 架。点 **关闭** 或按 Esc 回到准备画面。
+2. 在 1 号位放决斗员，2、3 号位各放信标塔。初始 400，部署后余 60。点 **开始波次**，观察两条路线上的敌人、拦截和守方耐久。也可跳过查看，空场开战。
+3. 按 R 重开。试着先留一个高台，开战后点 **暂停**，再选位置买塔。此时可以换防，收入也会暂停。信标塔换瞭望塔净花费 80，随后撤回瞭望塔可收回 70。
+4. 按 Esc 回到工坊，选 **编辑副本 → 编排 → 波次**。对照刚才看到的四组敌人修改编队。按 F5 回到试玩准备画面。[从空白图复做弦月岬](docs/creator-guide.md#弦月岬练习) 只用工坊控件。
+
+战中查看敌情时，战斗照常进行。先暂停再看可以从容比较各入口。面板打开时，第一次 Esc 只关闭敌情，再按一次才返回工坊。详见[按入口核对本波计划](docs/creator-guide.md#试玩时核对本波敌情)。
 
 ## 用码头演练试试两种守方
 
-选 **关卡工坊 → 示例关卡 → 码头演练（Quay Drill）→ 直接试玩**。空场有 210 点。战前在 2 号高台买信标塔，剩 90。切回 1 号地面位，决斗员还差 10。开始波次，等第一笔收入到账就能买。按 Esc 回首页，选 **编辑副本**，在关卡名称下方点 **初始余额 · 守方名册**，改完按 F5 试玩。[从空白图设置名册](docs/creator-guide.md#初始余额与守方名册)也可以练习同一套规则。
+选 **关卡工坊 → 示例关卡 → 码头演练（Quay Drill）→ 直接试玩**。空场有 210 点。战前在 2 号高台买信标塔，剩 90。点 **取消选位**，塔还在，现款不变。切回 1 号地面位，决斗员还差 10。开始波次，等第一笔收入到账就能买。按 Esc 回首页，选 **编辑副本**，在关卡名称下方点 **初始余额 · 守方名册**，改完按 F5 试玩。[从空白图设置名册](docs/creator-guide.md#初始余额与守方名册)也可以练习同一套规则。
 
 ## 从空白图画出自由路网
 
@@ -91,6 +94,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity.ps1 Preview
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity.ps1 Studio
 # 可指定工坊窗口尺寸，检查窄窗口下的工具栏、滚动条和第二排部署编号
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity.ps1 Studio -English -StudioWidth 960 -StudioHeight 600
+# 只补看战斗操作界面。沿用同一构建，检查另一组语言和尺寸
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity.ps1 Actions -StudioWidth 960 -StudioHeight 600
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity.ps1 Actions -English
 
 # 从已验证的 Windows 构建生成离线试玩包
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/package.ps1
@@ -107,7 +113,9 @@ Expand-Archive -LiteralPath builds/HXLS-Next-Windows.zip -DestinationPath $isola
 
 也可在 Unity 菜单 **HXLS** 中检查工程、构建 Windows x64。工坊回归使用临时草稿目录，覆盖新建、画线、部署点、路线与波次、四种波形、敌种、保存重载、导入、归档、窗口缩放、3D 选位、战中交易、暂停、阵亡、倍速与返回原关卡。`HXLS_KEYS` 检查 Unity Input System 内的 F5 试玩、R 重置和 Esc 返回，实体键盘及窗口焦点仍需手动检查。
 
-`Studio` 要求 `HXLS_DIAGNOSTICS Passed` 和 `HXLS_STUDIO Passed`。有画面时还会检查诊断、定位、引用、走法和读取错误的截图。可对照 `studio-missing-core.png` 核对空白图选中「缺少核心」时的工具与侧栏。
+`Studio` 要求 `HXLS_DIAGNOSTICS Passed`、`HXLS_ACTIONS Passed`、`HXLS_INTEL_KEYS Passed` 和 `HXLS_STUDIO Passed` 等标记。虚拟键盘验证 F5 只进入准备、R 清除敌情与购买、两次 Esc 依次关闭敌情和返回编辑。有画面时还会检查诊断、定位、引用、走法和读取错误的截图。可对照 `studio-missing-core.png` 核对空白图选中「缺少核心」时的工具与侧栏。
+
+`Actions` 复用 `Studio` 的玩家操作段，单独记录 `Actions.log`，验证投影选位、取消、开战、入口与跨波刷新。可查看 `intel-moonhook-last.png` 的末组、`intel-long.png` 的长标识和 `actions-short.png` 的余额提示。这个子集不运行后续工坊流程、虚拟键盘和跨端轨迹对照。双击测试显式传入连续点击计数，另需在普通窗口验证。
 
 先运行 `check.ps1` 生成 `local/moonhook-core.trace`。每次 `Studio` 都生成 `local/moonhook-unity.trace`，有参考文件时自动比较逐步状态和事件，差异会报告首个不同的行号。单独运行 Studio 缺少 .NET 参考文件时会警告，不能算作跨端验收。两种语言的截图同名，切换前可先留存 `local/` 中的 PNG 和 `Studio.log`。不要把 `local/` 或 `builds/` 加入版本控制。
 
