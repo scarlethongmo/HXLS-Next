@@ -30,6 +30,12 @@ namespace Hxls.Player
         private bool Trading => Visible && (game.State == Phase.Planning || game.State == Phase.Running);
         public Defender Preview { get; private set; }
 
+        internal static string NoMatchingSite => T("没有匹配站位，请回工坊调整名册或站位。",
+            "No matching sites. Edit the roster or sites in Studio.");
+
+        internal static bool HasMatchingSite(Battle battle, SiteKind kind) =>
+            battle.AllowedDefenders(kind).Count > 0 && battle.Map.Network.Sites.Any(site => site.Kind == kind);
+
         // Disabled cards can still preview a tower the player is saving for.
         public bool HoverPanel(Vector2 at)
         {
@@ -281,8 +287,9 @@ namespace Hxls.Player
                 : $"#{Selected + 1}   {NameOf(deployed.Unit)}   {deployed.Life}/{deployed.Stats.MaxHealth}";
             if (allowed.Count == 0)
             {
-                help.text = T("本关名册中没有适合此地形的单位。请换个站位。",
-                    "No units in this roster fit this terrain. Try another site.");
+                help.text = HasMatchingSite(game, SiteKind.Ground) || HasMatchingSite(game, SiteKind.Platform)
+                    ? T("本关名册中没有适合此地形的单位。请换个站位。", "No units in this roster fit this terrain. Try another site.")
+                    : NoMatchingSite;
                 return;
             }
             var rules = game.Map.Rules;

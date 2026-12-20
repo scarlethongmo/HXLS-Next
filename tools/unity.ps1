@@ -139,6 +139,7 @@ if ($Task -eq 'Test') {
         $pictures = @('studio-home', 'studio-home-twinwake', 'studio-folders', 'studio', 'studio-import', 'studio-new', 'studio-error', 'studio-library', 'studio-trial',
             'studio-check', 'studio-locate', 'studio-missing-core', 'studio-references', 'studio-reference-wave',
             'studio-preview-ground', 'studio-preview-air', 'studio-import-home', 'studio-import-problem',
+            'studio-import-initialBalance', 'studio-import-defenders', 'quay-drill', 'studio-quay-rules',
             'studio-large', 'lantern-bay', 'studio-twinwake', 'twinwake-deploy', 'twinwake',
             'studio-suggest', 'studio-gate-bend', 'studio-gate', 'studio-gate-slide', 'studio-clearance', 'studio-sites', 'deploy-ground', 'deploy-platform', 'deploy-full', 'tidegate',
             'studio-plan', 'studio-trace', 'studio-waves', 'bellport',

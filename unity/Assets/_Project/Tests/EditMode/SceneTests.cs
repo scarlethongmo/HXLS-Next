@@ -22,6 +22,7 @@ namespace Hxls.Tests
                 var serialized = new SerializedObject(host);
                 Assert.AreEqual(ProjectBuild.StageAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("stage").objectReferenceValue));
                 Assert.AreEqual(ProjectBuild.SkyreachAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("skyreach").objectReferenceValue));
+                Assert.AreEqual(ProjectBuild.QuayDrillAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("quayDrill").objectReferenceValue));
                 Assert.AreEqual(ProjectBuild.MoonhookAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("moonhook").objectReferenceValue));
                 Assert.AreEqual(ProjectBuild.BreakwaterAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("breakwater").objectReferenceValue));
                 Assert.AreEqual(ProjectBuild.BellportAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("bellport").objectReferenceValue));

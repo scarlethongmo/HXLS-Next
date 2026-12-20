@@ -6,7 +6,7 @@ $build = Join-Path $root 'builds/Windows'
 $output = Join-Path $root 'builds/HXLS-Next-Windows.zip'
 $temp = "$output.$([guid]::NewGuid().ToString('N')).tmp"
 $parts = 'HxlsNext.exe','UnityPlayer.dll','UnityCrashHandler64.exe','D3D12','HxlsNext_Data','MonoBleedingEdge'
-$examples = 'lantern-bay','prism-bay','tidegate','bellport','breakwater','skyreach','crosswind','moonhook'
+$examples = 'lantern-bay','prism-bay','tidegate','bellport','breakwater','skyreach','crosswind','moonhook','quay-drill'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 # Refuse links before walking a directory, including in an incremental build.

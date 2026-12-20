@@ -208,6 +208,9 @@ namespace Hxls.Tests
 
         [TestCase("210", "\"base:guard\",\"base:missing\"", "rules.defenders[1]", "base:missing")]
         [TestCase("210", "\"C:/private\"", "rules.defenders[0]", "hidden")]
+        [TestCase("210,\"initialBalance\":210", "\"base:guard\"", "rules.initialBalance", "2400")]
+        [TestCase("210,\"defenders\":[\"base:guard\"]", "\"base:beacon\"", "rules.defenders", "1–4")]
+        [TestCase("xyz", "\"base:guard\"", "rules.initialBalance", "JSON")]
         [TestCase("2401", "\"base:guard\"", "rules.initialBalance", "2400")]
         [TestCase("0", "", "rules.defenders", "1–4")]
         [TestCase("0", "\"base:guard\",\"base:guard\"", "rules.defenders[1]", "1–4")]
@@ -223,6 +226,10 @@ namespace Hxls.Tests
             Assert.IsFalse(error.enableRichText);
             StringAssert.Contains(field, error.text);
             StringAssert.Contains(expected == "hidden" ? PlayerText.T("已隐藏", "hidden") : expected, error.text);
+            string once = PlayerText.T("只能出现一次", "exactly once");
+            if (expected == "2400" || expected == "1–4") StringAssert.Contains(once, error.text);
+            else StringAssert.DoesNotContain(once, error.text);
+            if (expected == "JSON") StringAssert.Contains(ProblemText.Advice(DraftProblemCode.InvalidJson), error.text);
             if (expected == "base:missing")
                 StringAssert.Contains(ProblemText.Advice(DraftProblemCode.UnknownDefender), error.text);
             StringAssert.DoesNotContain("private", error.text);

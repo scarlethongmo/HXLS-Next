@@ -12,7 +12,7 @@ namespace Hxls.Tests
 {
     public sealed class Step41PlayerTests
     {
-        private const string Quay = "Packages/com.hxls.examples/quay-drill.json";
+        private const string Quay = ProjectBuild.QuayDrillAsset;
         private GameObject host;
         private PanelSettings settings;
         private VisualElement hud;
@@ -226,6 +226,40 @@ namespace Hxls.Tests
             Assert.AreEqual(-1, panel.Selected);
             Assert.IsNull(ButtonOf("unit-watch"));
             Assert.IsEmpty(Help);
+        }
+
+        [TestCase(ProjectBuild.TidegateAsset, -1, "base:guard", true)]
+        [TestCase(ProjectBuild.TidegateAsset, 0, "base:guard", false)]
+        [TestCase("Packages/com.hxls.examples/crosswind.json", 1, "base:beacon", false)]
+        [TestCase("Packages/com.hxls.examples/crosswind.json", 1, "base:guard", true)]
+        public void AdviceRequiresAnActualSiteEvenWhenFundsAreLow(string asset, int remove, string unit, bool matches)
+        {
+            var editor = new DraftEditor(Read(asset));
+            if (remove >= 0) Assert.AreEqual(RouteIssue.None, editor.RemoveSite(remove));
+            Assert.AreEqual(StageRuleIssue.None, editor.SetRules(0, new[] { unit }));
+            Open(StageDraft.Parse(editor.Current.ToJson()));
+            if (remove < 0)
+            {
+                Click("slot-1");
+                StringAssert.Contains(T("换个站位", "another site"), Help);
+                Click("slot-0");
+            }
+            if (matches)
+            {
+                Hover("unit-guard", Roster.Guard);
+                StringAssert.DoesNotContain(LoadoutPanel.NoMatchingSite, TidewayPlayer.RoadPrompt(battle));
+            }
+            else
+            {
+                StringAssert.Contains(T("回工坊", "Studio"), Help);
+                Assert.AreEqual(LoadoutPanel.NoMatchingSite, TidewayPlayer.RoadPrompt(battle));
+            }
+            battle.Start();
+            for (int i = 0; i < 5000 && battle.State == Phase.Running; i++) battle.Step();
+            Assert.AreEqual(Phase.Defeat, battle.State);
+            string result = TidewayPlayer.RoadPrompt(battle);
+            StringAssert.DoesNotContain(T("航线附近", "flight path"), result);
+            if (!matches) StringAssert.Contains(LoadoutPanel.NoMatchingSite, result);
         }
 
         [Test]

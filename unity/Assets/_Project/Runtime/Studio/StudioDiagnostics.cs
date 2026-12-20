@@ -68,10 +68,11 @@ namespace Hxls.Player
         {
             if (problem.Code != DraftProblemCode.InvalidData) return Advice(problem.Code);
             string field = problem.FieldPath;
-            if (field == "rules.initialBalance") return BalanceAdvice;
+            if (field == "rules.initialBalance")
+                return T("initialBalance 必须且只能出现一次。", "Include initialBalance exactly once. ") + BalanceAdvice;
             if (field == "rules.defenders" || field?.StartsWith("rules.defenders[", StringComparison.Ordinal) == true)
-                return T($"守方名册须包含 1–{StageRules.Default.DefenderIds.Count} 个不重复的守方 ID。",
-                    $"Use 1–{StageRules.Default.DefenderIds.Count} distinct defender IDs in the roster.");
+                return T($"defenders 必须且只能出现一次，包含 1–{StageRules.Default.DefenderIds.Count} 个不重复的合法守方 ID。",
+                    $"Include defenders exactly once with 1–{StageRules.Default.DefenderIds.Count} distinct valid defender IDs.");
             if (field == "rules" || field?.StartsWith("rules.", StringComparison.Ordinal) == true)
                 return T("仅版本 8 的路网需要 rules，且只含 initialBalance 和 defenders，各一次。",
                     "Only v8 road maps require rules. Include initialBalance and defenders exactly once and no other fields.");

@@ -260,9 +260,47 @@ namespace Hxls.Player
             Click("cancel");
             Click("undo");
             Require(!Editor.Dirty, "read failure preserves undo");
-            File.Delete(copy);
             Click("exit");
+            yield return null;
+            // Reuse the isolated library to check both localized duplicate-key hints.
+            string quay = File.ReadAllText("examples/quay-drill.json");
+            var example = StageDraft.Parse(quay);
+            foreach (var field in new[] { "initialBalance", "defenders" })
+            {
+                string key = "\"" + field + "\"";
+                string value = field == "initialBalance" ? "210" : "[\"base:guard\"]";
+                File.WriteAllText(copy, quay.Replace(key, key + ":" + value + "," + key));
+                Click("home-refresh");
+                Click("dir-all");
+                yield return null;
+                var error = root.Q("home-list").Q<Label>(className: "file-error");
+                Require(error != null && error.text.Contains("rules." + field) &&
+                    error.text.Contains(T("只能出现一次", "exactly once")) &&
+                    error.text.Contains(field == "initialBalance" ? "2400" : "1–4"), "rules import " + field);
+                if (preview) yield return host.CapturePreview("studio-import-" + field);
+            }
+            File.Delete(copy);
+            Click("home-refresh");
             Click("dir-samples");
+            yield return null;
+            Click("map-card-9");
+            yield return null;
+            Click("home-play");
+            var battle = host.ActiveBattle;
+            Require(battle.Map.Id == "examples:quay-drill" && battle.Balance == 210 &&
+                battle.DeploymentOrder.Count == 0, "Quay Drill planning");
+            yield return null;
+            if (preview) yield return host.CapturePreview("quay-drill");
+            Click("workshop");
+            yield return null;
+            Click("home-edit");
+            yield return null;
+            Require(example.CopyAs(Editor.Current.Id).ToJson() == Editor.Current.ToJson(), "Quay Drill catalog copy");
+            Click("stage-rules");
+            yield return null;
+            if (preview) yield return host.CapturePreview("studio-quay-rules");
+            Click("cancel");
+            Click("exit");
             yield return null;
         }
     }
