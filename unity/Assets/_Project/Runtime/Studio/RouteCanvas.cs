@@ -93,7 +93,11 @@ namespace Hxls.Player
             canvas.RegisterCallback<PointerCancelEvent>(e =>
             {
                 if (flightPointer == e.pointerId) EndFlightDrag(false);
-                if (pointer == e.pointerId) Finish();
+                if (pointer != e.pointerId) return;
+                editor.CancelStroke();
+                rejected = -1;
+                lastIssue = RouteIssue.None;
+                Finish();
             });
             canvas.RegisterCallback<PointerCaptureOutEvent>(e =>
             {

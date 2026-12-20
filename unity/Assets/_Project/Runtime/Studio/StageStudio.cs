@@ -123,6 +123,7 @@ namespace Hxls.Player
 
         private void ShowCatalog()
         {
+            lanes.Cancel();
             InCatalog = true;
             root.Q("workspace").style.display = DisplayStyle.None;
             catalog.Show();
@@ -235,6 +236,9 @@ namespace Hxls.Player
         private void Play()
         {
             if (canvas.Tracing) { Guide(); return; }
+            // Do not wait for a later layout or capture-out event to end these gestures.
+            lanes.Cancel();
+            canvas.Finish();
             if (!Editor.Current.IsPlayable) { Hint(ProblemText.First(Editor.Current), true); return; }
             StartTrial(new Stage(Editor.Current));
         }

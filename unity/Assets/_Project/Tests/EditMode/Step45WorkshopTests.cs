@@ -270,6 +270,7 @@ namespace Hxls.Tests
             play.target = Button("test");
             Button("test").SendEvent(play);
             Assert.IsFalse(Studio.Visible);
+            Assert.IsFalse(plot.HasPointerCapture(down.pointerId), "Release the drag before the next layout.");
             using var up = PointerUpEvent.GetPooled(new Event { type = EventType.MouseUp,
                 mousePosition = at + Vector2.right * 85 });
             plot.SendEvent(up);

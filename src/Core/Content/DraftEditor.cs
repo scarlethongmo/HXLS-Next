@@ -237,6 +237,15 @@ namespace Hxls.Content
             return RouteIssue.None;
         }
 
+        // Pointer cancellation rolls back the preview without consuming undo or redo.
+        public void CancelStroke()
+        {
+            if (!Drawing) return;
+            Current = strokeStart;
+            RejectedCell = -1;
+            EndStroke();
+        }
+
         public void EndStroke()
         {
             if (!Drawing) return;
