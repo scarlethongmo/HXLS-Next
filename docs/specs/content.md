@@ -2,7 +2,7 @@
 
 [知识入口](../README.md) · [创作者操作](../creator-guide.md#哪些地图可以试玩) · [架构决策](../architecture.md)
 
-下表按 v1–v9 说明读写和拒绝条件。建议从一份真实 JSON 开始，依次核对解析、保存重开、试玩三次观察。涉及教学时对照[四处绑定与五段说明](#tutorial-map)。
+下表按 v1–v10 说明读写和拒绝条件。建议从一份真实 JSON 开始，依次核对解析、保存重开、试玩三次观察。涉及教学时对照[四处绑定与五段说明](#tutorial-map)。
 
 <a id="validation"></a>
 ## 三个不同的问题
@@ -31,8 +31,9 @@
 | [v7](../../examples/crosswind.json) | 有非默认敌种 | 每一组都写 `enemy`，含默认组。拒绝地空不匹配及未知 ID |
 | [v8](../../examples/quay-drill.json) | 非默认初始余额或名册 | 必须有完整 `rules`。全默认再保存会降至所需版本。解析同时检查重复键、类型、成员和范围 |
 | [v9](../../examples/forkwatch.json) | 路网启用固定教学 | `rules` 和 `tutorial` 均必填，即使使用默认规则。旧版本不接受教学字段。关闭教学后按剩余内容选择格式 |
+| [v10](../../examples/trigger-bridge.json) | 路网带有战斗触发器 | `rules` 和 `triggers` 必填，可保留 `tutorial`。[空列表写回会降版](#stage-triggers) |
 
-**辨别 v8 与 v9 的路网形态**。自由草图省略 `routes` 与 `waves` 时自动编排。显式编排使用含 `enemy`、`pattern` 的组。无 `entrances` 的固定图沿用推断入口和旧组结构。用[教学兼容用例](../../tests/Core.Tests/Step44C2FormatTests.cs)和[规则读写用例](../../tests/Core.Tests/Step41RulesTests.cs)覆盖三种路径，核对 v8 [草稿](../../schemas/draft.v8.schema.json)和[完整图](../../schemas/stage.v8.schema.json)各自的约束。
+**辨别 v8–v10 的路网形态**。自由草图省略 `routes` 与 `waves` 时自动编排。显式编排使用含 `enemy`、`pattern` 的组。无 `entrances` 的固定图沿用推断入口和旧组结构。用[教学兼容用例](../../tests/Core.Tests/Step44C2FormatTests.cs)和[规则读写用例](../../tests/Core.Tests/Step41RulesTests.cs)覆盖三种路径，核对 v8 [草稿](../../schemas/draft.v8.schema.json)和[完整图](../../schemas/stage.v8.schema.json)各自的约束。
 
 <a id="save"></a>
 ## 保存、撤销与引用
@@ -61,3 +62,20 @@
 - **准入**。先查原图，再查入口及首波使用、核心、高台、地面位及覆盖、两张守方卡和初始余额。首波实际编队须使用重点入口，至少一支实际地面编队经过指定地面位。只画路线或有飞行单位经过都不够。名册须含 `base:beacon` 和 `base:guard`，首塔至少需 120 点，第二笔可等收入。九类问题见[诊断测试](../../tests/Core.Tests/Step44C2DiagnosticsTests.cs)。阻塞时仍可保存和修正，布局完整时可预览和采用推荐。
 - **编辑**。`DraftEditor.SetTutorial` 一次提交四处绑定和五段说明，`ClearTutorial` 整体移除。v1 均返回 `Unavailable`。等值和失败不记历史。删除对象、失去入口或核心身份、切换自动站位时，同步清除受影响的绑定。仅改名册、余额或出兵时保留仍存在的目标。撤销还原同一快照。见[绑定测试](../../tests/Core.Tests/Step44C2BindingTests.cs)和[同名重建](../pitfalls/README.md#rebind)。
 - **试玩**。目录与编辑页都以可构造 `Stage` 为准。点问题可到目标、规则或编排面板。已有对象按实际位置定位，悬空时只指字段。见[工坊组件](../../unity/Assets/_Project/Tests/EditMode/Step44StudioTests.cs)与[战斗侧约定](battle.md#tutorial)。
+
+<a id="stage-triggers"></a>
+## v10 · 有序触发器
+
+[草稿](../../schemas/draft.v10.schema.json)和[关卡](../../schemas/stage.v10.schema.json)限路网。必需 `rules` 和 `triggers`，可同时保留 v9 的 `tutorial`。空列表可读，写回时按剩余能力降版。v1–v9 拒绝触发器字段。只把旧图版本号改成 10、未提供列表，按不支持的版本拒绝。
+
+[每条规则](../../src/Core/Content/TriggerRule.cs)恰有六个字段。总数 0–16，顺序影响同一事实的提示先后。
+
+| 字段 | 约束 |
+| --- | --- |
+| `id` | 图内规则间唯一，小写英文字母开头，后接小写字母、数字、下划线或连字符，总长 1–32 |
+| `event` | `started`、`deployed`、`hit`、`blocked`、`income`、`spawned`，区分大小写 |
+| `site` | 不过滤写 `null`。部署、命中、拦截可指定行为者的守方站位 ID，拦截须指向地面位 |
+| `text` | 1–64 个 Unicode 标量的纯文本，不允许纯空白、控制字符、替换字符和孤立代理项 |
+| `pause`、`highlight` | 两个布尔值。高亮要求显式指定站位。关闭暂停仍显示提示 |
+
+`DraftEditor.SetTriggers` 以整批为单位，格式错误保留原稿并返回字段。重复应用相同内容不增加历史。站位失效时保留引用，允许保存修复稿，诊断阻止试玩。换位、删除、撤销、重做不能把旧引用悄悄转给新站位。用[雾灯桥](../../examples/trigger-bridge.json)、[读写与引用测试](../../tests/Core.Tests/Step46TriggerContentTests.cs)和[对局时序](battle.md#trigger-runtime)复核。

@@ -2,7 +2,7 @@
 
 [知识入口](../README.md) · [战斗与经济决策](../architecture.md#combat-replays) · [P01–P10 操作表](../architecture.md#player-actions)
 
-适用基线为 Step 4.1–4.5 的路网局。方格图继续走 `ToggleTower` 等原入口。这里列宿主和核心之间可验证的约定。价格、属性和时间常量分别由[经济](../../src/Core/Simulation/BattleEconomy.cs)、[守方名册](../../src/Core/Simulation/Defender.cs)和[敌种目录](../../src/Core/Content/EnemyCatalog.cs)维护。
+适用基线为 Step 4.1–4.6 的路网局。方格图继续走 `ToggleTower` 等原入口。这里列宿主和核心之间可验证的约定。价格、属性和时间常量分别由[经济](../../src/Core/Simulation/BattleEconomy.cs)、[守方名册](../../src/Core/Simulation/Defender.cs)和[敌种目录](../../src/Core/Content/EnemyCatalog.cs)维护。
 
 <a id="actions"></a>
 ## 操作来源和过期请求
@@ -59,3 +59,15 @@
 用[同输入差分](../../tests/Core.Tests/Step44C2BattleTests.cs)核对普通局、显式工厂和图内计划的状态与事件。用[玩家组件](../../unity/Assets/_Project/Tests/EditMode/Step44PlayerTests.cs)核对 1×、2×、4×、提前胜利、失守与重试。CLI 只预放一塔时第 354 步胜利，和表中部署不同。
 
 [双溪桥](../creator-guide.md#twinbrook)由工坊从零创建。[核心对照](../../tests/Core.Tests/Step45BridgeTests.cs)用同一组实际购买时刻，逐步核对普通局与教学局的状态和事件。另跑空场，核对前三次抵达引起的失血。[工坊旅程](../../unity/Assets/_Project/Tests/EditMode/Step45WorkshopTests.cs)从独立重开的草稿进入试玩，查目标、成交、首次拦截和战后实例。用[逐路度量](../scale-calibration.md#twinbrook)解释不同地图的接敌时间。
+
+<a id="trigger-runtime"></a>
+## 战斗事实、关卡提示与暂停
+
+单局订阅 `battle.FactCommitted`，离开对局时由订阅方取消。事实按发生顺序携带当局序号、已完成步、从零开始的波索引及适用的来源、目标、定义、站位和数量。命令使用当前步，步内事实使用结算后的步号。重置开启新序列。命中只计实际正扣血，射击表现不再计一次命中。开始拦截的来源是守方，目标是实际被占用的敌人。撤回、销毁、漏敌、清波、胜负与重置也有事实，当前工坊只开放[六类事件](content.md#stage-triggers)。
+
+1. 成交才触发部署，换上者是新的实例。拒绝或取消不产生部署事实。命中不限站位时也能匹配敌方造成的伤害。收入必须真的增加余额。
+2. 先完成结算，再按事实顺序、同一事实内按作者顺序排队。每条每局最多一次，`TriggerHistory` 只保留这些命中。终局当步不产生新提示，并释放此前未确认的提示。
+3. `PendingTrigger` 是队首，`TriggerPaused` 表示队列里还有任何等待确认的规则。用当前局的 `Actions.ConfirmTrigger` 逐条确认，旧局、旧提示、越序和回调内请求均拒绝。只关手动暂停不能清掉规则等待，确认最后一条规则也不会取消手动暂停。暂停阻止推进，仍可进行当前阶段允许的交易。
+4. 试玩一帧可跨多步，遇到等待就停在事实所属步，丢弃该帧剩余推进量。普通局执行地图规则，主动进入固定教学时停用这组规则。重试从空历史开始。
+
+[事件与重入](../../tests/Core.Tests/Step46FactTests.cs) · [核心差分及异常订阅者](../../tests/Core.Tests/Step46TriggerRuntimeTests.cs) · [编辑至试玩](../../unity/Assets/_Project/Tests/EditMode/Step46TriggerHostTests.cs)
