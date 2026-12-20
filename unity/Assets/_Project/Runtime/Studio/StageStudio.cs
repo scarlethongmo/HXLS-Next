@@ -361,16 +361,20 @@ namespace Hxls.Player
             var rules = root.Q<Button>("stage-rules");
             rules.style.display = d.IsGrid ? DisplayStyle.None : DisplayStyle.Flex;
             rules.SetEnabled(!d.IsGrid && !canvas.Tracing);
+            root.Q("stage-guidance").style.display = rules.style.display;
             var tutorial = root.Q<Button>("stage-tutorial");
             tutorial.style.display = rules.style.display;
             tutorial.SetEnabled(!d.IsGrid && !canvas.Tracing);
-            tutorial.text = (d.Tutorial == null ? T("基础防守教学 · 未启用", "Tutorial · Off")
-                : ProblemText.TutorialState(d)) + "   ›";
-            tutorial.EnableInClassList("blocked", d.Tutorial != null && ProblemText.NeedsTutorialRepair(d));
+            bool needsRepair = d.Tutorial != null && ProblemText.NeedsTutorialRepair(d);
+            tutorial.text = (d.Tutorial == null ? T("教学 · 未启用", "Tutorial · Off")
+                : needsRepair ? T("教学待修", "Fix tutorial") : T("可选教学", "Tutorial · On")) + "  ›";
+            tutorial.tooltip = T("基础防守教学", "Basic defense tutorial");
+            tutorial.EnableInClassList("blocked", needsRepair);
             var triggers = root.Q<Button>("stage-triggers");
             triggers.style.display = rules.style.display;
             triggers.SetEnabled(!d.IsGrid && !canvas.Tracing);
-            triggers.text = T($"战斗触发器  ·  {d.Triggers.Count}   ›", $"Battle triggers  ·  {d.Triggers.Count}   ›");
+            triggers.text = T($"触发器 · {d.Triggers.Count}  ›", $"Triggers · {d.Triggers.Count}  ›");
+            triggers.tooltip = T("战斗触发器", "Battle triggers");
             triggers.EnableInClassList("blocked", ProblemText.NeedsTriggerRepair(d));
             int balance = d.Rules.InitialBalance, size = d.Rules.DefenderIds.Count;
             rules.text = T($"初始余额 {balance}   ·   守方名册 {size}   ›", $"Balance {balance}   ·   Roster {size}   ›");

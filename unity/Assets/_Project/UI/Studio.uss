@@ -210,7 +210,16 @@
 .studio #settings { flex-shrink: 0; }
 .studio.network #title-divider, .studio.sketch #title-divider { display: none; }
 .studio #stage-rules { margin: 7px 0; height: 32px; color: #86f1d8; }
-.studio #stage-tutorial, .studio #stage-triggers { margin: 0 0 7px; height: 32px; color: #86f1d8; }
+.studio #stage-guidance { flex-direction: row; flex-shrink: 0; margin-bottom: 7px; }
+.studio #stage-tutorial, .studio #stage-triggers {
+    flex-basis: 0;
+    flex-grow: 1;
+    margin: 0;
+    padding: 0 4px;
+    height: 32px;
+    color: #86f1d8;
+}
+.studio #stage-triggers { margin-left: 6px; }
 .studio #stage-tutorial.blocked, .studio #stage-triggers.blocked { color: #ffce9a; border-color: #ad674f; }
 .studio .tutorial-window { height: 88%; padding: 20px; }
 .studio .tutorial-window .heading { margin-bottom: 8px; }
