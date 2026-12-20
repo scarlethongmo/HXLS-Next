@@ -84,7 +84,12 @@ namespace Hxls.Player
             ButtonAction("stage-rules", "", () =>
             {
                 lanes.Cancel();
-                dialogs.EditRules(Editor, Refresh);
+                dialogs.EditRules(Editor, RefreshConfiguration);
+            });
+            ButtonAction("stage-tutorial", "", () =>
+            {
+                lanes.Cancel();
+                ConfigureTutorial();
             });
             Bind("save", T("保存", "Save"), () => Save());
             Bind("save-copy", T("另存为新草稿", "Save as new draft"), () => Save(true));
@@ -233,7 +238,8 @@ namespace Hxls.Player
 
         private void Play()
         {
-            if (canvas.Tracing || !Editor.Current.IsPlayable) { Guide(); return; }
+            if (canvas.Tracing) { Guide(); return; }
+            if (!Editor.Current.IsPlayable) { Hint(ProblemText.First(Editor.Current), true); return; }
             var stage = new Stage(Editor.Current);
             Hide();
             trial(stage);
@@ -316,7 +322,7 @@ namespace Hxls.Player
             if (canvas.EditingPlan) { PlanGuide(); return; }
             if (canvas.EditingSites) { SiteGuide(); return; }
             if (Editor.Current.Sketch != null) { SketchGuide(); return; }
-            if (Editor.Current.Network != null && !Editor.Current.IsPlayable) { Hint(MissingSites(), true); return; }
+            if (Editor.Current.Network != null && !Editor.Current.IsPlayable) { Hint(ProblemText.First(Editor.Current), true); return; }
             if (Editor.Current.Network != null)
             {
                 Hint(T("拖动路点调整路线，双击加拐点，右键删拐点。切到「部署点」调整站位。",
@@ -338,6 +344,12 @@ namespace Hxls.Player
 
         private static string Seconds(int ticks) => $"{ticks / (float)Battle.TickRate:0.##} s";
 
+        private void RefreshConfiguration()
+        {
+            Refresh();
+            Guide();
+        }
+
         private void Refresh()
         {
             var d = Editor.Current;
@@ -348,6 +360,12 @@ namespace Hxls.Player
             var rules = root.Q<Button>("stage-rules");
             rules.style.display = d.IsGrid ? DisplayStyle.None : DisplayStyle.Flex;
             rules.SetEnabled(!d.IsGrid && !canvas.Tracing);
+            var tutorial = root.Q<Button>("stage-tutorial");
+            tutorial.style.display = rules.style.display;
+            tutorial.SetEnabled(!d.IsGrid && !canvas.Tracing);
+            tutorial.text = (d.Tutorial == null ? T("基础防守教学 · 未启用", "Tutorial · Off")
+                : ProblemText.TutorialState(d)) + "   ›";
+            tutorial.EnableInClassList("blocked", d.Tutorial != null && !d.IsPlayable);
             int balance = d.Rules.InitialBalance, size = d.Rules.DefenderIds.Count;
             rules.text = T($"初始余额 {balance}   ·   守方名册 {size}   ›", $"Balance {balance}   ·   Roster {size}   ›");
             speed.Set(d.TravelTicks, Seconds(d.TravelTicks) + T(" / 格", " / tile"));

@@ -236,6 +236,8 @@ namespace Hxls.Player
             else if (folders != null && (scope == All || Destination != folders.Location(key)))
                 subtitle = FolderPath(folders.Location(key));
             Caption(subtitle, "caption");
+            string state = ProblemText.TutorialState(d, scope == Examples && d.Id == "examples:quay-drill");
+            Caption(state, "tutorial-state");
             cards.Add(card);
             void Select()
             {
@@ -249,11 +251,10 @@ namespace Hxls.Player
                 int routes = network?.Routes.Count ?? 1, waves = network?.Waves.Count ?? 1;
                 Label("home-title", MapTitle(d));
                 Label("home-dim", $"{d.Width} × {d.Height}     " + Kind(d));
-                Label("home-stats", d.IsPlayable
+                Label("home-stats", state + "   ·   " + (d.IsPlayable
                     ? T($"{routes} 条路线     ·     {waves} 波     ·     {d.UnitCount} 个目标",
                         $"Routes   {routes}     /     Waves   {waves}     /     Units   {d.UnitCount}")
-                    : d.Sketch != null ? SketchStatus(d.Sketch) : d.Network != null ? MissingSites()
-                    : T("请补齐入口和核心。", "Add the entrance and core."));
+                    : ProblemText.First(d)));
                 root.Q("home-play").SetEnabled(d.IsPlayable);
                 root.Q<Button>("home-edit").text = example || DraftLibrary.FileName(d.Id) != key
                     ? T("编辑副本", "Edit copy") : T("继续编辑", "Edit");

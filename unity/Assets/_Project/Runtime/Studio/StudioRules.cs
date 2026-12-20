@@ -11,7 +11,7 @@ namespace Hxls.Player
 {
     internal sealed partial class StudioDialogs
     {
-        public void EditRules(DraftEditor editor, Action refresh)
+        public void EditRules(DraftEditor editor, Action refresh, DraftProblem problem = null)
         {
             if (editor.Current.IsGrid) return;
             Show(T("初始余额与守方名册", "Starting balance and roster"));
@@ -59,8 +59,8 @@ namespace Hxls.Player
             }
             Group(T("地面", "Ground"), SiteKind.Ground);
             Group(T("高台", "Platform"), SiteKind.Platform);
-            Message(T("可多选，至少保留一种。名册只决定能买哪些守方，不会预先部署，也不限制购买顺序。",
-                "Select one or more defenders. The roster only limits what you can buy. No units start deployed, and you can buy in any order."));
+            Message(T("至少保留一种。自由试玩可任选顺序。教学需信标塔和决斗员，先部署信标塔。",
+                "Keep at least one unit. Free play allows any order. Tutorials require Beacon and Duelist, in that order."));
             Body(error);
 
             void Submit(int amount, IEnumerable<string> ids)
@@ -96,6 +96,14 @@ namespace Hxls.Player
             }) { name = "rules-apply", text = T("确认", "Apply") };
             apply.AddToClassList("accent");
             actions.Add(apply);
+            if (problem != null)
+            {
+                error.text = ProblemText.Advice(problem.Code);
+                VisualElement target = problem.Code == DraftProblemCode.TutorialBalance
+                    ? balance : choices[problem.ReferenceId];
+                target.AddToClassList("repair-target");
+                target.Focus();
+            }
         }
 
         private static string DefenderName(Defender unit)

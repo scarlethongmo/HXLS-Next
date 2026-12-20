@@ -267,20 +267,32 @@ namespace Hxls.Player
                 Caption(((char)('A' + i)).ToString(), grid.At(network.Points[network.Entrances[i]].Position), true);
         }
 
-        public static void Thumbnail(VisualElement target, StageDraft draft)
+        public static void Thumbnail(VisualElement target, StageDraft draft, Func<MapPosition?> focus = null)
         {
             target.generateVisualContent += c =>
             {
-                var grid = new Grid(target.contentRect, draft, 4);
+                var grid = new Grid(target.contentRect, draft, focus == null ? 4 : 30);
+                void Mark(Painter2D pen)
+                {
+                    if (!(focus?.Invoke() is MapPosition position)) return;
+                    var at = grid.At(position);
+                    pen.BeginPath();
+                    pen.Arc(at, 8, Angle.Degrees(0), Angle.Degrees(360));
+                    pen.strokeColor = Gold;
+                    pen.lineWidth = 3;
+                    pen.Stroke();
+                }
                 var p = c.painter2D;
                 if (draft.Sketch != null)
                 {
                     PaintSketch(p, grid, draft.Sketch, null);
+                    Mark(p);
                     return;
                 }
                 if (draft.Network != null)
                 {
                     PaintNetwork(p, grid, draft.Network, false, -1, true);
+                    Mark(p);
                     return;
                 }
                 for (int i = 0; i < draft.Width * draft.Height; i++)

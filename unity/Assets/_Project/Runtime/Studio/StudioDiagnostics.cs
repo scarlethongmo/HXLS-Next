@@ -11,6 +11,15 @@ namespace Hxls.Player
     {
         public static string Advice(DraftProblemCode code) => code switch
         {
+            DraftProblemCode.TutorialEntry => T("选择本图的重点入口。", "Choose a focus entry on this map."),
+            DraftProblemCode.TutorialCore => T("选择本图的核心。", "Select the map’s core."),
+            DraftProblemCode.TutorialPlatform => T("指定真实高台。需要时在「部署点」采用推荐或新建。", "Pick a platform. Use layout or add one in Sites first."),
+            DraftProblemCode.TutorialGround => T("指定真实地面位。需要时在「部署点」采用推荐或新建。", "Pick a ground site. Use layout or add one in Sites first."),
+            DraftProblemCode.TutorialEntryUnused => T("首波未走此入口。换入口或在「编排」调整首波。", "No first-wave group uses this entry. Change it or edit wave 1 in Plan."),
+            DraftProblemCode.TutorialGroundUnused => T("没有地面编队经过此位。换地面位或修改编排。", "No ground group passes here. Change the site or edit groups in Plan."),
+            DraftProblemCode.TutorialBeaconUnavailable => T("在守方名册中勾选信标塔。", "Enable Beacon in the roster."),
+            DraftProblemCode.TutorialGuardUnavailable => T("在守方名册中勾选决斗员。", "Enable Duelist in the roster."),
+            DraftProblemCode.TutorialBalance => T($"教学初始余额至少为 {TutorialPlan.MinimumOpeningBalance}。", $"Tutorials need at least {TutorialPlan.MinimumOpeningBalance} starting funds."),
             DraftProblemCode.GridTooShort => T("路线太短。用绘制工具连接至少两个相邻方格。", "Path too short. Draw across at least two adjacent tiles."),
             DraftProblemCode.MissingEntrance => T("缺少入口。选择入口后点击空地或起点。", "Missing entry. Use Entry on open space or a starting point."),
             DraftProblemCode.MissingCore => T("缺少核心。选择核心后点击空地或终点。", "Missing core. Use Core on open space or a dead end."),
@@ -30,6 +39,18 @@ namespace Hxls.Player
             _ => T("地图数据无效。请检查格式和字段，或恢复备份。", "Invalid map. Check the format and fields or restore a backup.")
         };
 
+        public static string TutorialState(StageDraft draft, bool originalDrill = false)
+        {
+            if (draft.Tutorial == null && !originalDrill) return T("普通图", "Free play");
+            return draft.IsPlayable ? T("可选教学", "Tutorial optional") : T("教学待修", "Fix tutorial");
+        }
+
+        public static string First(StageDraft draft)
+        {
+            var problem = DraftDiagnostics.Inspect(draft)[0];
+            return (problem.FieldPath == null ? "" : problem.FieldPath + "  ·  ") + Advice(problem.Code);
+        }
+
         // Display identifiers, never arbitrary paths, control sequences or unbounded input.
         private static string Token(string value)
         {
@@ -45,7 +66,7 @@ namespace Hxls.Player
             if (p.GroupIndex >= 0) parts.Add(T($"第 {p.GroupIndex + 1} 队", $"Group {p.GroupIndex + 1}"));
             if (p.PointId != null)
             {
-                var point = draft?.Sketch?.Points.FirstOrDefault(x => x.Id == p.PointId);
+                var point = (draft?.Sketch?.Points ?? draft?.Network?.Points)?.FirstOrDefault(x => x.Id == p.PointId);
                 if (point?.Id != null)
                 {
                     var at = point.Value.Position;
@@ -54,12 +75,17 @@ namespace Hxls.Player
                 }
                 parts.Add(T("路点 ", "Point ") + Token(p.PointId));
             }
+            if (p.SiteId != null) parts.Add(T("部署点 ", "Site ") + Token(p.SiteId));
             if (p.RoadId != null) parts.Add(T("道路 ", "Link ") + Token(p.RoadId));
             if (p.RouteId != null) parts.Add(T("路线 ", "Route ") + Token(p.RouteId));
             if (p.FieldPath != null) parts.Add(Token(p.FieldPath));
-            if (p.ReferenceId != null) parts.Add(T("失效标识 ", "Invalid ID ") + Token(p.ReferenceId));
+            if (p.ReferenceId != null) parts.Add((p.FieldPath == "rules.defenders"
+                ? T("缺少 ", "Missing ") : T("失效标识 ", "Invalid ID ")) + Token(p.ReferenceId));
             return string.Join("  ·  ", parts);
         }
+
+        public static string NoteAdvice => T($"说明为单行纯文本，每条 0–{TutorialPlan.MaxNoteLength} 个 Unicode 标量，禁控制符、换行和 U+FFFD。",
+            $"Plain text, 0–{TutorialPlan.MaxNoteLength} Unicode scalars per note. No controls, line breaks or U+FFFD.");
 
         public static string BalanceAdvice => T($"初始余额须为 0–{StageRules.MaxInitialBalance} 的整数。",
             $"Enter a whole number from 0 to {StageRules.MaxInitialBalance} for the starting balance.");
@@ -68,14 +94,17 @@ namespace Hxls.Player
         {
             if (problem.Code != DraftProblemCode.InvalidData) return Advice(problem.Code);
             string field = problem.FieldPath;
+            if (field == "tutorial" || field?.StartsWith("tutorial.", StringComparison.Ordinal) == true)
+                return T("仅 v9 路网支持教学。tutorial 和九个字段各一次，无额外字段。引用用本图 ID，未指定用 null。",
+                    "Only v9 roads support tutorial. Include it and all nine fields once, no extras. Use local IDs or null for unset anchors.") + " " + NoteAdvice;
             if (field == "rules.initialBalance")
                 return T("initialBalance 必须且只能出现一次。", "Include initialBalance exactly once. ") + BalanceAdvice;
             if (field == "rules.defenders" || field?.StartsWith("rules.defenders[", StringComparison.Ordinal) == true)
                 return T($"defenders 必须且只能出现一次，包含 1–{StageRules.Default.DefenderIds.Count} 个不重复的合法守方 ID。",
                     $"Include defenders exactly once with 1–{StageRules.Default.DefenderIds.Count} distinct valid defender IDs.");
             if (field == "rules" || field?.StartsWith("rules.", StringComparison.Ordinal) == true)
-                return T("仅版本 8 的路网需要 rules，且只含 initialBalance 和 defenders，各一次。",
-                    "Only v8 road maps require rules. Include initialBalance and defenders exactly once and no other fields.");
+                return T("版本 8 和 9 的路网需要 rules，且只含 initialBalance 和 defenders，各一次。",
+                    "Both v8 and v9 road maps require rules. Include initialBalance and defenders exactly once and no other fields.");
             return Advice(problem.Code);
         }
 
