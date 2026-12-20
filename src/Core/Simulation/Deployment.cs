@@ -50,8 +50,12 @@ namespace Hxls.Simulation
 
         private IReadOnlyList<Defender> FilterRoster(SiteKind terrain)
         {
-            var units = Roster.For(terrain);
-            return Map.Rules.IsDefault ? units : units.Where(u => Map.Rules.Allows(u.Id)).ToList().AsReadOnly();
+            var builtIns = Roster.For(terrain);
+            if (Map.Rules.IsDefault) return builtIns;
+            // Tutorials and historical fixtures rely on the shared built-in objects.
+            return Map.Catalog.Defenders.Where(d => d.Terrain == terrain && Map.Rules.Allows(d.Id))
+                .Select(d => builtIns.FirstOrDefault(u => u.Definition == d) ?? new Defender(d))
+                .ToList().AsReadOnly();
         }
 
         public IReadOnlyList<Defender> AllowedDefenders(SiteKind terrain) =>
@@ -113,12 +117,13 @@ namespace Hxls.Simulation
                 return current == null ? new DeploymentQuote(PlacementIssue.Empty) :
                     new DeploymentQuote(economy.QuoteWithdraw(current.Receipt));
 
-            // Unknown ids are priced by C as UnknownDefender. A forged definition
-            // bearing a valid price id must not buy arbitrary stats at that price.
-            if (unit != null && BattleEconomy.TryGetPrice(unit.Id, out _))
+            // Only offer the exact objects in this battle's lists. A real definition
+            // excluded by the map is distinct from a forgery or a different snapshot.
+            if (unit != null && Map.Catalog.TryGetDefender(unit.Id, out var definition) &&
+                !AllowedDefenders(unit.Terrain).Contains(unit))
             {
-                if (!Roster.For(unit.Terrain).Contains(unit)) return new DeploymentQuote(PlacementIssue.Unlisted);
-                if (!Map.Rules.Allows(unit.Id)) return new DeploymentQuote(PlacementIssue.NotInRoster);
+                bool excluded = unit.Definition == definition && !Map.Rules.Allows(unit.Id);
+                return new DeploymentQuote(excluded ? PlacementIssue.NotInRoster : PlacementIssue.Unlisted);
             }
             return new DeploymentQuote(economy.QuoteDeploy(unit?.Id, current?.Receipt));
         }

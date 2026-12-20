@@ -10,7 +10,7 @@ namespace Hxls.Simulation
     {
         public const int TickRate = UnitStats.TicksPerSecond;
         public const int TowerLimit = 2;
-        public const int Cooldown = 17;
+        public static int Cooldown => Roster.Beacon.Interval;
         private readonly List<Runner> runners = new List<Runner>();
         private bool busy, playerPaused;
         private long lastInstance;
@@ -33,7 +33,7 @@ namespace Hxls.Simulation
             if (requireOpeningIntel && map.Network == null)
                 throw new ArgumentException("Opening intel requires a road network.", nameof(requireOpeningIntel));
             Actions = new PlayerActions(this, requireOpeningIntel);
-            economy = new BattleEconomy(map.Rules);
+            economy = new BattleEconomy(map.Rules, map.Catalog);
             ground = FilterRoster(SiteKind.Ground);
             platforms = FilterRoster(SiteKind.Platform);
             Health = map.Health;
