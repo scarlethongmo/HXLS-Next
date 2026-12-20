@@ -9,18 +9,18 @@ namespace Hxls.Player
     // Both kinds of guidance use the same strip. Cache the rendered identity
     // to invalidate presses across a transition.
     // The battle owns progress, target identities and the clock.
-    internal sealed class TutorialPanel
+    public sealed class TutorialPanel
     {
         private readonly VisualElement strip;
         private readonly Label task, entry, core, site;
         private Vector2Int projectedSize;
         private readonly BattleButtons buttons;
         private readonly Action<PlayerActionResult> processed;
-        public TutorialStep? Rendered { get; private set; }
+        private TutorialStep? rendered;
         private TriggerNotice renderedNotice;
         private int renderedCount;
 
-        public bool Changed(Battle battle) => Rendered != battle.Tutorial?.Step ||
+        public bool Changed(Battle battle) => rendered != battle.Tutorial?.Step ||
             renderedNotice != battle.PendingTrigger || renderedCount != battle.PendingTriggerCount;
 
         public TutorialPanel(VisualElement hud, BattleButtons buttons, Action<PlayerActionResult> processed)
@@ -38,7 +38,7 @@ namespace Hxls.Player
                 marker.generateVisualContent += context => DrawPointer(marker, context.painter2D);
         }
 
-        public static int Target(Battle battle)
+        internal static int Target(Battle battle)
         {
             var guide = battle.Tutorial;
             string id = guide?.Step switch
@@ -62,13 +62,13 @@ namespace Hxls.Player
             if (rebind || Changed(battle))
             {
                 buttons.CancelGestures();
-                Rendered = guide?.Step;
+                rendered = guide?.Step;
                 renderedNotice = notice;
                 renderedCount = battle.PendingTriggerCount;
                 projectedSize = Vector2Int.zero;
                 entry.style.display = core.style.display = site.style.display = DisplayStyle.None;
                 var source = battle.Actions;
-                var expected = Rendered;
+                var expected = rendered;
                 var confirm = buttons.Replace(strip, "lesson-confirm", () =>
                 {
                     if (notice != null) processed(source.ConfirmTrigger(notice));
@@ -177,7 +177,7 @@ namespace Hxls.Player
         public static string Status(Battle battle)
         {
             var guide = battle.Tutorial;
-            if (guide.ResultReleased) return TidewayPlayer.RoadPrompt(battle);
+            if (guide.ResultReleased) return BattlePrompts.Road(battle);
             string label = guide.Step == TutorialStep.Recovery ? T("教学未完成", "Tutorial incomplete")
                 : guide.PausesClock ? T("教学停时", "Tutorial hold") : T("教学", "Tutorial");
             if (battle.PlayerPaused) label += T("   ·   手动暂停", "   ·   Player paused");

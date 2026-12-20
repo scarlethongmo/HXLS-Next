@@ -7,7 +7,7 @@ using static Hxls.Player.StudioArt;
 
 namespace Hxls.Player
 {
-    internal sealed partial class StageStudio
+    public sealed partial class StageStudio
     {
         private readonly Button[] siteRows = new Button[RoadNetwork.MaxSites];
         private readonly bool[] groundIcons = new bool[RoadNetwork.MaxSites];

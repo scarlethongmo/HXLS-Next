@@ -11,7 +11,7 @@ namespace Hxls.Player
 {
     // Inspect a socket without changing it. Only the choice buttons issue a
     // deployment command. A trial never receives a reference to the editor.
-    internal sealed class LoadoutPanel
+    public sealed class LoadoutPanel
     {
         private readonly ScrollView panel;
         private readonly Label balance;
@@ -312,7 +312,7 @@ namespace Hxls.Player
             }
         }
 
-        public bool CoversSite(Rect label)
+        internal bool CoversSite(Rect label)
         {
             for (int i = 0; i < game.Map.Network.Sites.Count; i++)
             {

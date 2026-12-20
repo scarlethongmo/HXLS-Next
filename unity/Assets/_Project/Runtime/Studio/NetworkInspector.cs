@@ -7,7 +7,7 @@ using static Hxls.Player.StudioArt;
 
 namespace Hxls.Player
 {
-    internal sealed partial class StageStudio
+    public sealed partial class StageStudio
     {
         private int waveIndex, groupIndex;
 

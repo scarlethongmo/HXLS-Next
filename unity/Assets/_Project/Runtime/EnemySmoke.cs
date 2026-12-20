@@ -11,6 +11,8 @@ namespace Hxls.Player
 {
     internal sealed partial class StudioSmoke
     {
+        private static string EnemyName(EnemyDefinition enemy) => T(enemy.NameZh, enemy.NameEn);
+
         private IEnumerator CheckGroupEnemies()
         {
             // Fixed networks expose a second, read-only route summary in Roads.
@@ -26,7 +28,7 @@ namespace Hxls.Player
                 "same-class route assignment preserves the enemy");
             Tap("edit-roads");
             yield return null;
-            Require(root.Q<Label>("group-label").text.Contains(EnemyPicker.Name(EnemyCatalog.Brute)) &&
+            Require(root.Q<Label>("group-label").text.Contains(EnemyName(EnemyCatalog.Brute)) &&
                 root.Q<Label>("group-route").text.Contains(fixedPlan.Plan.Routes[1].Name),
                 "fixed network summary identifies both enemy and route");
             if (preview) yield return host.CapturePreview("studio-enemy-road");
@@ -52,7 +54,7 @@ namespace Hxls.Player
             var routes = lanes.Query<Label>(className: "time-route").ToList();
             void Selection(int index, EnemyDefinition enemy)
             {
-                string name = EnemyPicker.Name(enemy);
+                string name = EnemyName(enemy);
                 Require(Group(index).Enemy == enemy && Text("enemy-current").Contains(name) &&
                     labels[index].text.Contains(name) && labels[index].ClassListContains("selected"),
                     "selected group, enemy inspector and timeline agree " + enemy.Id);
@@ -114,7 +116,7 @@ namespace Hxls.Player
             Selection(0, EnemyCatalog.Brute);
             var zero = lanes.Q<Label>(className: "time-mark").worldBound.center.x;
             for (int i = 0; i < RoadNetwork.MaxGroups; i++)
-                Require(labels[i].text.Contains(EnemyPicker.Name(Group(i).Enemy)) &&
+                Require(labels[i].text.Contains(EnemyName(Group(i).Enemy)) &&
                     routes[i].text.StartsWith((Group(i).Route + 1).ToString("00")) &&
                     labels[i].worldBound.xMax <= routes[i].worldBound.xMin && routes[i].worldBound.xMax < zero,
                     "all four timeline names fit before the first handle");

@@ -7,7 +7,7 @@ using static Hxls.Player.PlayerText;
 
 namespace Hxls.Player
 {
-    internal sealed class IntelPanel
+    public sealed class IntelPanel
     {
         private readonly VisualElement panel, controls, filters, groups;
         private readonly ScrollView scroll;

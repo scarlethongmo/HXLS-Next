@@ -17,7 +17,7 @@ namespace Hxls.Player
         private readonly VisualElement root;
         private readonly DraftLibrary files;
         private readonly bool preview;
-        private DraftEditor Editor => host.Studio.Editor;
+        private StudioDocument Editor => host.Studio.Document;
 
         // Samples use stable IDs. Saved and imported drafts use their actual file names.
         private string CatalogCard(string key)
@@ -298,12 +298,12 @@ namespace Hxls.Player
             Tap("issue-1");
             yield return null;
             Require(root.Q("place-core").ClassListContains("selected") &&
-                root.Q<Label>("sketch-check").text == ProblemText.Advice(DraftProblemCode.MissingCore) &&
+                root.Q<Label>("sketch-check").text == PlayerText.T("缺少核心。选择核心后点击空地或终点。", "Missing core. Use Core on open space or a dead end.") &&
                 Editor.CanRedo, "select missing core without losing history");
             if (preview) yield return host.CapturePreview("studio-missing-core");
             Point(1050, 350);
             Require(Editor.Current.Sketch.Issue == SketchIssue.MissingEntrance &&
-                root.Q<Label>("sketch-check").text != ProblemText.Advice(DraftProblemCode.MissingCore),
+                root.Q<Label>("sketch-check").text != PlayerText.T("缺少核心。选择核心后点击空地或终点。", "Missing core. Use Core on open space or a dead end."),
                 "placing the core clears the old selection");
             Tap("place-entry");
             Point(50, 150);

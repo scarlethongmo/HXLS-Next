@@ -7,7 +7,7 @@ using static Hxls.Player.PlayerText;
 
 namespace Hxls.Player
 {
-    internal sealed partial class StageStudio
+    public sealed partial class StageStudio
     {
         private VisualElement dragSource;
         private Label dragLabel;

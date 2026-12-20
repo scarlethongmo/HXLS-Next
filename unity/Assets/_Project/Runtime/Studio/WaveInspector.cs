@@ -6,7 +6,7 @@ using static Hxls.Player.StudioArt;
 
 namespace Hxls.Player
 {
-    internal sealed partial class StageStudio
+    public sealed partial class StageStudio
     {
         private NumberControl waveWait, squadCount, squadGap, squadDelay;
         private WaveTimeline lanes;

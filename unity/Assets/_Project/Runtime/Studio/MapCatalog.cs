@@ -9,7 +9,7 @@ using static Hxls.Player.PlayerText;
 
 namespace Hxls.Player
 {
-    internal sealed partial class StageStudio
+    public sealed partial class StageStudio
     {
         private const string Examples = "samples", All = "all", Inbox = "inbox";
         private string scope = Examples, selected;

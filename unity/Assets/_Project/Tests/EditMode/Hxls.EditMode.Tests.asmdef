@@ -6,7 +6,9 @@
     "Hxls.Simulation",
     "Hxls.Storage",
     "Hxls.Content",
-    "Hxls.SharedUI"
+    "Hxls.SharedUI",
+    "Hxls.Studio",
+    "Hxls.BattleView"
   ],
   "includePlatforms": [
     "Editor"

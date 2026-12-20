@@ -4,12 +4,11 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 using Hxls.Content;
-using Hxls.Simulation;
 using static Hxls.Player.PlayerText;
 
 namespace Hxls.Player
 {
-    internal sealed partial class StageStudio
+    public sealed partial class StageStudio
     {
         private readonly VisualElement root;
         private readonly StageDraft[] samples;
@@ -26,9 +25,10 @@ namespace Hxls.Player
         private bool erasing;
 
         public bool Visible { get; private set; }
-        internal DraftEditor Editor { get; private set; }
-        internal Vector2 PanelPoint(int cell) => canvas.PanelPoint(cell);
-        internal Vector2 PanelPoint(MapPosition at) => canvas.PanelPoint(at);
+        public StudioDocument Document { get; private set; }
+        internal DraftEditor Editor => Document?.Editor;
+        public Vector2 PanelPoint(int cell) => canvas.PanelPoint(cell);
+        public Vector2 PanelPoint(MapPosition at) => canvas.PanelPoint(at);
 
         public StageStudio(VisualElement root, StageDraft sample, StageDraft twinwake,
             StageDraft prism, DraftLibrary library, Action exit, Action<Stage> trial, params StageDraft[] moreExamples)
@@ -60,7 +60,7 @@ namespace Hxls.Player
             Label("heading", T("关卡工坊", "Studio"));
             Label("properties", T("关卡名称", "Stage name"));
             Label("wave-heading", T("波次设置", "Wave settings"));
-            Label("clock", T($"{Battle.TickRate} 帧 = 1 秒", $"{Battle.TickRate} ticks = 1 s"));
+            Label("clock", T($"{UnitStats.TicksPerSecond} 帧 = 1 秒", $"{UnitStats.TicksPerSecond} ticks = 1 s"));
             Label("timing-label", T("波次时间轴", "WAVE TIMELINE"));
             Label("travel-label", T("无阻挡首次抵达", "First arrival"));
             Label("spawn-label", T("最后一个出发", "Last spawn"));
@@ -172,7 +172,7 @@ namespace Hxls.Player
             wavePage = false;
             root.EnableInClassList("network", draft.Network != null);
             root.EnableInClassList("sketch", draft.Sketch != null);
-            Editor = new DraftEditor(draft);
+            Document = new StudioDocument(draft);
             lanes.Cancel();
             canvas.Bind(Editor);
             root.Q<ScrollView>("inspector").scrollOffset = Vector2.zero;
@@ -346,7 +346,7 @@ namespace Hxls.Player
                 Hint(T("点击 + 延伸路线，或从末端拖动绘制。右键截断路线。", "Click + or drag from the core to extend the route. Right-click to trim."));
         }
 
-        private static string Seconds(int ticks) => $"{ticks / (float)Battle.TickRate:0.##} s";
+        private static string Seconds(int ticks) => $"{ticks / (float)UnitStats.TicksPerSecond:0.##} s";
 
         private void RefreshConfiguration()
         {

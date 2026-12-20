@@ -10,7 +10,7 @@ using Object = UnityEngine.Object;
 namespace Hxls.Player
 {
     // The Unity adapter converts both row-major cells and road coordinates into world space.
-    internal sealed partial class BoardView : IDisposable
+    public sealed partial class BoardView : IDisposable
     {
         private readonly Battle battle;
         private readonly Stage map;
@@ -90,15 +90,15 @@ namespace Hxls.Player
             return p + Vector3.up * y;
         }
 
-        public Vector2Int ViewSize => new Vector2Int(camera.pixelWidth, camera.pixelHeight);
+        internal Vector2Int ViewSize => new Vector2Int(camera.pixelWidth, camera.pixelHeight);
 
         public Vector2 PanelPoint(IPanel panel, Vector2 screen) =>
             RuntimePanelUtils.ScreenToPanel(panel, new Vector2(screen.x, camera.pixelHeight - screen.y));
 
-        public float PixelsPerTile => camera.pixelHeight / (2 * camera.orthographicSize);
+        internal float PixelsPerTile => camera.pixelHeight / (2 * camera.orthographicSize);
         public Vector2 ScreenPoint(int cell) => camera.WorldToScreenPoint(Placement(cell));
 
-        public Vector2 NodeScreenPoint(int index) => camera.WorldToScreenPoint(Node(index));
+        internal Vector2 NodeScreenPoint(int index) => camera.WorldToScreenPoint(Node(index));
 
         public int Pick(Vector2 cursor)
         {
@@ -111,7 +111,7 @@ namespace Hxls.Player
         }
 
         // Keep the board fixed across steps, even when the authored note is empty.
-        public const int LessonTop = 184, Footer = 82;
+        internal const int LessonTop = 184, Footer = 82;
 
         public void FrameCamera()
         {

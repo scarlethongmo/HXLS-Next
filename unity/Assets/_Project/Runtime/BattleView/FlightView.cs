@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Hxls.Player
 {
-    internal sealed partial class BoardView
+    public sealed partial class BoardView
     {
         private const string FlightColor = "79DEFF";
         private const float FlightHeight = 1.95f;

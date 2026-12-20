@@ -246,7 +246,8 @@ namespace Hxls.Player
             }
             Require(Editor.Current.Sites.Count == RoadNetwork.MaxSites, "full map");
             // This lineup costs 660. Leave time to earn 260 through ordinary ticks.
-            Require(Editor.SetWaveDelay(0, 900) == PlanIssue.None, "wait for reinforcements");
+            root.Q<IntegerField>("wave-wait").value = 900;
+            Require(Editor.Current.Plan.Waves[0].Delay == 900, "wait for reinforcements");
             yield return null;
             Tap("test");
             yield return null;

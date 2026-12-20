@@ -6,7 +6,7 @@ using UnityEngine.UIElements;
 
 namespace Hxls.Player
 {
-    internal sealed partial class BoardView
+    public sealed partial class BoardView
     {
         private readonly VisualElement overlay;
         private readonly List<Impact> impacts = new List<Impact>();
