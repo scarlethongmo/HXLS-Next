@@ -22,7 +22,7 @@
 <a id="pack-replay"></a>
 ## 单位包回放
 
-仓库内的组合链在 Core 由 Sim 读取两份原包，运行[浅滩守桥](../../content/step47/maps/jetty-shoal.json)。玩家侧只在 Studio 无图形检查时加跑一次，从 HUD 购买相同的塔和地面守方。核对版本、摘要、购买、两种变体出场以及每步事实和实例。报告同时归档 `PacksCore.trace` 与 `PacksPlayer.trace`，补验需核原件，首差要解释。原有弦月岬轨迹与旧 CLI 组保留原口径。宿主共享的扫描源码、回放记录器及其依赖有变，不能按纯界面变化沿用 Core。
+仓库内的组合链在 Core 由 Sim 读取两份原包，运行[浅滩守桥](../../content/step47/maps/jetty-shoal.json)。玩家侧只在 Studio 无图形检查时加跑一次，从 HUD 购买相同的塔和地面守方。核对版本、摘要、购买、两种变体出场以及每步事实和实例。报告同时归档 `PacksCore.trace` 与 `PacksPlayer.trace`，补验需核原件，首差要解释。原有弦月岬轨迹与旧 CLI 组保留原口径。[Storage](../../src/Host/Storage)、回放记录器及其依赖有变，不能按纯界面变化沿用 Core。
 
 4.8 起两端在上述同一局另记 `HXLS_TRIGGER`。核对一次 `tide` 匹配和一次成功确认，规则、来源、触发事实序号、触发步、操作步、余项和三种暂停状态逐行一致。[Sim](../../tools/Sim/Program.cs) 使用 `--trace --include-inputs`，玩家侧通过 [HUD 确认按钮](../../unity/Assets/_Project/Runtime/PackSmoke.cs)取得回执。`run` 是本次记录内按观察到的操作来源编号的局次。`matched` 的时刻按记录器采样，`fired` 按原事实。`confirm` 记录请求的提示及处理后的队列和暂停状态。终局自动清空队列不算玩家确认。
 
@@ -40,6 +40,10 @@
 [自动归档](../../tools/acceptance/capture.py)自报告格式 4 起记录 `ContactTraceSHA256`、`ContactCore.trace` 及本轮实际运行的 `ContactHeadless.trace`、`ContactStudio.trace`、`ContactEnglish.trace`。[复核](../../tools/acceptance/traces.py)检查通过标记和双端原件。旧报告按原版能力核实，不能替当前接敌回放背书。
 
 <a id="reuse"></a>
+## 跨程序集变更
+
+按[运行时依赖图](../architecture.md#modules)核对 asmdef、独立项目和 Windows 构建中各 DLL 的实际引用。新旧报告分别按实测提交核对[构建指纹](acceptance.md#commands)，再比相同输入的轨迹。可复用的反例有[跨草稿目录保存](../../tests/Core.Tests/Step49StorageTests.cs)、[提交回调中切局](../../unity/Assets/_Project/Tests/EditMode/Step49SessionTests.cs)、[旧目录卡片](../../unity/Assets/_Project/Tests/EditMode/Step48CatalogTests.cs)、[另存与恢复点](../../unity/Assets/_Project/Tests/EditMode/Step49DocumentTests.cs)和[延迟输入与弹窗](../../unity/Assets/_Project/Tests/EditMode/Step49StudioInputTests.cs)。
+
 ## 合流时怎样复用结果
 
 1. **锁定对象**。核对实际树根、分支、提交身份、候选、父、源码和输入。分支可能继续前进，记录交付 SHA 和当前树头。使用 `git diff --name-status A B` 核对构建版本到交付版本的变化。历史迁移后先按当前 Git 图核对提交与树内容。

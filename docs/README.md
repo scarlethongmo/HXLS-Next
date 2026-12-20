@@ -7,7 +7,7 @@
 | 任务或现象 | 先读 | 用什么复核 |
 | --- | --- | --- |
 | 改共享代码、引入依赖或切换工坊与战斗 | [架构决策 001–005](architecture.md) | [内容程序集](../src/Core/Content/Hxls.Content.asmdef) · [模拟程序集](../src/Core/Simulation/Hxls.Simulation.asmdef) · [开发检查](../AGENTS.md#日常维护) |
-| 规划存储、工坊、战斗界面与游戏入口的拆分 | [4.9 架构整理](roadmap.md#step49) · [目标依赖](plans/step49-architecture.md#boundaries) | [拆分顺序](plans/step49-architecture.md#sequence) · [验收](plans/step49-architecture.md#checks) · [留给 5.x 的决定](plans/step49-architecture.md#handoff) |
+| 定位存储、工坊、战斗界面与游戏入口 | [运行时依赖图](architecture.md#modules) · [4.9 职责表](plans/step49-architecture.md#boundaries) | [拆分顺序](plans/step49-architecture.md#sequence) · [验收](plans/step49-architecture.md#checks) · [留给 5.x 的决定](plans/step49-architecture.md#handoff) |
 | 旧图升级、保存后版本降低、导入失败 | [内容与版本](specs/content.md#formats) | [存档与诊断反例](pitfalls/README.md#storage) |
 | 道路相交、站位复用、地图能预览却不能开战 | [图的三层判断](specs/content.md#validation) | [地图对象与出兵](knowledge/cards.md#references) · [错绑与失效](pitfalls/README.md#rebind) |
 | 加敌种、改波次或排查空中单位 | [编排约定](specs/content.md#schedule) | [同图对照](knowledge/history.md#maps) |

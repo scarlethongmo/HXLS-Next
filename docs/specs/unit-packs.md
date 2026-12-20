@@ -19,7 +19,7 @@ python -B tools/Pack/build.py content/step48/author/inlet.json local/demo/Packs/
 
 - Unity 在启动时扫描用户数据下的 `Packs`。Sim 仅在传入 `--packs` 时扫描指定目录。宿主读取一级子目录，跳过点号开头的暂存目录，检查根、祖先、包目录及文件的链接或重解析点。根不存在等同于空目录。超出 16 个包目录时整批外部包不加载。
 - 包目录必须恰有两份普通文件。JSON 使用严格 UTF-8 无 BOM，1–65536 字节。摘要针对原始 JSON 字节，含所有空白。摘要文件为 64 位小写十六进制，允许末尾一个 LF。制包工具递归排序对象键，保留数组顺序，输出紧凑 UTF-8，两文件各以单个 LF 结尾。不要让传输工具改换行。
-- [文件扫描](../../unity/Assets/_Project/Runtime/PackFiles.cs)先隔离损坏的目录。[宿主快照](../../unity/Assets/_Project/Runtime/InstalledPacks.cs)将其余包的标签、原文和摘要交给 [UnitCatalog.Load](../../src/Core/Content/UnitCatalog.cs)。内容层复核原文摘要，在冻结前拒绝重复提供者及依赖错误。无关有效包仍可用。标签只定位目录，目录名与加载顺序不决定身份。
+- [文件扫描](../../src/Host/Storage/PackFiles.cs)先隔离损坏的目录。[宿主快照](../../src/Host/Storage/InstalledPacks.cs)将其余包的标签、原文和摘要交给 [UnitCatalog.Load](../../src/Core/Content/UnitCatalog.cs)。内容层复核原文摘要，在冻结前拒绝重复提供者及依赖错误。无关有效包仍可用。标签只定位目录，目录名与加载顺序不决定身份。
 - 仅在客户端退出后变更包目录。摘要可检出内容变化，无法认证提供者。只安装来源可信且有权使用的纯数据。没有脚本、联网回退、压缩包加载、热更新或外部美术资源。
 - Windows 客户端随场景加载独立的 `inlet` 包，与潮湾截击锁定的内容版本和摘要一致。它不占外置包的 16 个目录额度。以前手动安装的同摘要包会合并为同一个提供者。同 ID 异摘要文件保留在原位置，内容包面板报告冲突，客户端仍使用内置版本。外置包之间的重复规则不变。Sim 独立运行时仍用 `--packs` 指定所需目录。
 

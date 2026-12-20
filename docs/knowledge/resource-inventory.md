@@ -11,17 +11,17 @@
 | 资源类别 | 当前工程与复核入口 | 已转换 | 已接入 | 已验收 | 核收重点 |
 | --- | --- | ---: | ---: | ---: | --- |
 | 守方与价格 | [定义与价格](../../src/Core/Content/UnitCatalog.cs)和[交易](../../src/Core/Simulation/BattleEconomy.cs) | 2 | 2 | 2 | 站位、资格、费用、余额和对象身份 |
-| 敌人与战斗变体 | [敌种](../../content/step47/packs/shoal/pack.json)与[单位卡](../../unity/Assets/_Project/Runtime/UnitLibraryPanel.cs) | 2 | 2 | 2 | 图鉴分组不代替战斗 ID，具体变体应改变卡面与实战 |
+| 敌人与战斗变体 | [敌种](../../content/step47/packs/shoal/pack.json)与[单位卡](../../unity/Assets/_Project/Runtime/Studio/UnitLibraryPanel.cs) | 2 | 2 | 2 | 图鉴分组不代替战斗 ID，具体变体应改变卡面与实战 |
 | 技能、状态与 AI | [现有战斗行为](../specs/battle.md)由核心实现 | 0 | 0 | 0 | 区分技能等级、持续状态、区域效果和组行为，缺少必需能力时拒绝 |
 | 地图、路线与波次 | [工坊目录](../../unity/Assets/_Project/Runtime/Studio/MapCatalog.cs)与[关卡格式](../specs/content.md#formats) | 0 | 0 | 0 | 稳定引用、重开、波组时序、缺依赖时可修复 |
 | 教学与触发器 | [固定教学](../creator-guide.md#author-tutorial)及[关卡触发器](../creator-guide.md#author-triggers)随地图保存 | 0 | 0 | 0 | 站位绑定、暂停、顺序及终局清理 |
-| 图标、立绘与卡面 | [单位图鉴](../../unity/Assets/_Project/Runtime/UnitLibraryPanel.cs)可展示属性 | 0 | 0 | 0 | 缺图回退，外观与战斗身份分开 |
-| 单位模型、骨骼与皮肤 | [战斗表现](../../unity/Assets/_Project/Runtime/CombatView.cs) | 0 | 0 | 0 | 比例、朝向、骨架和替换前后的行为一致性 |
-| 场景、物件与光照 | [战场视图](../../unity/Assets/_Project/Runtime/BoardView.cs) | 0 | 0 | 0 | 场景坐标与战斗路网分离 |
+| 图标、立绘与卡面 | [单位图鉴](../../unity/Assets/_Project/Runtime/Studio/UnitLibraryPanel.cs)可展示属性 | 0 | 0 | 0 | 缺图回退，外观与战斗身份分开 |
+| 单位模型、骨骼与皮肤 | [战斗表现](../../unity/Assets/_Project/Runtime/BattleView/CombatView.cs) | 0 | 0 | 0 | 比例、朝向、骨架和替换前后的行为一致性 |
+| 场景、物件与光照 | [战场视图](../../unity/Assets/_Project/Runtime/BattleView/BoardView.cs) | 0 | 0 | 0 | 场景坐标与战斗路网分离 |
 | 网格、材质与纹理 | [内置材质](../../unity/Assets/_Project/Runtime/Surface.mat) | 0 | 0 | 0 | 共享依赖、贴图引用与目标平台 |
 | 动画与特效 | [表现与结算边界](../architecture.md) | 0 | 0 | 0 | 播放、缺失或跳过均不能改变结算 |
 | 音乐、语音与音效 | 尚无该类外部包 | 0 | 0 | 0 | 绑定与静音回退，按音源核对许可 |
-| 文本、本地化与字体 | [宿主文案](../../unity/Assets/_Project/Runtime/PlayerText.cs)与系统字体回退 | 0 | 0 | 0 | 缺字回退、纯文本、字体分发范围 |
+| 文本、本地化与字体 | [宿主文案](../../unity/Assets/_Project/Runtime/SharedUI/PlayerText.cs)与系统字体回退 | 0 | 0 | 0 | 缺字回退、纯文本、字体分发范围 |
 | 剧情、影像与界面资源 | 尚无该类外部包 | 0 | 0 | 0 | 另行核对用途与来源，不能随单位数据自动带入 |
 | 包清单、依赖与版本 | [发现和恢复](../specs/unit-packs.md) | 2 | 2 | 2 | 按包 ID 计数，分别核对版本、摘要和依赖 |
 | 研究索引、原始组件与预览缓存 | 仅在资料侧使用 | — | — | — | 不进入内容包、版本库或发行包 |

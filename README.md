@@ -163,6 +163,7 @@ Expand-Archive -LiteralPath builds/HXLS-Next-Windows.zip -DestinationPath $isola
 | 路径 | 用途 |
 | --- | --- |
 | [src/Core](src/Core) | 本地 UPM 包。内容定义、校验与战斗模拟，不引用 UnityEngine |
+| [src/Host](src/Host) | 本地 UPM 包。Storage 负责草稿、修订、目录索引和单位包读取，供 Unity 与独立工具共用 |
 | [dotnet](dotnet) | 独立构建共享源码的项目文件，入口为 `HxlsNext.sln` |
 | [unity/Assets/_Project](unity/Assets/_Project) | 可执行场景、输入、表现、UI Toolkit、编辑器构建工具及 EditMode 测试 |
 | [content/base](content/base) | 基础关卡，本地 UPM 包 |

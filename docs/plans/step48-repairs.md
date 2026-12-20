@@ -61,7 +61,7 @@
 
 **把操作证据与战斗证据配对。** [浅滩守桥](../../content/step47/maps/jetty-shoal.json)的非停时提示立即确认、延后 30 步和从不确认可以产生相同战斗轨迹。[玩家检查](../../unity/Assets/_Project/Runtime/PackSmoke.cs)断言预期规则实际出现、确认次数和结束队列。[独立操作记录](../../unity/Assets/_Project/Runtime/MoonhookTrace.cs)使用 `HXLS_TRIGGER`，包含当局序号、规则 ID、触发事实序号、确认步、接受或拒绝原因及各暂停来源。CLI 用 `--trace --include-inputs` 开启。两端分别比较战斗轨迹和操作记录，原战斗轨迹格式不变。
 
-**文件预检与目录。** CLI 的 `--preflight` 和工坊[共享读取代码](../../unity/Assets/_Project/Runtime/Studio/DraftText.cs)，核对含 BOM 的原始字节数及 UTF-8 有效性，分别报告能否读取、编辑和试玩。`--validate` 沿用完整关卡的语义校验。路径、文件归属和覆盖冲突仍由[草稿库](../../unity/Assets/_Project/Runtime/Studio/DraftLibrary.cs)管理。[地图目录](../../unity/Assets/_Project/Runtime/Studio/MapCatalog.cs)先读前 10 张及当前选中项，其余每批最多 4 张，优先实际可见行。切换、关闭或编辑时取消旧任务。[缓存](../../unity/Assets/_Project/Runtime/Studio/CatalogCache.cs)仅复用文件名、实际文本和包快照都相同的预览。直接试玩重新核对文件，编辑、保存各走自己的读取与冲突检查。
+**文件预检与目录。** CLI 的 `--preflight` 和工坊[共享读取代码](../../src/Host/Storage/DraftText.cs)，核对含 BOM 的原始字节数及 UTF-8 有效性，分别报告能否读取、编辑和试玩。`--validate` 沿用完整关卡的语义校验。路径、文件归属和覆盖冲突仍由[草稿库](../../src/Host/Storage/DraftLibrary.cs)管理。[地图目录](../../unity/Assets/_Project/Runtime/Studio/MapCatalog.cs)先读前 10 张及当前选中项，其余每批最多 4 张，优先实际可见行。切换、关闭或编辑时取消旧任务。[缓存](../../src/Host/Storage/CatalogCache.cs)仅复用文件名、实际文本和包快照都相同的预览。直接试玩重新核对文件，编辑、保存各走自己的读取与冲突检查。
 
 <a id="examples"></a>
 ## 旧示例按机制取舍

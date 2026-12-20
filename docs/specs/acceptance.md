@@ -14,7 +14,7 @@
 | Inspect | 核对当前树、分支、SHA、main、差异、UPM 路径、程序集约束和资源 GUID。相关改动另跑文档检查与工具自测 | 只改文档或本工具 |
 | Core | [核心检查](../../tools/check.ps1)，归档 TRX、CLI 输入与终局、弦月岬逐步轨迹和[单位包轨迹](verification.md#pack-replay) | 独立 .NET 工程、CLI、核心测试 |
 | Unity | [EditMode Test](../../tools/unity.ps1)，核对每项结果 | 共享库、schema、Unity 测试 |
-| Player | Build → Smoke，记录玩家程序、三个程序集与两份资源的摘要 | 模拟行为、编辑器构建入口、项目设置、打包链 |
+| Player | Build → Smoke，记录玩家程序、该版本全部自研运行时程序集与两份资源的摘要 | 模拟行为、编辑器构建入口、项目设置、打包链 |
 | Studio | Preview → Studio 无图形 → 中文 1440 × 900 → 英文 960 × 600。完整档再串行跑中文窄屏、英文宽屏 Actions | 界面、场景、工坊、玩家、内容和样例。未知路径先按这一档复核 |
 
 | 普通窗口 | 何时用 | 最小记录 |
@@ -82,7 +82,7 @@ python -B tools/acceptance review $report --before $previous --check-build
 python -B tools/acceptance review $report --before $previous --workers local/round/workers.json --window local/round/mouse --final $final
 ~~~
 
-`run` 在 `local/acceptance/executions/` 下逐次归档，进度写入标准错误流，标准输出是含仓库相对路径和摘要的 JSON。命令行路径从仓库根传入，如 `$report = 'local/acceptance/executions/某轮/report.json'`。`$previous` 和 `$report` 都可用原始报告或下文的清单。`--check-build` 在普通窗口前比对本机六项构建摘要，适用于有构建指纹的报告。`--final` 只接受实测后逐提交仅有文档变化的后代。缺少比较对象、窗口或定稿时省略相应参数，报告会写明范围。
+`run` 在 `local/acceptance/executions/` 下逐次归档，进度写入标准错误流，标准输出是含仓库相对路径和摘要的 JSON。命令行路径从仓库根传入，如 `$report = 'local/acceptance/executions/某轮/report.json'`。`$previous` 和 `$report` 都可用原始报告或下文的清单。`--check-build` 在普通窗口前核对本机文件与实测版本的构建摘要。依据[运行时清单](../../tools/acceptance/runtime.json)和实测提交中的 asmdef 确定文件集。4.9 的七个 DLL 加上程序与两份资源共十项。4.8 及以前的六项指纹只覆盖当时构建，不能替代新程序集的验证。缺失或多出的自研 DLL 均须查明。`--final` 只接受实测后逐提交仅有文档变化的后代。缺少比较对象、窗口或定稿时省略相应参数，报告会写明范围。
 
 新报告用 `StepSeconds` 记录每段实际秒数，失败段也记时，只有成功段进入 `Steps`。复用 Core 时单列 `ReusedCore` 的核验与归档时间。分段耗时不作通过标准，旧报告无数据时不补猜。[核心检查](../../tools/check.ps1)在 Release 构建后只解析一次 Sim 输出路径，再用独立进程逐一校验地图和回放。CLI 参数、退出码和结果断言照旧。
 

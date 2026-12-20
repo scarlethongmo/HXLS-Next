@@ -4,25 +4,35 @@
 
 方向 B 以可扩展的策略塔防为边界。玩家能够组合地块、路线、波次和单位规则。首版先验证从数据到战斗结果的整条路径。单进程、离线优先，尚不引入联机同步、独立服务器或通用脚本运行时。
 
+<a id="modules"></a>
+## 七个运行时程序集
+
 ```mermaid
-flowchart LR
-    Content[Hxls.Content] --> JSON[Newtonsoft.Json]
-    Sim[Hxls.Simulation] --> Content
-    Player[Hxls.Player] --> Sim
-    Player --> Content
-    Studio[StageStudio] --> Drafts[DraftEditor / StageDraft]
-    Drafts --> Network[RoadNetwork]
-    Drafts --> Sketch[RoadSketch]
-    Sketch -->|试玩预览| Network
-    Studio --> Storage[DraftLibrary]
-    Storage --> Drafts
-    Editor[Hxls.Editor] --> Content
-    CLI[tools/Sim] --> Sim
-    Tests[Core.Tests] --> Sim
-    UnityTests[EditMode] --> Player
+flowchart TD
+    Player[Hxls.Player] --> Studio[Hxls.Studio]
+    Player --> View[Hxls.BattleView]
+    Player --> Storage[Hxls.Storage]
+    Player --> Sim[Hxls.Simulation]
+    Player --> Shared[Hxls.SharedUI]
+    Player --> Content[Hxls.Content]
+    Studio --> Storage
+    Studio --> Shared
+    Studio --> Content
+    View --> Sim
+    View --> Shared
+    View --> Content
+    Storage --> Content
+    Sim --> Content
+    Shared --> Content
 ```
 
-箭头表示依赖方向。StageStudio 与 DraftLibrary 位于 Hxls.Player，DraftEditor 与 StageDraft 位于 Hxls.Content。图中省略测试与工具的部分直接引用。共享源码通过 `unity/Packages/manifest.json` 的相对 file 路径与 `dotnet/` 内项目的 Compile 引用连入两个构建系统。构建中间文件不能进入 UPM 源包。入口解决方案只构建纯逻辑和命令行工具。
+箭头表示项目内的直接引用。[运行时清单](../tools/acceptance/runtime.json)同时用于检查程序集、提取构建摘要和筛选打包文件。[验收工具](../tools/acceptance/workspace.py)检查引用方向与本地包路径。
+
+- [Content](../src/Core/Content)定义地图、单位、校验和单份编辑历史。[Simulation](../src/Core/Simulation)维护当局与结算次序。[Storage](../src/Host/Storage)读取调用方指定的目录，生成启动包快照，管理草稿、修订、目录索引与解析缓存。三者均禁用引擎引用。文件路径留在宿主侧。
+- [Studio](../unity/Assets/_Project/Runtime/Studio)只交出已校验的 `Stage`，由入口启动试玩。[BattleView](../unity/Assets/_Project/Runtime/BattleView)显示当局，绑定当局允许的操作。两套界面可分别编译，只共用内容定义和 [SharedUI](../unity/Assets/_Project/Runtime/SharedUI) 的文字、字体、绘图与投影工具。
+- [Player](../unity/Assets/_Project/Runtime/TidewayPlayer.cs)组合场景资产、两套界面、对局和存储。玩家运行时无需 Editor。验证入口留在 Player，冒烟流程通过控件和只读查询观察工坊。内部测试访问只授予 EditMode 测试程序集。
+
+共享源码通过 [UPM 清单](../unity/Packages/manifest.json) 的相对路径与 [独立项目](../dotnet)的 Compile 引用进入两个构建系统。构建中间文件留在 UPM 源包外。[Sim](../tools/Sim) 与独立测试通过项目引用使用 Storage。[回放记录器](../unity/Assets/_Project/Runtime/MoonhookTrace.cs)仍由两端编入同一源文件，只记录传入的模拟结果。两端独立发出操作。
 
 ## 决策 001 · 固定步长
 
@@ -37,9 +47,9 @@ flowchart LR
 
 ## 决策 002 · 运行时与资源
 
-`TidewayPlayer` 组合场景引用、逻辑时钟和输入。v1 用鼠标射线与水平面求交，转为行优先的格子编号。路网在屏幕空间检查鼠标与各部署位底座、塔身的距离，返回对应的站位索引。表现适配器 `BoardView` 创建几何体，渲染信标、路径及移动目标。HUD 使用 UI Toolkit，输入使用 Input System，渲染使用 URP。棋盘无需物理判定。
+`TidewayPlayer` 保持场景脚本身份与序列化字段，接入启动、对局与输入。v1 用鼠标射线与水平面求交，转为行优先的格子编号。路网在屏幕空间检查鼠标与各部署位底座、塔身的距离，返回对应的站位索引。表现适配器 `BoardView` 创建几何体，渲染信标、路径及移动目标。HUD 使用 UI Toolkit，输入使用 Input System，渲染使用 URP。棋盘无需物理判定。
 
-内置关卡随场景引用的 TextAsset 打包。Addressables 已锁定依赖，尚未制作资源目录、远程加载或玩家包加载器。开发期的 UPM 包仅用于共享文件，未来玩家无需安装包管理器。
+内置关卡与潮湾截击的单位包随场景引用的 TextAsset 打包。玩家单位包从本地目录读取，见决策 024。Addressables 已锁定依赖，尚未制作资源目录或远程加载。开发期的 UPM 包用于共享文件，玩家无需安装包管理器。
 
 ## 决策 003 · 统一内容与扩展
 
@@ -53,19 +63,19 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 
 - `StageDraft` 是不可变的单个修订版本。v1 允许零格和单格。路网既保留完整关卡的显式路线和编队，也支持保存未完成的自由路网。编辑后的新版本不会改变已经创建的战斗。
 - `DraftEditor` 维护当前版本、保存点和最多 128 步撤销历史。每次拖动只记录一次。跨过多个格子的直线拖动会补全路径，遇到冲突拒绝这一段。无效操作不会清除重做记录。
-- `StageStudio` 负责地图管理、校验反馈、草稿箱和切换确认。进入编辑时只为示例或外部导入生成新本地 ID。历史只存在于当前编辑会话内。切换到其他文档或另存副本会开始新历史。
-- [地图目录](../unity/Assets/_Project/Runtime/Studio/MapCatalog.cs)先枚举文件名，读前十张和选中项，其余位置留空以允许滚动。界面线程每批最多补四张，优先可见区域。换目录、编辑或退出会停止旧批次。返回时[预览缓存](../unity/Assets/_Project/Runtime/Studio/CatalogCache.cs)只复用同一包快照和相同源文本下的有效草稿，最多 512 份且源文本合计不超过 4,194,304 个 UTF-16 代码单元。未命中缓存仍可读图。直接试玩前重读文件，内容改变时先让玩家核对。编辑和保存经原草稿库复核归属与修订。
-- 工坊和 [Sim](../tools/Sim/Program.cs) 的 `--preflight` 共用[文件读入](../unity/Assets/_Project/Runtime/Studio/DraftText.cs)，先按原始字节数核对 64 KiB 上限，再用严格 UTF-8 解码。文件名、链接、目录权限、外部修改和首次升级备份仍由工坊处理。`--validate` 只检查完整关卡的语义。
-- `TidewayPlayer` 进入工坊后停止推进原战斗。试玩使用新 Battle，保存进入前的战斗实例、暂停状态和剩余时间。倍速只调整每次推进的逻辑帧数。返回工坊后恢复原战斗引用，退出工坊才继续推进。试玩中的部署不会写回地图。
-- Windows 版在 `Application.wantsToQuit` 中先拦下关窗请求。编辑或试玩中的未保存改动由 `StageStudio` 确认，取消时保留编辑会话。允许关闭后，`TidewayPlayer` 合并重复请求，在下一次 `Update` 中调用一次 `Application.Quit()`。这样可避开 Unity 6000.3.30f1 在窗口消息回调中清理 `PlatformAccessibilityManager::NotifyUIADestroy` 时的崩溃。升级引擎后，除工坊自动回归外，还要在可见窗口点 X，核对进程退出码和崩溃记录。
+- [StageStudio](../unity/Assets/_Project/Runtime/Studio/StageStudio.cs)协调目录、编辑和试玩返回。[StudioDocument](../unity/Assets/_Project/Runtime/Studio/StudioDocument.cs)持有当前编辑器、已打开的修订和放弃修改时的恢复点。[StudioTools](../unity/Assets/_Project/Runtime/Studio/StudioTools.cs)与[输入字段](../unity/Assets/_Project/Runtime/Studio/StudioFields.cs)协调快捷键、未完成手势与表单提交。进入编辑时只为示例或外部导入生成新本地 ID。历史只存在于当前编辑会话内。切换到其他文档或另存副本会开始新历史。
+- [地图目录](../unity/Assets/_Project/Runtime/Studio/MapCatalog.cs)先枚举文件名，读前十张和选中项，其余位置留空以允许滚动。界面线程每批最多补四张，优先可见区域。换目录、编辑或退出会停止旧批次。返回时[预览缓存](../src/Host/Storage/CatalogCache.cs)只复用同一包快照和相同源文本下的有效草稿，最多 512 份且源文本合计不超过 4,194,304 个 UTF-16 代码单元。未命中缓存仍可读图。直接试玩前重读文件，内容改变时先让玩家核对。编辑和保存经原草稿库复核归属与修订。
+- 工坊和 [Sim](../tools/Sim/Program.cs) 的 `--preflight` 共用[文件读入](../src/Host/Storage/DraftText.cs)，先按原始字节数核对 64 KiB 上限，再用严格 UTF-8 解码。文件名、链接、目录权限、外部修改和首次升级备份由 Storage 处理。`--validate` 只检查完整关卡的语义。
+- 进入工坊后停止推进原战斗。[PlaySession](../unity/Assets/_Project/Runtime/PlaySession.cs)在首次试玩时挂起原局与时间余量，保留目录或编辑页来源。重试只换试玩局。返回工坊时恢复原实例，退出工坊才按原暂停状态继续。[BattleDriver](../unity/Assets/_Project/Runtime/BattleDriver.cs)逐局接管时间余量、输入和部署订阅。已提交的步即使遇到观察者异常也只扣一次。切局后旧驱动不能再次绑定或推进。[BattleHud](../unity/Assets/_Project/Runtime/BattleView/BattleHud.cs)重绑棋盘和面板，试玩部署不会写回地图。
+- Windows 版在 `Application.wantsToQuit` 中先拦下关窗请求。编辑或试玩中的未保存改动由 `StageStudio` 确认，取消时保留编辑会话。允许关闭后，[PlayerLifetime](../unity/Assets/_Project/Runtime/PlayerLifetime.cs) 合并重复请求，入口在下一次 `Update` 中调用一次 `Application.Quit()`。这样可避开 Unity 6000.3.30f1 在窗口消息回调中清理 `PlatformAccessibilityManager::NotifyUIADestroy` 时的崩溃。升级引擎后，除工坊自动回归外，还要在可见窗口点 X，核对进程退出码和崩溃记录。
 
 ## 决策 005 · 本地草稿边界
 
-`DraftLibrary` 位于 Unity 宿主。默认位置为 `Application.persistentDataPath/Drafts`，拒绝安装目录和链接路径。每个草稿为一个 UTF-8 JSON 文件，上限 64 KiB。工坊只更新与本地 ID 匹配的 `map-<32位标识>.json`，文件名不使用标题。其他 JSON 以副本导入。遇到错误文件时可继续浏览其余地图。
+`DraftLibrary` 属于 Storage，由 Unity 入口提供用户目录和安装根目录。默认位置为 `Application.persistentDataPath/Drafts`，拒绝安装目录和链接路径。每个草稿为一个 UTF-8 JSON 文件，上限 64 KiB。工坊只更新与本地 ID 匹配的 `map-<32位标识>.json`，文件名不使用标题。其他 JSON 以副本导入。遇到错误文件时可继续浏览其余地图。
 
 地图管理使用独立的 `Drafts/folders.hxls` 版本 1 索引。`MapFolders` 用稳定 ID、父 ID 和数组中的同级顺序构建目录，用 JSON 文件名记录归属。父目录汇总后代地图。目录名称只供显示，拖动和改名不会触碰关卡文件。最多 32 层，索引上限 1 MiB。同级名称忽略大小写。索引缺失时旧地图归入未归档，读取失败时停用整理并保留原索引。保存新地图先写关卡再登记目录，登记失败时仍可在「我的地图」找到文件。
 
-保存时先在同一目录写入临时文件并刷新到磁盘，再移动新文件或替换已有文件。覆盖前比较先前读取的内容，发现外部变化则提示另存。此机制用于本地单用户编辑，不提供多进程协作锁。草稿是地图定义，不包含战斗进度、脚本或资源包。
+保存时先在同一目录写入临时文件并刷新到磁盘，再移动新文件或替换已有文件。覆盖需要来自同一草稿目录、同名且 ID 相符的编辑修订。目录预览不能用于覆盖。写入前重读并比较解码后的原文，发现外部变化则提示另存。此机制用于本地单用户编辑，不提供多进程协作锁。草稿是地图定义，不包含战斗进度、脚本或资源包。
 
 独立程序的 `-hxlsStudioSmoke` 检查在专用临时目录运行。它向 UI Toolkit 发送指针和导航事件，验证草稿与战斗状态，图形模式额外输出预览图。测试还从工作目录读取 `examples/lantern-bay.json`，导入临时草稿箱，用相机投影与射线选格部署两座信标，检查胜负和原文件内容。测试没有自动化操作系统输入法、文件管理器和窗口关闭按钮。
 
@@ -97,7 +107,7 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 
 [SketchEditor](../src/Core/Content/SketchEditor.cs) 每次点击只提交一次变更。点在线段中间可以拆段并接入支路，点在交叉处可把两线拆到同一个新节点。只在画面上跨过、拖动或切换吸附均不会创建连接。删除点时同步移除相连的道路，并重排内存引用，其他 ID 保持不变。正在连线的末端和工具选择只在工坊会话里存在。
 
-工坊和 3D 战场共用 [RoadGeometry](../unity/Assets/_Project/Runtime/RoadGeometry.cs) 的线段内部相交判定。平行、端点相接或仅延长线相交均排除。路网草稿的支路按来源入口着色，多入口共用段用薄荷色。跨线标记只用于绘图和点击提示，不参与寻路、阻挡和射程计算。
+工坊和 3D 战场共用 [RoadGeometry](../unity/Assets/_Project/Runtime/SharedUI/RoadGeometry.cs) 的线段内部相交判定。平行、端点相接或仅延长线相交均排除。路网草稿的支路按来源入口着色，多入口共用段用薄荷色。跨线标记只用于绘图和点击提示，不参与寻路、阻挡和射程计算。
 
 [RoadSketch](../src/Core/Content/RoadSketch.cs) 在图变化时生成只读预览。检查入度、出度和拓扑序，要求除独立高台外的所有点都在入口到核心的路径上。空中入口可直达核心，见决策 014。自由路网在自动模式下按入口和道路的声明顺序深度优先枚举，发现第 9 条路径即停止。自由路网的拓扑检查始终拒绝环路。传统显式路网允许有界路线重复经过路段。失败时返回原因及可定位的路点，只有通过检查才能构造 `Stage`。运行时继续使用同一个 `RoadNetwork` 和 `RoadBattle`。
 
@@ -128,9 +138,9 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 | `base:beacon` | 高台 | 信标塔，费用 120，耐久 8，射程 205，间隔 17 帧，前摇 2 帧 |
 | `base:watch` | 高台 | 瞭望塔，费用 140，耐久 10，射程 360，间隔 30 帧，前摇 4 帧 |
 
-每场 `Battle` 独立持有单位实例、出手次序（`DeploymentOrder`）、冷却与拦截关系。`Deploy` 检查位置、地形、单位身份和交易条件。原位替换保留顺序，`Withdraw` 后重新部署排到末尾。[LoadoutPanel](../unity/Assets/_Project/Runtime/LoadoutPanel.cs) 在战前、战中和暂停时均可按 3D 标记或编号选位、预览射程、点卡片换防。命令行按 `位置ID=单位ID` 设定初始阵容，仅写位置时选本关该地形允许的首项。
+每场 `Battle` 独立持有单位实例、出手次序（`DeploymentOrder`）、冷却与拦截关系。`Deploy` 检查位置、地形、单位身份和交易条件。原位替换保留顺序，`Withdraw` 后重新部署排到末尾。[LoadoutPanel](../unity/Assets/_Project/Runtime/BattleView/LoadoutPanel.cs) 在战前、战中和暂停时均可按 3D 标记或编号选位、预览射程、点卡片换防。命令行按 `位置ID=单位ID` 设定初始阵容，仅写位置时选本关该地形允许的首项。
 
-读取 v2 时先按原规则校验 `block.holdTicks`（1–300）与 `platform.range`（50–800），再将 `block` 映射为 `ground`，只保留位置。读取和试玩不写盘。首次覆盖保存旧文件时，[DraftLibrary](../unity/Assets/_Project/Runtime/Studio/DraftLibrary.cs) 通过 `File.Replace` 在同目录留下带唯一后缀的 `.v2.bak` 原文备份，同时按当前内容写出相应的 v3–v11 格式。另存副本保留原文件。
+读取 v2 时先按原规则校验 `block.holdTicks`（1–300）与 `platform.range`（50–800），再将 `block` 映射为 `ground`，只保留位置。读取和试玩不写盘。首次覆盖保存旧文件时，[DraftLibrary](../src/Host/Storage/DraftLibrary.cs) 通过 `File.Replace` 在同目录留下带唯一后缀的 `.v2.bak` 原文备份，同时按当前内容写出相应的 v3–v11 格式。另存副本保留原文件。
 
 旧图的局部数值不会成为玩家阵容的一部分。历史回放仍用显式单位定义验证。双汐汇流原两塔射程为 205 和 215，改用两座 205 信标塔后，旧版胜利帧从 592 变为 594。折光湾原推荐塔射程 360、间隔 17 帧，改用信标塔后旧版胜利帧从 314 变为 334。[潮闸](../examples/tidegate.json) 原有的 100 与 99 射程边界仍在测试中验证。加入前摇后选瞭望塔时，迟滞陷阱和决斗员分别在第 224 和 164 帧获胜。
 
@@ -167,7 +177,7 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 
 - 飞行由编队选择的 [RoadRoute](../src/Core/Content/RoadNetwork.cs) 决定。同一入口可同时供地面与空中使用。航线只引用入口与核心，控制点属于航线本身。移动端点会重建曲线，增删道路不改变弧度。纯空中入口可没有出边，核心可只接航线。若入口另有地面支路，仍检查断路和环路。自动推荐不会在航线上生成地面位。纯空中编排在航程约三分之一和三分之二处向左右各看一格，选取附近可用的格心推荐高台。
 - [AirPath](../src/Core/Content/AirPath.cs) 无控制点时按直线插值，1–8 个控制点时逐段求二次贝塞尔曲线，相邻弧段在两个控制点的中点衔接。每段采 32 个等参数间隔，保留 1/1024 个坐标单位的精度累加弦长。按行进距离二分查表，跳过零长段。工坊、命中判定和 3D 视图共用同一位置函数。两翼的横向偏移沿用编队规则。
-- [RoadBattle](../src/Core/Simulation/RoadBattle.cs) 不为航线安排拦截点。飞行敌人无法占据地面位，攻击机只在前摇时停飞。[Defender.CanHit](../src/Core/Simulation/Defender.cs) 仅允许远程攻击命中空中目标。射程按塔到目标实际投影的水平距离判断，计入编队横向偏移。[FlightView](../unity/Assets/_Project/Runtime/FlightView.cs) 在表现层抬高机体并显示投影，飞行高度不进入模拟。
+- [RoadBattle](../src/Core/Simulation/RoadBattle.cs) 不为航线安排拦截点。飞行敌人无法占据地面位，攻击机只在前摇时停飞。[Defender.CanHit](../src/Core/Simulation/Defender.cs) 仅允许远程攻击命中空中目标。射程按塔到目标实际投影的水平距离判断，计入编队横向偏移。[FlightView](../unity/Assets/_Project/Runtime/BattleView/FlightView.cs) 在表现层抬高机体并显示投影，飞行高度不进入模拟。
 - [草稿 v6](../schemas/draft.v6.schema.json) 与[关卡 v6](../schemas/stage.v6.schema.json) 沿用 v5 编队，单条路线在 `roads` 与 `air` 之间二选一。后者保存 `entry` 和有序的 `controls`。全部使用默认敌种且包含航线时写 v6，删掉最后一条航线后按波形选择保存版本。v1 方格规则保持不变。
 - [掠风港](../examples/skyreach.json) 航线长 14.66 格，直飞为 13 格，地面绕行 23 格。第 239 帧一名飞行敌人与被决斗员拦下的敌人投影重合。[核心回归](../tests/Core.Tests/AirRouteTests.cs) 与[工坊回归](../unity/Assets/_Project/Runtime/AirSmoke.cs) 验证两类目标互不阻塞。迟滞陷阱加两座信标塔命中空中目标 28 次，拦截地面目标 6 次，第 988 帧获胜。
 
@@ -205,7 +215,7 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 
 [TidewayPlayer](../unity/Assets/_Project/Runtime/TidewayPlayer.cs) 在两次 `Step` 之间同步提交操作。面板用 `QuoteDeploy`、`QuoteWithdraw` 和 `QuoteToggleTower` 的可用性、净额与差额显示价格，执行时由模拟器重新判定。`Balance` 与 `NextIncomeTick` 驱动现款和进度。`IsPaused` 与 `State` 分开读取，暂停不积累欠步。胜负结算后停用交易。阵亡时撤销选中状态，补位需要重新选点。
 
-[BoardView](../unity/Assets/_Project/Runtime/BoardView.cs) 按 `InstanceId` 同步模型，用 `PreviousPosition` 和 `Position` 插值。地面阻挡看 `HeldAt`，停飞要结合 `Attack` 与 `LastAdvance`。[CombatView](../unity/Assets/_Project/Runtime/CombatView.cs) 根据 `HealthRatio` 画耐久条，根据前摇和目标实例画瞄准线。仅 `Hit` 触发命中特效，撤换后不把旧特效画到新实例上。表现回调不能写入结算。
+[BoardView](../unity/Assets/_Project/Runtime/BattleView/BoardView.cs) 按 `InstanceId` 同步模型，用 `PreviousPosition` 和 `Position` 插值。地面阻挡看 `HeldAt`，停飞要结合 `Attack` 与 `LastAdvance`。[CombatView](../unity/Assets/_Project/Runtime/BattleView/CombatView.cs) 根据 `HealthRatio` 画耐久条，根据前摇和目标实例画瞄准线。仅 `Hit` 触发命中特效，撤换后不把旧特效画到新实例上。表现回调不能写入结算。
 
 在[弦月岬](../examples/moonhook.json)上，[纯 C#](../tests/Core.Tests/MoonhookTests.cs) 独立调用战斗接口，[Windows Player](../unity/Assets/_Project/Runtime/MoonhookSmoke.cs) 通过真实按钮和宿主时钟执行相同的操作。两边只共用[只读记录器](../unity/Assets/_Project/Runtime/MoonhookTrace.cs)，不共用输入驱动。每帧记录实例顺序、耐久、锁定、冷却、位置、位移、阻挡、余额和终局，另按发生顺序记录命中与部署事件。`check.ps1` 产生 .NET 参考，`unity.ps1 Studio` 比对 1× 全轨迹。2×、4× 按各自步数成批推进，停在相同的输入与观察边界。
 
@@ -265,7 +275,7 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 
 [WaveIntel](../src/Core/Simulation/WaveIntel.cs) 从当前波的 `Groups` 建立只读快照，保留原组索引和重名路线的 ID。入口取路线首节点，即使纯飞行路线没有道路也能定位。已出发和已击退人数不从计划中扣除。`null` 入口代表全部。准备期有效查看记录 `OpeningIntelViewed`，教学还会在指定步骤解锁开战。运行期查看不会补记。普通试玩采用自由开战，图内教学配置只在选择教学后约束操作。v1 沿用方格购退，隐藏路网操作，拒绝强制查看的构造。
 
-[IntelPanel](../unity/Assets/_Project/Runtime/IntelPanel.cs) 管理筛选、滚动与焦点。[BattleButtons](../unity/Assets/_Project/Runtime/BattleButtons.cs) 记录按下时的绑定和手势版本。取消、改选、阵亡、重开或换局后松开旧卡不能补买。[TidewayPlayer](../unity/Assets/_Project/Runtime/TidewayPlayer.cs) 在控件更新后通过 `ActionProcessed` 同步交付结果。成交依据是本局成功结果中的 `SiteId`、`DefenderId`、`InstanceId` 与 `Change`。`TradeRejected` 保留执行时的报价，允许报价而最终未提交时返回 `CommitFailed`。报价预览、取消选位和阵亡都不会产生成功交易。
+[IntelPanel](../unity/Assets/_Project/Runtime/BattleView/IntelPanel.cs) 管理筛选、滚动与焦点。[BattleButtons](../unity/Assets/_Project/Runtime/BattleView/BattleButtons.cs) 记录按下时的绑定和手势版本。取消、改选、阵亡、重开或换局后松开旧卡不能补买。[TidewayPlayer](../unity/Assets/_Project/Runtime/TidewayPlayer.cs) 在控件更新后通过 `ActionProcessed` 同步交付结果。成交依据是本局成功结果中的 `SiteId`、`DefenderId`、`InstanceId` 与 `Change`。`TradeRejected` 保留执行时的报价，允许报价而最终未提交时返回 `CommitFailed`。报价预览、取消选位和阵亡都不会产生成功交易。
 
 [核心边界](../tests/Core.Tests/Step42C2IntelTests.cs)以钟楼港第 380 步切波、第 425 步等待结束作对照。[EditMode](../unity/Assets/_Project/Tests/EditMode/Step42PlayerTests.cs) 覆盖双语反馈、失效手势和开战条件。[独立客户端操作](../unity/Assets/_Project/Runtime/PlayerActionSmoke.cs) 结合相机投影与真实控件核对两种试玩入口、遮挡、跨波与暂停交易。[键盘对照](../unity/Assets/_Project/Runtime/MoonhookSmoke.cs)使用 Unity 虚拟设备，保留普通窗口输入作为独立验证。
 
@@ -273,7 +283,7 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 
 未配置教学的地图中，仅首页直接试玩内置码头演练时保留原入口。宿主核对内置路网对象的引用，避免同 ID 副本误入。点击后用 [Battle.CreateTutorial](../src/Core/Simulation/Tutorial.cs) 的三参数重载新建战斗，校验高台 `post`、地面位 `gate` 和所需名册。其他路网可采用[图内配置](#authored-tutorial)。
 
-- **输入**。`TutorialStatus` 随局创建。确认命令带预期步骤。查看敌情和开战分开处理，指定部署走原报价和成交路径，成功后记录实例。首次拦截读取本局决斗员的实际占用。重置替换操作来源和教学状态，[指引面板](../unity/Assets/_Project/Runtime/TutorialPanel.cs)切换步骤时取消旧手势，按相机投影定位目标。
+- **输入**。`TutorialStatus` 随局创建。确认命令带预期步骤。查看敌情和开战分开处理，指定部署走原报价和成交路径，成功后记录实例。首次拦截读取本局决斗员的实际占用。重置替换操作来源和教学状态，[指引面板](../unity/Assets/_Project/Runtime/BattleView/TutorialPanel.cs)切换步骤时取消旧手势，按相机投影定位目标。
 - **走时**。`IsPaused` 合并 `PlayerPaused` 和 `PausesClock`。开战后等信标塔、够钱后等决斗员、首次拦截讲解及运行中的异常恢复会停时。只切换玩家暂停不会解除教学停时。每步结算后检查边界，宿主停止批量推进并丢弃多余时间。
 - **结果**。同一步先检查失守、已绑定目标丢失和胜利，再检查收入和拦截。无法部署、目标丢失、提前胜利或失败均进入可重试、可返回的恢复提示，保留战斗实际阶段。正常胜利后锁定交易。`InspectGuard` 校验站位及实例，再只读展示耐久、拦截占用和战中名义退款。最后确认仅放行结果。
 
@@ -286,7 +296,7 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 
 - **编辑与校验**。[工坊面板](../unity/Assets/_Project/Runtime/Studio/StudioTutorial.cs)一次应用整份配置。编辑器比较操作前后的角色及站位类别，在同一快照清除失效绑定，避免同名新对象接手。几何预览继续支持修图和采用推荐。可试玩性额外由[草稿诊断](../src/Core/Content/DraftDiagnostics.cs)核对实际编队、名册和首塔资金。作者仍需实战确认能发生拦截。
 - **进入与重试**。[试玩宿主](../unity/Assets/_Project/Runtime/TidewayPlayer.cs)在目录或编辑器传入的当前关卡上判断资格，优先使用图内配置。单参数工厂将其交给决策 021 的同一套进度控制。重试保留本图计划，重建当局状态。普通构造和 CLI 维持自由操作。
-- **显示与验证**。[指引面板](../unity/Assets/_Project/Runtime/TutorialPanel.cs)投影实际入口、核心和站位，语言切换只影响系统提示。用[岔口哨所](../examples/forkwatch.json)的第二入口和道路中段排除固定索引。[独立客户端联测](../unity/Assets/_Project/Runtime/AuthoredSmoke.cs)从外部样例导入，分开记录旧教学与新地图的[检查点](specs/battle.md#tutorial)。
+- **显示与验证**。[指引面板](../unity/Assets/_Project/Runtime/BattleView/TutorialPanel.cs)投影实际入口、核心和站位，语言切换只影响系统提示。用[岔口哨所](../examples/forkwatch.json)的第二入口和道路中段排除固定索引。[独立客户端联测](../unity/Assets/_Project/Runtime/AuthoredSmoke.cs)从外部样例导入，分开记录旧教学与新地图的[检查点](specs/battle.md#tutorial)。
 
 <a id="battle-facts"></a>
 ## 决策 023 · 内部先处理整批，外部订阅事实
@@ -297,14 +307,14 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 
 [地图规则](specs/content.md#stage-triggers)只保存作者的顺序、筛选与动作参数。每局保留每条规则的首次命中，确认使用当前提示对象。玩家手动暂停与规则等待独立。正常结算优先于新提示。选择基础防守教学时仍由固定模板控制时钟，避免两个流程互相等待。CLI 在步边界逐条确认并记下规则 ID 与发生步。
 
-[工坊接线](../unity/Assets/_Project/Runtime/Studio/StudioTriggers.cs)将工作台副本一次提交给编辑器。[单位图鉴](../unity/Assets/_Project/Runtime/UnitLibraryPanel.cs)只读现有名册和敌人定义。[玩家提示](../unity/Assets/_Project/Runtime/TutorialPanel.cs)读取当局提示和站位，界面关闭或重建不推进对局。相机、场景外观可消费只读通知。有伤害、通行或胜负后果的行为必须在核心另定义判定与顺序，当前规则未开放此类动作。
+[工坊接线](../unity/Assets/_Project/Runtime/Studio/StudioTriggers.cs)将工作台副本一次提交给编辑器。[单位图鉴](../unity/Assets/_Project/Runtime/Studio/UnitLibraryPanel.cs)只读现有名册和敌人定义。[玩家提示](../unity/Assets/_Project/Runtime/BattleView/TutorialPanel.cs)读取当局提示和站位，界面关闭或重建不推进对局。相机、场景外观可消费只读通知。有伤害、通行或胜负后果的行为必须在核心另定义判定与顺序，当前规则未开放此类动作。
 
 <a id="pack-snapshot"></a>
 ## 决策 024 · 由宿主读取单位包，一次启动共用一个目录
 
-[文件扫描](../unity/Assets/_Project/Runtime/PackFiles.cs)和[安装结果](../unity/Assets/_Project/Runtime/InstalledPacks.cs)同时编入 Unity 与 Sim。宿主负责文件边界、编码和原始字节摘要。内容层只接收文本与摘要，构造[不可变单位目录](../src/Core/Content/UnitCatalog.cs)。同一包 ID 出现多次会隔离冲突提供者。依赖方随其必需依赖一起判定，其他包独立加载。判断按包 ID 排序，包内保留作者顺序。
+[文件扫描](../src/Host/Storage/PackFiles.cs)和[安装结果](../src/Host/Storage/InstalledPacks.cs)由 Unity 与 Sim 共用的 Storage 提供。宿主负责文件边界、编码和原始字节摘要。内容层只接收文本与摘要，构造[不可变单位目录](../src/Core/Content/UnitCatalog.cs)。同一包 ID 出现多次会隔离冲突提供者。依赖方随其必需依赖一起判定，其他包独立加载。判断按包 ID 排序，包内保留作者顺序。
 
-[草稿库](../unity/Assets/_Project/Runtime/Studio/DraftLibrary.cs)持有启动结果。图鉴、路网示例、新图、导入、历史和试玩沿用同一快照。有外部引用的草稿不能直接换绑。读盘先核 [v11 依赖闭包](specs/unit-packs.md#map)，失败不给修订凭据。保留文件、说明缺少的包和位置，重启后按原文重试。地图只保存实际依赖，安装新包不会给旧图增加可买成员。
+[草稿库](../src/Host/Storage/DraftLibrary.cs)持有启动结果。图鉴、路网示例、新图、导入、历史和试玩沿用同一快照。有外部引用的草稿不能直接换绑。读盘先核 [v11 依赖闭包](specs/unit-packs.md#map)，失败不给修订凭据。保留文件、说明缺少的包和位置，重启后按原文重试。地图只保存实际依赖，安装新包不会给旧图增加可买成员。
 
 宿主可从场景资产提供一个自足的发布包，与用户目录共同解析为这份目录快照。潮湾截击使用这条路径，旧版导入副本仍通过同一 ID、版本和原始摘要解析。提供者优先级及冲突诊断见[单位包规格](specs/unit-packs.md#host)。
 

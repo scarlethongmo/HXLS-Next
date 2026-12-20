@@ -42,7 +42,7 @@
 - [DraftEditor](../../src/Core/Content/DraftEditor.cs) 的有效变更产生新快照。一次拖动对应一项历史。拒绝、等值或未提交的预览不应破坏重做。复制后核对地图 ID、局部对象引用和源文件。
 - 自动站位由 `Sketch.Preview` 派生。`sites: []` 表示作者明确采用手动空表。采用推荐、恢复自动、锁定编排是独立操作。用[站位测试](../../tests/Core.Tests/SiteTests.cs)和[计划测试](../../tests/Core.Tests/PlanTests.cs)交叉验证。
 - 局部 ID 区分大小写，数组下标只在当前快照有效。删点、拆路或重排时，检查所有引用它的路线、站位与波组。中段地面位按道路和沿程比例定位，使用 [DeploymentSite.Position](../../src/Core/Content/RoadBlocks.cs) 与运动共用的整数插值。
-- [DraftLibrary](../../unity/Assets/_Project/Runtime/Studio/DraftLibrary.cs) 读成功才发修订凭据。覆盖前检查外部变更。v2 首次覆盖在同目录保留原始字节的 `.v2.bak`，另存副本保留原文件。[保存回归](../../unity/Assets/_Project/Tests/EditMode/DraftLibraryTests.cs)与[目录回归](../../unity/Assets/_Project/Tests/EditMode/MapFolderTests.cs)分别验证地图和归档索引。
+- [DraftLibrary](../../src/Host/Storage/DraftLibrary.cs) 读成功才发修订凭据。覆盖前检查外部变更。v2 首次覆盖在同目录保留原始字节的 `.v2.bak`，另存副本保留原文件。[保存回归](../../unity/Assets/_Project/Tests/EditMode/DraftLibraryTests.cs)与[目录回归](../../unity/Assets/_Project/Tests/EditMode/MapFolderTests.cs)分别验证地图和归档索引。
 
 <a id="schedule"></a>
 ## 从道路到逐人出发
