@@ -658,6 +658,7 @@ namespace Hxls.Player
             yield return null;
             yield return null;
             yield return CheckPlayerActions();
+            yield return CheckAuthored();
             if (actionsOnly) yield break;
             yield return Catalog();
             Require(host.Studio.Visible && Editor.Current.Id != original.Map.Id, "independent template");

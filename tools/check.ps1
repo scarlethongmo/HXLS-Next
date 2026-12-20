@@ -8,7 +8,7 @@ try {
     dotnet build HxlsNext.sln -c Release --no-restore
     if ($LASTEXITCODE) { throw 'Build failed.' }
     $started = [DateTime]::UtcNow
-    dotnet test HxlsNext.sln -c Release --no-build
+    dotnet test HxlsNext.sln -c Release --no-build --results-directory local/TestResults --logger 'trx;LogFileName=core-tests.trx'
     if ($LASTEXITCODE) { throw 'Tests failed.' }
     $trace = Get-Item -LiteralPath 'tests/Core.Tests/bin/Release/net8.0/moonhook-core.trace'
     if ($trace.LastWriteTimeUtc -lt $started) { throw 'Missing fresh Moonhook reference.' }
@@ -80,6 +80,11 @@ try {
     }
     Test-MoonhookRun @()
     Test-MoonhookRun @('ground1=base:guard','platform1','platform2')
+    # Authored lessons are optional. The CLI must still play this as a free battle.
+    $forkwatch = dotnet run -c Release --project tools/Sim --no-build -- examples/forkwatch.json platform1=base:beacon
+    $forkwatch
+    if ($LASTEXITCODE -or $forkwatch[-2] -ne 'wave=1  spawned=4  blocked=0' -or
+        $forkwatch[-1] -ne 'Victory  tick=354  defeated=2  health=1') { throw 'Forkwatch free replay changed.' }
 } finally {
     Pop-Location
 }

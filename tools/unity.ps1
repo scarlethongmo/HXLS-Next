@@ -87,6 +87,9 @@ if ($Task -eq 'Test') {
     if ($studio -and !(Select-String -Path $log -Pattern 'HXLS_TUTORIAL Passed income=30 block=154 victory=322' -SimpleMatch -Quiet)) {
         throw "Tutorial regression did not pass. See $log"
     }
+    if ($studio -and !(Select-String -Path $log -Pattern 'HXLS_AUTHORED Passed income=30 block=163 victory=352' -SimpleMatch -Quiet)) {
+        throw "Authored tutorial did not pass. See $log"
+    }
     if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_CATALOG Passed' -SimpleMatch -Quiet)) {
         throw "Map library regression did not pass. See $log"
     }
@@ -163,7 +166,9 @@ if ($Task -eq 'Test') {
     if ($studio -and !$Headless) {
         $pictures += @('actions-deselected', 'actions-short', 'intel-moonhook', 'intel-moonhook-last', 'intel-long', 'intel-long-last',
             'intel-north', 'intel-north-next', 'intel-empty', 'intel-south-next',
-            'lesson-briefing', 'lesson-paused', 'lesson-block', 'lesson-inspect', 'lesson-summary')
+            'lesson-briefing', 'lesson-paused', 'lesson-block', 'lesson-inspect', 'lesson-summary',
+            'authored-setup', 'authored-repair', 'authored-rules', 'authored-home', 'authored-briefing',
+            'authored-beacon', 'authored-guard', 'authored-block', 'authored-summary', 'authored-edge')
     }
     foreach ($picture in $pictures) {
         if (!(Select-String -LiteralPath $log -Pattern "^HXLS_PREVIEW $picture$" -Quiet)) { throw "Missing preview marker: $picture" }
