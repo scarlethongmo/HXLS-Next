@@ -3,6 +3,7 @@
   "references": [
     "Hxls.Content",
     "Hxls.Simulation",
+    "Hxls.Storage",
     "Unity.InputSystem"
   ]
 }

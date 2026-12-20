@@ -4,7 +4,7 @@ using System.Text;
 namespace Hxls.Player
 {
     // Both Studio and Sim count the original bytes, including any UTF-8 BOM.
-    internal static class DraftText
+    public static class DraftText
     {
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
 
@@ -13,7 +13,7 @@ namespace Hxls.Player
             if (bytes > 64 * 1024) throw new InvalidDataException("Draft exceeds 64 KiB.");
         }
 
-        internal static string Read(string path)
+        public static string Read(string path)
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             CheckSize(stream.Length);

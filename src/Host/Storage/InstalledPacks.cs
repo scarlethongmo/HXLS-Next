@@ -8,7 +8,7 @@ using Hxls.Content;
 namespace Hxls.Packs
 {
     // One immutable startup snapshot for the map library, editor and battles.
-    internal sealed class InstalledPacks
+    public sealed class InstalledPacks
     {
         public UnitCatalog Catalog { get; }
         public PackReference Bundled { get; }

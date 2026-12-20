@@ -1,0 +1,10 @@
+{
+  "name": "com.hxls.host",
+  "displayName": "HXLS Next Host",
+  "version": "0.1.0",
+  "unity": "6000.3",
+  "dependencies": {
+    "com.hxls.core": "0.1.0",
+    "com.unity.nuget.newtonsoft-json": "3.2.2"
+  }
+}

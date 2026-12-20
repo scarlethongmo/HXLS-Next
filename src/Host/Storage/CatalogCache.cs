@@ -6,7 +6,7 @@ using Hxls.Content;
 namespace Hxls.Player
 {
     // Display snapshots only. Editing and saving always go through DraftLibrary.
-    internal sealed class CatalogCache
+    public sealed class CatalogCache
     {
         private const int MaxFiles = 512, MaxChars = 4 * 1024 * 1024;
         private readonly Dictionary<string, DraftFile> files = new Dictionary<string, DraftFile>(StringComparer.Ordinal);
@@ -34,7 +34,7 @@ namespace Hxls.Player
             if (files.TryGetValue(name, out file) && file.Source == source &&
                 ReferenceEquals(file.Draft.Catalog, library.Packs.Catalog)) return true;
             Forget(name);
-            if (!library.TryParse(name, source, out file, out problem)) return false;
+            if (!library.TryParse(name, source, out file, out problem, previewOnly: true)) return false;
             // Keep the first pages hot even if a sequential scan exceeds the budget.
             if (files.Count < MaxFiles && chars + source.Length <= MaxChars)
             {

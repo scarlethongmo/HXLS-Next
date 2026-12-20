@@ -9,12 +9,12 @@ using Newtonsoft.Json.Linq;
 namespace Hxls.Player
 {
     // Only this sidecar is rewritten when organizing maps. A folder name never becomes a path.
-    internal sealed class MapFolders
+    public sealed class MapFolders
     {
-        internal sealed class Node
+        public sealed class Node
         {
             public readonly string Id, Parent, Name;
-            public Node(string id, string parent, string name)
+            internal Node(string id, string parent, string name)
             {
                 Id = id;
                 Parent = parent;
@@ -22,7 +22,7 @@ namespace Hxls.Player
             }
         }
 
-        internal const string IndexName = "folders.hxls";
+        public const string IndexName = "folders.hxls";
         private const int Limit = 1024 * 1024;
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
         private readonly DraftLibrary library;

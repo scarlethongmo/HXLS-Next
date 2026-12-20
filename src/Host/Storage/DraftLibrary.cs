@@ -8,25 +8,27 @@ using Hxls.Packs;
 namespace Hxls.Player
 {
     // A handle to a specific revision, not just a path supplied by the UI.
-    internal sealed class DraftFile
+    public sealed class DraftFile
     {
         public readonly string Name, Source;
         public readonly StageDraft Draft;
         public readonly bool LegacySites;
+        internal readonly bool PreviewOnly;
         public bool Owned => DraftLibrary.FileName(Draft.Id) == Name;
 
-        public DraftFile(string name, string source, StageDraft draft, bool legacySites = false)
+        internal DraftFile(string name, string source, StageDraft draft, bool legacySites = false, bool previewOnly = false)
         {
             Name = name;
             Source = source;
             Draft = draft;
             LegacySites = legacySites;
+            PreviewOnly = previewOnly;
         }
     }
 
-    internal sealed class DraftConflictException : IOException { }
+    public sealed class DraftConflictException : IOException { }
 
-    internal sealed class DraftLibrary
+    public sealed class DraftLibrary
     {
         private readonly string installRoot;
         public string Folder { get; }
@@ -43,7 +45,7 @@ namespace Hxls.Player
 
         public static string NewId() => "local:map-" + Guid.NewGuid().ToString("N");
 
-        internal static string FileName(string id)
+        public static string FileName(string id)
         {
             const string prefix = "local:map-";
             return id.StartsWith(prefix, StringComparison.Ordinal) &&
@@ -98,16 +100,19 @@ namespace Hxls.Player
             return TryParse(name, ReadSource(name), out file, out problem);
         }
 
-        internal bool TryParse(string name, string source, out DraftFile file, out DraftProblem problem)
+        internal bool TryParse(string name, string source, out DraftFile file, out DraftProblem problem,
+            bool previewOnly = false)
         {
             file = null;
             if (!StageDraft.TryParse(source, Packs.Catalog, out var draft, out int version, out problem)) return false;
-            file = new DraftFile(name, source, draft, version == 2);
+            file = new DraftFile(name, source, draft, version == 2, previewOnly);
             return true;
         }
 
         public DraftFile Save(StageDraft draft, DraftFile previous)
         {
+            if (previous?.PreviewOnly == true)
+                throw new InvalidDataException("Open a draft before saving over it.");
             string name = FileName(draft.Id);
             if (name == null || (previous != null && (!previous.Owned || previous.Name != name)))
                 throw new InvalidDataException("Use a new local id for imported content.");

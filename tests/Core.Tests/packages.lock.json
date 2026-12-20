@@ -126,6 +126,13 @@
         "dependencies": {
           "Hxls.Content": "[1.0.0, )"
         }
+      },
+      "hxls.storage": {
+        "type": "Project",
+        "dependencies": {
+          "Hxls.Content": "[1.0.0, )",
+          "Newtonsoft.Json": "[13.0.3, )"
+        }
       }
     }
   }
