@@ -177,7 +177,7 @@ namespace Hxls.Simulation
                 throw new InvalidOperationException("Missing defender receipt");
             Install(dead.Slot, null, null);
             RecordFact(BattleFactKind.Destroyed, Tick + 1, dead);
-            DeploymentChanged?.Invoke(DeploymentChange.Destroyed, dead, null);
+            NotifyDeployment(DeploymentChange.Destroyed, dead, null);
         }
     }
 }

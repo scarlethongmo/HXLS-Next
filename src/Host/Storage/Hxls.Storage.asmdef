@@ -1,0 +1,9 @@
+{
+  "name": "Hxls.Storage",
+  "references": ["Hxls.Content"],
+  "noEngineReferences": true,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "Newtonsoft.Json.dll"
+  ]
+}

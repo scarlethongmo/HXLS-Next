@@ -153,13 +153,14 @@ namespace Hxls.Player
 
     internal sealed partial class StudioDialogs
     {
-        public bool TryOpen(string name, out DraftFile file, out Label error)
+        public bool TryOpen(string name, out DraftFile file, out Label error, CatalogCache previews = null)
         {
             error = null;
             DraftProblem problem = null;
             try
             {
-                if (library.TryRead(name, out file, out problem)) return true;
+                if (previews == null ? library.TryRead(name, out file, out problem)
+                    : previews.TryRead(library, name, out file, out problem)) return true;
             }
             catch (Exception e) when (FileError(e)) { file = null; }
             error = new Label(ProblemText.FileMessage(name, problem)) { enableRichText = false, parseEscapeSequences = false };
@@ -186,7 +187,7 @@ namespace Hxls.Player
 
         private void Choice(ScrollView list, string id, string title, string detail, Action select)
         {
-            var row = new Button(() => { Close(); select(); }) { name = id };
+            var row = new Button(Dismiss(select)) { name = id };
             row.AddToClassList("jump");
             var text = new VisualElement { pickingMode = PickingMode.Ignore };
             text.AddToClassList("spacer");

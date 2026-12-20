@@ -20,6 +20,9 @@ namespace Hxls.Simulation
         public int Range => Stats.AttackRange;
         public int Interval => Stats.AttackIntervalTicks;
         public int HoldTicks { get; }
+        public int BlockCapacity => Definition?.BlockCapacity ?? (IsRanged ? 0 : 1);
+        public int BlockRange => Definition?.BlockRange ?? 0;
+        public int AreaRadius => Definition?.AreaRadius ?? 0;
         internal DefenderDefinition Definition { get; }
 
         internal Defender(DefenderDefinition definition)

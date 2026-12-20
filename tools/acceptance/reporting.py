@@ -50,6 +50,10 @@ def sections(result):
         if "packTrace" in run:
             scope = "CLI 与玩家逐行一致" if "Headless" in run.get("views", []) else "CLI"
             rows.append(f"内容包轨迹 {run['packTrace']['lines']} 行，{scope}")
+        if "contactTrace" in run:
+            matched = [name for name in run.get("views", []) if name in ("Headless", "Studio", "English")]
+            scope = "CLI 与 " + "、".join(matched) + " 逐字节一致" if matched else "CLI"
+            rows.append(f"接敌轨迹 {run['contactTrace']['lines']} 行，{scope}")
         if "unity" in run:
             rows.append(f"EditMode {len(run['unity'])} 项，逐项核对通过")
         if "localBuild" in run:
@@ -80,7 +84,11 @@ def sections(result):
                     lines.extend(f"{pair['before']} → {pair['after']}。{pair['reason']}" for pair in net["renames"])
                 cli = diff["cli"]
                 lines.append(f"CLI {describe(cli)}，变化 {len(cli['changed'])}，新增阵容 " + ("、".join(cli["added"]) or "无"))
-                lines.append("Moonhook 历史轨迹 " + (str(diff["trace"]) if diff["trace"] else "字节一致"))
+                for key, label in (("trace", "Moonhook"), ("packTrace", "双包"), ("contactTrace", "接敌")):
+                    if key in diff:
+                        lines.append(f"{label} 历史轨迹 " + (str(diff[key]) if diff[key] else "字节一致"))
+                if "packInputs" in diff:
+                    lines.append("双包提示与确认 " + (str(diff["packInputs"]) if diff["packInputs"] else "逐行一致"))
             if "unity" in diff:
                 lines.append("EditMode " + describe(diff["unity"]))
             lines.extend(f"{k}　{'本轮新增' if v == 'added' else v}" for k, v in diff.get("markers", {}).items())

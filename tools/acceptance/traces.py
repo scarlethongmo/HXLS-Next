@@ -19,6 +19,24 @@ def same_rows(tag, left, right):
         require(False, f"{tag} 首差第 {delta['line']} 行，原值 {str(delta['before'])[:300]}，现值 {str(delta['after'])[:300]}")
 
 
+def contact_replay(name, lines, core, player):
+    require(sum(s.startswith("HXLS_CONTACT Passed ") for s in lines) == 1, f"{name} 接敌通过标记缺失或重复")
+    if digest(player) != digest(core):
+        same_rows("Contact " + name, read(core).splitlines(), read(player).splitlines())
+        require(False, f"{name} 接敌轨迹行相同但字节不同")
+
+
+def pack_inputs(core, player, required=False):
+    """Compare the original command and HUD logs, independent of the combat frames."""
+    expected, actual = ([line for line in log if line.startswith("HXLS_TRIGGER ")] for log in (core, player))
+    if not required and not expected and not actual:
+        return  # Historical runs predating input receipts.
+    same_rows("Trigger inputs", expected, actual)
+    require(len(expected) == 2 and " matched rule=tide " in expected[0]
+            and " confirm issue=None current=True rule=tide " in expected[1], "双包提示或确认回执缺失")
+    return expected
+
+
 def png_size(path):
     with path.open("rb") as stream:
         header = stream.read(24)
@@ -68,6 +86,7 @@ def markers(lines, tags):
 
 def inspect_views(spec, folder, report):
     logs, screens = {}, {}
+    receipts = None
     trace = artifact(folder, "Core.trace", report)
     for name in ("Preview", "Headless", "Studio", "English", "zh960", "en1440"):
         if name not in report["Steps"]:
@@ -85,8 +104,14 @@ def inspect_views(spec, folder, report):
                 same_rows(name, read(trace).splitlines(), read(player).splitlines())
                 require(False, f"{name} 轨迹行相同但字节不同")
             check_hash(player, report["TraceSHA256"][name])
-            if name == "Headless" and "PackTraceSHA256" in report:
+            if report["Schema"] >= 4 or "ContactTraceSHA256" in report:
+                contact = artifact(folder, "ContactCore.trace", report)
+                check_hash(contact, report.get("ContactTraceSHA256"))
+                contact_replay(name, lines, contact, artifact(folder, "Contact" + name + ".trace", report))
+            if name == "Headless" and (report["Schema"] >= 4 or "PackTraceSHA256" in report):
                 require(any(s.startswith("HXLS_PACKS Passed ") for s in lines), "缺少内容包玩家回放")
+                receipts = pack_inputs(read(artifact(folder, "Core.txt", report)).splitlines(), lines,
+                                       required=report["Schema"] >= 4)
                 core = artifact(folder, "PacksCore.trace", report)
                 player = artifact(folder, "PacksPlayer.trace", report)
                 check_hash(core, report["PackTraceSHA256"])
@@ -106,7 +131,7 @@ def inspect_views(spec, folder, report):
         for key, summary in TUTORIALS.items():
             if any(s.startswith((key + " ", summary + " ")) for s in lines):
                 keys.add(key)
-    if report["Schema"] == 3:
+    if report["Schema"] >= 3:
         keys.update(TUTORIALS)
     tags = sorted(keys)
     reference = markers(logs["Headless"], tags)
@@ -122,4 +147,5 @@ def inspect_views(spec, folder, report):
         for tag in tags:
             same_rows(name + " " + tag, reference[tag], current[tag])
         same_rows(name, control, [s for s in lines if s.startswith(summaries)])
-    return {"screens": screens, "markers": reference, "signals": control, "views": list(logs)}
+    return {"screens": screens, "markers": reference, "signals": control, "views": list(logs),
+            "packInputs": receipts}

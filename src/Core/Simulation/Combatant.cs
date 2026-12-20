@@ -19,6 +19,8 @@ namespace Hxls.Simulation
         public int ReadyTick { get; private set; }
         public int ImpactTick { get; private set; } = -1;
         public Combatant Target { get; private set; }
+        // Area attacks keep the original impact position even after the initial target has left.
+        public MapPosition? AimPoint { get; private set; }
         public long? TargetInstanceId => Target?.InstanceId;
 
         internal Combatant(long instanceId, UnitStats stats, MapPosition position)
@@ -41,6 +43,7 @@ namespace Hxls.Simulation
         internal void BeginAttack(Combatant target, int tick)
         {
             Target = target;
+            AimPoint = this is Deployment post && post.Unit.AreaRadius > 0 ? target.Position : (MapPosition?)null;
             ImpactTick = tick + Stats.WindupTicks;
             ReadyTick = tick + Stats.AttackIntervalTicks;
             Attack = AttackPhase.Windup;
@@ -51,6 +54,7 @@ namespace Hxls.Simulation
         internal void EndAttack()
         {
             Target = null;
+            AimPoint = null;
             ImpactTick = -1;
             Attack = AttackPhase.Cooldown;
         }
@@ -72,14 +76,38 @@ namespace Hxls.Simulation
     {
         public int Slot { get; }
         public Defender Unit { get; }
-        public Runner Occupant { get; internal set; }
+        private readonly List<Runner> occupants = new List<Runner>();
+        public IReadOnlyList<Runner> Occupants { get; }
+        public Runner Occupant => occupants.Count == 0 ? null : occupants[0];
+        public int BlockUsed { get; private set; }
         internal DefenderReceipt Receipt { get; }
+
+        internal bool CanBlock(Runner runner) =>
+            Life > 0 && runner.Life > 0 && !runner.Airborne && runner.HeldAt < 0 &&
+            runner.Enemy.BlockCost > 0 && runner.Enemy.BlockCost <= Unit.BlockCapacity - BlockUsed;
+
+        internal void Hold(Runner runner)
+        {
+            if (!CanBlock(runner)) throw new InvalidOperationException("Invalid block assignment.");
+            occupants.Add(runner);
+            BlockUsed += runner.Enemy.BlockCost;
+            runner.HeldAt = Slot;
+        }
+
+        internal void Drop(Runner runner)
+        {
+            if (runner.HeldAt != Slot || !occupants.Remove(runner))
+                throw new InvalidOperationException("Broken block relation.");
+            BlockUsed -= runner.Enemy.BlockCost;
+            runner.HeldAt = -1;
+        }
 
         internal Deployment(long id, int slot, MapPosition position, Defender unit, DefenderReceipt receipt)
             : base(id, unit.Stats, position)
         {
             Slot = slot;
             Unit = unit;
+            Occupants = occupants.AsReadOnly();
             Receipt = receipt;
         }
     }
@@ -101,6 +129,15 @@ namespace Hxls.Simulation
         public int LastAdvance { get; internal set; } // Scaled distance travelled on the previous step.
         public MapPosition PreviousPosition { get; internal set; }
         internal int ReleaseTick;
+        // A withdrawal consumes one pass. ExitAt is a proposed route progress,
+        // not permission to clear a pass that another guard interrupted earlier.
+        internal struct ReleaseBand
+        {
+            public bool FromPoint;
+            public MapPosition Center;
+            public int Radius, FarthestSquared, ExitAt;
+        }
+        internal ReleaseBand[] Releases;
         internal readonly IReadOnlyList<RoadStop> Stops;
         internal int NextStop;
 

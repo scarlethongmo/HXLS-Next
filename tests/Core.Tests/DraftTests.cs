@@ -77,6 +77,29 @@ namespace Hxls.Tests
         }
 
         [Test]
+        public void CancellingAPartialStrokeRestoresTheExactCheckpointAndTheRedoStack()
+        {
+            var original = Blank(5, 5);
+            var editor = new DraftEditor(original);
+            editor.BeginStroke(0);
+            editor.DragTo(1);
+            editor.EndStroke();
+            var committed = editor.Current;
+            editor.Undo();
+            editor.BeginStroke(5);
+            editor.DragTo(9);
+            Assert.That(editor.Current, Is.Not.SameAs(original));
+            Assert.That(editor.DragTo(5), Is.EqualTo(RouteIssue.Repeated));
+            editor.CancelStroke();
+            editor.CancelStroke();
+            Assert.That(editor.Current, Is.SameAs(original));
+            Assert.That(editor.Drawing || editor.Dirty || editor.CanUndo, Is.False);
+            Assert.That(editor.RejectedCell, Is.EqualTo(-1));
+            editor.Redo();
+            Assert.That(editor.Current, Is.SameAs(committed));
+        }
+
+        [Test]
         public void InvalidStrokePreservesHistoryAndReportsTheBlockingCell()
         {
             var e = new DraftEditor(Blank(5, 5).WithRoute(new[] { 7, 2, 1, 0, 5 }));

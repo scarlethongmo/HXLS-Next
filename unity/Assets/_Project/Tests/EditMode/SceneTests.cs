@@ -27,9 +27,12 @@ namespace Hxls.Tests
                 Assert.AreEqual(ProjectBuild.BreakwaterAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("breakwater").objectReferenceValue));
                 Assert.AreEqual(ProjectBuild.BellportAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("bellport").objectReferenceValue));
                 Assert.AreEqual(ProjectBuild.PrismAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("prism").objectReferenceValue));
-                Assert.AreEqual(ProjectBuild.LanternAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("lantern").objectReferenceValue));
+                // Lantern Bay is the standalone import exercise. It no longer needs a scene dependency.
+                Assert.IsFalse(AssetDatabase.GetDependencies(ProjectBuild.Scene).Contains(ProjectBuild.LanternAsset));
                 Assert.AreEqual(ProjectBuild.TwinwakeAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("twinwake").objectReferenceValue));
                 Assert.AreEqual(ProjectBuild.TidegateAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("tidegate").objectReferenceValue));
+                Assert.AreEqual(ProjectBuild.InletAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("inlet").objectReferenceValue));
+                Assert.AreEqual(ProjectBuild.InletPackAsset, AssetDatabase.GetAssetPath(serialized.FindProperty("inletPack").objectReferenceValue));
                 Assert.IsInstanceOf<Camera>(serialized.FindProperty("view").objectReferenceValue);
                 Assert.IsInstanceOf<Material>(serialized.FindProperty("surface").objectReferenceValue);
                 var hud = host.GetComponent<UIDocument>();

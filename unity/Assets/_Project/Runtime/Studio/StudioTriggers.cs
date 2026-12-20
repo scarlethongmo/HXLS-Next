@@ -7,7 +7,7 @@ using static Hxls.Player.PlayerText;
 
 namespace Hxls.Player
 {
-    internal sealed partial class StageStudio
+    public sealed partial class StageStudio
     {
         private void ConfigureTriggers()
         {
@@ -19,24 +19,22 @@ namespace Hxls.Player
 
     internal sealed partial class StudioDialogs
     {
-        private Button restoreFocus;
         // Use the same overlay, shortcut lock and close path as the other
         // editors. A detached workbench never owns the live draft.
         private VisualElement FullPage(string name, Button opener)
         {
-            OpenOverlay();
-            restoreFocus = opener;
             var host = new VisualElement { name = name };
             host.style.position = Position.Absolute;
             host.style.top = host.style.bottom = host.style.left = host.style.right = 0;
-            overlay.Add(host);
+            OpenOverlay(host);
+            restoreFocus = opener;
             return host;
         }
 
         public void ShowUnitLibrary()
         {
             var host = FullPage("unit-library", catalog.Q<Button>("home-units"));
-            new UnitLibraryPanel(host, () => { if (host.parent == overlay) Close(); }, library.Packs.Catalog);
+            new UnitLibraryPanel(host, Dismiss(null), library.Packs.Catalog);
         }
 
         public void EditTriggers(DraftEditor editor, Action refresh)
@@ -51,7 +49,7 @@ namespace Hxls.Player
 
             string Apply(IReadOnlyList<TriggerRow> edited)
             {
-                if (host.parent != overlay || draft != editor.Current)
+                if (!CanSubmit(host, editor, draft))
                     return T("地图已变化，请重新打开触发器。", "The map changed. Open the trigger editor again.");
                 var next = new List<TriggerRule>(edited.Count);
                 string invalid;
@@ -76,7 +74,7 @@ namespace Hxls.Player
                 return null;
             }
 
-            new TriggerWorkbench(host, draft, rows, Apply, () => { if (host.parent == overlay) Close(); });
+            new TriggerWorkbench(host, draft, rows, Apply, Dismiss(null));
         }
     }
 }

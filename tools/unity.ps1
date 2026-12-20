@@ -40,6 +40,8 @@ if ($player) {
     if ($Task -eq 'Actions') { $arguments += '-hxlsActionsOnly' }
     $packReplay = $Task -eq 'Studio' -and $Headless -and !$PlayerDirectory
     if ($packReplay) { $arguments += '-hxlsPackReplay' }
+    $contactReplay = $Task -eq 'Studio'
+    if ($contactReplay) { $arguments += '-hxlsContactReplay' }
     if ($English) { $arguments += '-hxlsEnglish' }
 } else {
     if (!$Editor) {
@@ -95,6 +97,9 @@ if ($Task -eq 'Test') {
     if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_CATALOG Passed' -SimpleMatch -Quiet)) {
         throw "Map library regression did not pass. See $log"
     }
+    if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_CATALOG_RETURN Passed' -SimpleMatch -Quiet)) {
+        throw "Map library lost its selection after refresh or playtest. See $log"
+    }
     if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_IMPORT Passed' -SimpleMatch -Quiet)) {
         throw "Import test did not pass. Check examples/lantern-bay.json and $log"
     }
@@ -140,7 +145,18 @@ if ($Task -eq 'Test') {
             }
         }
         Compare-PlayerTrace 'moonhook' 'Moonhook'
-        if ($packReplay) { Compare-PlayerTrace 'packs' 'Unit packs' }
+        if ($contactReplay) {
+            if (!($lines -cmatch '^HXLS_CONTACT Passed ')) { throw "Contact replay failed. See $log" }
+            Compare-PlayerTrace 'contact' 'Contact'
+        }
+        if ($packReplay) {
+            Compare-PlayerTrace 'packs' 'Unit packs'
+            $inputs = @($lines -cmatch '^HXLS_TRIGGER ')
+            if ($inputs.Count -ne 2) { throw "Expected one notice and one HUD receipt. See $log" }
+            $inputTrace = Join-Path $logs 'packs-inputs-unity.trace'
+            [IO.File]::WriteAllLines($inputTrace, [string[]]$inputs, [Text.UTF8Encoding]::new($false))
+            Compare-PlayerTrace 'packs-inputs' 'Trigger inputs'
+        }
     }
     if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_SKETCH Passed' -SimpleMatch -Quiet)) {
         throw "Free road creation did not pass. See $log"

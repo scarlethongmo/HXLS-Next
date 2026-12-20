@@ -1,0 +1,45 @@
+{
+  "formatVersion": 11,
+  "draftType": "sketch",
+  "id": "inlet:crossing",
+  "title": "潮湾截击",
+  "width": 9,
+  "height": 5,
+  "travelTicks": 16,
+  "health": 3,
+  "entrances": ["west"],
+  "core": "east",
+  "points": [
+    { "id": "west", "x": 50, "y": 250 },
+    { "id": "east", "x": 850, "y": 250 },
+    { "id": "pier", "x": 450, "y": 150 }
+  ],
+  "roads": [{ "id": "channel", "from": "west", "to": "east" }],
+  "sites": [
+    { "id": "gate", "kind": "ground", "road": "channel", "along": 5000 },
+    { "id": "tower", "kind": "platform", "point": "pier" }
+  ],
+  "rules": { "initialBalance": 400, "defenders": ["inlet:warden", "inlet:burst"] },
+  "triggers": [],
+  "routes": [{ "id": "cross", "name": "潮道", "roads": ["channel"] }],
+  "requires": [
+    { "id": "inlet", "version": 1, "sha256": "7702e3402deb8657f10336ebbafa7531c615ad486228b51d3018a845e1963aa6" }
+  ],
+  "waves": [
+    {
+      "delay": 0,
+      "groups": [
+        { "route": "cross", "enemy": "inlet:free", "count": 1, "interval": 45, "delay": 0, "pattern": "single" },
+        { "route": "cross", "enemy": "inlet:light", "count": 2, "interval": 45, "delay": 6, "pattern": "pairs" },
+        { "route": "cross", "enemy": "inlet:heavy", "count": 1, "interval": 45, "delay": 13, "pattern": "single" }
+      ]
+    },
+    {
+      "delay": 30,
+      "groups": [
+        { "route": "cross", "enemy": "inlet:heavy", "count": 1, "interval": 45, "delay": 0, "pattern": "single" },
+        { "route": "cross", "enemy": "inlet:light", "count": 1, "interval": 45, "delay": 9, "pattern": "single" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HXLS Next · unit pack v2",
+  "description": "1..8 units in total. The loader checks identity, namespace, exact dependencies, unique keys, timing, UTF-8 bytes and the sibling SHA-256 file.",
+  "type": "object", "additionalProperties": false,
+  "required": ["formatVersion", "id", "version", "dependencies", "defenders", "enemies"],
+  "properties": {
+    "formatVersion": { "const": 2 },
+    "id": { "$ref": "#/$defs/packageId" },
+    "version": { "$ref": "#/$defs/version" },
+    "dependencies": {
+      "type": "array", "maxItems": 15, "uniqueItems": true,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "version", "sha256"],
+        "properties": {
+          "id": { "$ref": "#/$defs/packageId" },
+          "version": { "$ref": "#/$defs/version" },
+          "sha256": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    },
+    "defenders": {
+      "type": "array", "maxItems": 8, "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/defender", "unevaluatedProperties": false,
+        "required": ["id"],
+        "properties": { "id": { "$ref": "#/$defs/qualified" } }
+      }
+    },
+    "enemies": {
+      "type": "array", "maxItems": 8, "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/enemy", "unevaluatedProperties": false,
+        "required": ["id", "groupId"],
+        "properties": {
+          "id": { "$ref": "#/$defs/qualified" },
+          "groupId": { "$ref": "#/$defs/qualified" }
+        }
+      }
+    }
+  },
+  "anyOf": [
+    { "properties": { "defenders": { "minItems": 1 } } },
+    { "properties": { "enemies": { "minItems": 1 } } }
+  ],
+  "$defs": {
+    "key": {
+      "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,23}$",
+      "not": { "pattern": "[\\r\\n]" }
+    },
+    "packageId": { "$ref": "#/$defs/key", "not": { "enum": ["base", "local", "examples"] } },
+    "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+    "qualified": {
+      "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,23}:[a-z][a-z0-9_-]{0,23}$",
+      "not": { "pattern": "[\\r\\n]" }
+    },
+    "name": {
+      "type": "string", "minLength": 1, "maxLength": 32,
+      "pattern": "[^\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]",
+      "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f]|[\\ud800-\\udbff](?![\\udc00-\\udfff])|(?:^|[^\\ud800-\\udbff])[\\udc00-\\udfff]" }
+    },
+    "stats": {
+      "description": "100 map units per tile, 30 ticks per second. Windup is shorter than the start-to-start interval when attacking. Speed 100 advances one tile per travelTicks.",
+      "type": "object", "additionalProperties": false,
+      "required": ["health", "power", "range", "radius", "speed", "interval", "windup", "air"],
+      "properties": {
+        "health": { "type": "integer", "minimum": 1, "maximum": 1000000 },
+        "power": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+        "range": { "type": "integer", "minimum": 0, "maximum": 800 },
+        "radius": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "speed": { "type": "integer", "minimum": 0, "maximum": 400 },
+        "interval": { "type": "integer", "minimum": 0, "maximum": 300 },
+        "windup": { "type": "integer", "minimum": 0, "maximum": 299 },
+        "air": { "type": "boolean" }
+      },
+      "if": { "properties": { "power": { "const": 0 } } },
+      "then": { "properties": { "range": { "const": 0 }, "interval": { "const": 0 }, "windup": { "const": 0 } } },
+      "else": { "properties": { "interval": { "minimum": 1 } } }
+    },
+    "defender": {
+      "type": "object",
+      "required": ["nameZh", "nameEn", "stats", "role", "price", "holdTicks", "blockCapacity", "blockRange", "areaRadius"],
+      "properties": {
+        "nameZh": { "$ref": "#/$defs/name" },
+        "nameEn": { "$ref": "#/$defs/name" },
+        "stats": {
+          "$ref": "#/$defs/stats",
+          "properties": { "speed": { "const": 0 }, "air": { "const": false } }
+        },
+        "role": { "enum": ["tower", "duelist", "trap"] },
+        "price": { "type": "integer", "minimum": 1, "maximum": 2400 },
+        "holdTicks": { "type": "integer", "minimum": 0, "maximum": 300 },
+        "blockCapacity": {
+          "type": "integer", "minimum": 0, "maximum": 8,
+          "description": "Total block cost this defender can hold. Towers have no capacity."
+        },
+        "blockRange": {
+          "type": "integer", "minimum": 0, "maximum": 800,
+          "description": "Duelist contact radius in map units. Zero uses the authored road interception point."
+        },
+        "areaRadius": {
+          "type": "integer", "minimum": 0, "maximum": 800,
+          "description": "Tower effect radius at the fixed aim point in map units. Zero retains single-target attacks."
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "role": { "const": "trap" } } },
+          "then": { "properties": {
+            "holdTicks": { "minimum": 1 },
+            "blockRange": { "const": 0 },
+            "stats": { "properties": { "power": { "const": 0 } } }
+          } },
+          "else": { "properties": {
+            "holdTicks": { "const": 0 },
+            "stats": { "properties": { "power": { "minimum": 1 } } }
+          } }
+        },
+        {
+          "if": { "properties": { "role": { "const": "tower" } } },
+          "then": { "properties": {
+            "blockCapacity": { "const": 0 }, "blockRange": { "const": 0 },
+            "stats": { "properties": { "range": { "minimum": 1 } } }
+          } },
+          "else": { "properties": {
+            "blockCapacity": { "minimum": 1 }, "areaRadius": { "const": 0 },
+            "stats": { "properties": { "range": { "const": 0 } } }
+          } }
+        }
+      ]
+    },
+    "enemy": {
+      "type": "object",
+      "required": ["nameZh", "nameEn", "stats", "blockCost"],
+      "properties": {
+        "nameZh": { "$ref": "#/$defs/name" },
+        "nameEn": { "$ref": "#/$defs/name" },
+        "stats": { "$ref": "#/$defs/stats", "properties": { "speed": { "minimum": 1 } } },
+        "blockCost": {
+          "type": "integer", "minimum": 0, "maximum": 8,
+          "description": "Capacity consumed while held. Zero prevents blocking and is required for flying enemies."
+        }
+      },
+      "if": { "properties": { "stats": { "properties": { "air": { "const": true } } } } },
+      "then": { "properties": { "blockCost": { "const": 0 } } }
+    }
+  }
+}

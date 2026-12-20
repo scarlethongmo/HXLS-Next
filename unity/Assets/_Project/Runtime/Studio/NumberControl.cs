@@ -32,7 +32,11 @@ namespace Hxls.Player
             more = new Button(() => Change(Value + 1)) { name = id + "-plus", text = "+" };
             row.Add(less);
             field = new IntegerField { name = id, isDelayed = true, maxLength = 6 };
-            field.RegisterValueChangedCallback(e => Change(e.newValue));
+            field.RegisterValueChangedCallback(e =>
+            {
+                // A delayed event can outlive a silent refresh for another document or group.
+                if (e.newValue == field.value) Change(e.newValue);
+            });
             row.Add(field);
             row.Add(more);
             parent.Add(row);

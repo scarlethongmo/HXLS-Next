@@ -43,7 +43,7 @@ def arguments():
             arg.add_argument("--before", type=Path)
             arg.add_argument("--attempt", action="append", type=Path, help="需额外列出的较早失败报告，可重复")
             arg.add_argument("--workers", type=Path, help="一并核对本轮已登记的候选清单")
-            arg.add_argument("--check-build", action="store_true", help="另核对本机当前构建的六个摘要")
+            arg.add_argument("--check-build", action="store_true", help="按实测提交核对本机玩家、资源与全部自研程序集摘要")
             arg.add_argument("--note", action="append", help="附上实际操作、输入来源或缺口，可重复")
             arg.add_argument("--final", help="实测后只有文档变更时指定最终提交")
             arg.add_argument("--window", type=Path, help="窗口目录或已有索引")

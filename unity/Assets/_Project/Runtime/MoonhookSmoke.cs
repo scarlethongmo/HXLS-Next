@@ -17,7 +17,7 @@ namespace Hxls.Player
     {
         private IEnumerator CheckMoonhook()
         {
-            yield return OpenPlan(8);
+            yield return OpenPlan("examples:moonhook");
             var original = Editor.Current;
             var example = StageDraft.Parse(File.ReadAllText("examples/moonhook.json"));
             Require(example.Id == "examples:moonhook" && example.CopyAs(original.Id).ToJson() == original.ToJson(),

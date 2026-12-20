@@ -1,7 +1,6 @@
 using System;
 using System.Linq;
 using Hxls.Content;
-using Hxls.Simulation;
 using UnityEngine;
 using UnityEngine.UIElements;
 using static Hxls.Player.PlayerText;
@@ -114,7 +113,7 @@ namespace Hxls.Player
             if (wave == null) return;
             int last = wave.Groups.Max(g => g.LastSpawn);
             // Fit to whole seconds. A full-range mode also covers all 900 possible start ticks.
-            int step = Battle.TickRate * Divisions;
+            int step = UnitStats.TicksPerSecond * Divisions;
             span = Mathf.Max(2, (last + step - 1) / step) * step;
             scale.style.display = span < RoadNetwork.MaxDelay ? DisplayStyle.Flex : DisplayStyle.None;
             if (expanded) span = Mathf.Max(span, RoadNetwork.MaxDelay);
@@ -127,7 +126,7 @@ namespace Hxls.Player
             if (wave == null || !float.IsFinite(plot.contentRect.width) || plot.contentRect.height <= 0) return;
             for (int i = 0; i < marks.Length; i++)
             {
-                marks[i].text = $"{span * i / (float)(Divisions * Battle.TickRate):0.#} s";
+                marks[i].text = $"{span * i / (float)(Divisions * UnitStats.TicksPerSecond):0.#} s";
                 marks[i].style.left = Left + i * Width / Divisions - 30;
                 marks[i].style.top = 0;
             }
@@ -141,7 +140,7 @@ namespace Hxls.Player
                 routes[i].style.width = Left - RouteLeft - 15;
                 names[i].style.top = routes[i].style.top = times[i].style.top = Center(i) - 11;
                 times[i].text = pointer >= 0 && i == selected ? T($"{preview} 帧", $"{preview} t")
-                    : $"{Delay(i) / (float)Battle.TickRate:0.##} s";
+                    : $"{Delay(i) / (float)UnitStats.TicksPerSecond:0.##} s";
             }
             plot.MarkDirtyRepaint();
         }

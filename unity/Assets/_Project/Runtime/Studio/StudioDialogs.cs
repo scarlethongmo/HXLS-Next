@@ -13,6 +13,9 @@ namespace Hxls.Player
         private readonly VisualElement overlay, workspace, catalog;
         private readonly DraftLibrary library;
         private VisualElement window, actions;
+        private Button restoreFocus;
+        private StudioDocument document;
+        private StageDraft openedDraft;
         private const int PageSize = 8;
         public bool Visible { get; private set; }
 
@@ -24,25 +27,51 @@ namespace Hxls.Player
             workspace = root.Q("workspace");
         }
 
-        private void OpenOverlay()
+        public void Bind(StudioDocument next)
         {
+            if (Visible) Close();
+            document = next;
+        }
+
+        private void OpenOverlay(VisualElement owner)
+        {
+            window = owner;
+            restoreFocus = null;
             Visible = true;
             overlay.Clear();
             overlay.style.display = DisplayStyle.Flex;
             workspace.SetEnabled(false);
             catalog.SetEnabled(false);
+            openedDraft = document?.Current;
+            overlay.Add(owner);
+        }
+
+        // Reopening the same map still replaces the form and invalidates its callbacks.
+        private bool CanSubmit(VisualElement owner) =>
+            window == owner && owner.parent == overlay && document?.Current == openedDraft;
+
+        private bool CanSubmit(VisualElement owner, DraftEditor editor, StageDraft draft) =>
+            CanSubmit(owner) && (document == null || document.Editor == editor) && editor.Current == draft;
+
+        private Action Dismiss(Action run)
+        {
+            var owner = window;
+            return () =>
+            {
+                if (owner != window || (run != null && !CanSubmit(owner))) return;
+                Close();
+                run?.Invoke();
+            };
         }
 
         private void Show(string title, bool wide = false)
         {
-            OpenOverlay();
-            window = new VisualElement();
+            OpenOverlay(new VisualElement());
             window.AddToClassList("window");
             if (wide) window.AddToClassList("wide");
             var heading = new Label(title);
             heading.AddToClassList("heading");
             window.Add(heading);
-            overlay.Add(window);
             actions = new VisualElement();
             actions.AddToClassList("actions");
             window.Add(actions);
@@ -51,6 +80,8 @@ namespace Hxls.Player
         public void Close()
         {
             Visible = false;
+            window = actions = null;
+            openedDraft = null;
             overlay.Clear();
             overlay.style.display = DisplayStyle.None;
             workspace.SetEnabled(true);
@@ -70,7 +101,7 @@ namespace Hxls.Player
 
         private Button ActionButton(string name, string text, Action run = null, string style = null)
         {
-            var button = new Button(() => { Close(); run?.Invoke(); }) { name = name, text = text };
+            var button = new Button(Dismiss(run)) { name = name, text = text };
             if (style != null) button.AddToClassList(style);
             actions.Add(button);
             return button;
@@ -149,7 +180,7 @@ namespace Hxls.Player
             if (page == 0)
                 foreach (var sample in samples)
                     list.Add(Card(list.childCount == 0 ? "template" : "template-" + list.childCount,
-                        sample, T("内置示例", "Example"), () => { Close(); example(sample); }));
+                        sample, T("内置示例", "Example"), () => example(sample)));
             int row = 0;
             bool next = false;
             try
@@ -166,7 +197,7 @@ namespace Hxls.Player
                     string label = file.Owned
                         ? f.LastWriteTime.ToString("MM/dd  HH:mm") + "\n" + f.Name.Substring(0, 13)
                         : T("导入", "Import");
-                    list.Add(Card("item-" + ++row, file.Draft, label, () => { Close(); select(file.Name); }));
+                    list.Add(Card("item-" + ++row, file.Draft, label, () => select(file.Name)));
                 }
             }
             catch (Exception e) when (FileError(e))
@@ -190,9 +221,9 @@ namespace Hxls.Player
             ActionButton("cancel", T("返回", "Back"));
         }
 
-        private static Button Card(string name, StageDraft draft, string note, Action load)
+        private Button Card(string name, StageDraft draft, string note, Action load)
         {
-            var button = new Button(load) { name = name };
+            var button = new Button(Dismiss(load)) { name = name };
             button.AddToClassList("card");
             var mini = new VisualElement { pickingMode = PickingMode.Ignore };
             mini.AddToClassList("mini");

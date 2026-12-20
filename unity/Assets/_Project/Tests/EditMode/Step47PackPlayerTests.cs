@@ -291,6 +291,95 @@ namespace Hxls.Tests
             Assert.IsEmpty(battle.DeploymentOrder);
         }
 
+        private static UnitCatalog Mechanics()
+        {
+            const string source = @"{'formatVersion':2,'id':'dock','version':1,'dependencies':[],
+                'defenders':[
+                    {'id':'dock:wall','nameZh':'泊岸卫','nameEn':'Pier guard','role':'duelist','price':90,'holdTicks':0,
+                    'blockCapacity':5,'blockRange':135,'areaRadius':0,
+                    'stats':{'health':20,'power':1,'range':0,'radius':20,'speed':0,'interval':30,'windup':3,'air':false}},
+                    {'id':'dock:bell','nameZh':'潮声塔','nameEn':'Bell tower','role':'tower','price':130,'holdTicks':0,
+                    'blockCapacity':0,'blockRange':0,'areaRadius':125,
+                    'stats':{'health':8,'power':1,'range':260,'radius':20,'speed':0,'interval':25,'windup':5,'air':false}}],
+                'enemies':[
+                    {'id':'dock:heavy','groupId':'dock:boats','nameZh':'重舟','nameEn':'Barge','blockCost':2,
+                    'stats':{'health':15,'power':0,'range':0,'radius':20,'speed':100,'interval':0,'windup':0,'air':false}},
+                    {'id':'dock:slip','groupId':'dock:boats','nameZh':'轻舟','nameEn':'Skiff','blockCost':0,
+                    'stats':{'health':5,'power':0,'range':0,'radius':10,'speed':100,'interval':0,'windup':0,'air':false}}]}";
+            string json = source.Replace('\'', '"');
+            using var sha = SHA256.Create();
+            string digest = string.Concat(sha.ComputeHash(Encoding.UTF8.GetBytes(json)).Select(b => b.ToString("x2")));
+            var catalog = UnitCatalog.Load(new[] { new PackText("dock", json, digest) }, out var issues);
+            Assert.IsEmpty(issues);
+            return catalog;
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void NarrowLibraryDistinguishesWeightRangeAndFixedArea(bool chinese)
+        {
+            Open(chinese, 960);
+            var catalog = Mechanics();
+            Library(catalog);
+            void ShowUnit(string id)
+            {
+                string key = "ul46-entry-dock:" + id;
+                Scroll(List, List.Q<Button>(key));
+                Tap(key);
+            }
+            void Rule(string text)
+            {
+                var rule = Card.Q<Label>("ul48-rule");
+                Plain(rule, text);
+                Assert.LessOrEqual(rule.worldBound.xMax, Card.contentViewport.worldBound.xMax + 1);
+            }
+            ShowUnit("wall");
+            StringAssert.Contains("5", Field("block"));
+            Rule(T("阻挡范围 1.35 格", "Block range 1.35 tiles"));
+            ShowUnit("bell");
+            Rule(T("半径 1.25 格", "Radius 1.25 tiles"));
+            StringAssert.Contains(T("重选", "at impact"), Card.Q<Label>(className: "ul46-targets").text);
+            Tap("ul46-enemies");
+            ShowUnit("heavy");
+            Assert.AreEqual(T("是", "Yes"), Field("blockable"));
+            Rule(T("阻挡占用 2", "Block cost 2"));
+            ShowUnit("slip");
+            Assert.AreEqual(T("地面", "Ground"), Field("movement"));
+            Assert.AreEqual(T("否", "No"), Field("blockable"));
+            Rule(T("不可拦截", "Cannot be stopped"));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void NarrowDockShowsActualHeldCountAndSpentCapacity(bool chinese)
+        {
+            Open(chinese, 960);
+            var editor = new DraftEditor(Map(ProjectBuild.TidegateAsset, Mechanics()));
+            Assert.AreEqual(StageRuleIssue.None, editor.SetRules(400, new[] { "dock:wall", "dock:bell" }));
+            Assert.AreEqual(PlanIssue.None, editor.SetGroup(0, 0, 0, 2, 2, 0));
+            Assert.AreEqual(PlanIssue.None, editor.SetGroupEnemy(0, 0, "dock:heavy"));
+            var player = BattleHud(editor.Current);
+            Label Description(string id) => root.Q("unit-dock:" + id).Q<Label>(className: "unit-stats");
+            Tap("slot-1");
+            Plain(Description("bell"), T("半径 1.25 格", "Radius 1.25 tiles"));
+            Plain(Description("bell"), T("重选", "at impact"));
+            Tap("slot-0");
+            Plain(Description("wall"), T("阻挡容量 5", "Capacity 5"));
+            Tap("unit-dock:wall");
+            var wall = player.ActiveBattle.DeploymentAt(0);
+            Tap("start");
+            Tap("intel-open");
+            Plain(root.Q<Label>("intel-group-0"), T("阻挡占用 2", "Block cost 2"));
+            Tap("intel-close");
+            for (int i = 0; i < 200 && wall.Occupants.Count < 2; i++) player.Advance(1);
+            Layout();
+            Assert.AreEqual(2, wall.Occupants.Count);
+            Assert.AreEqual(4, wall.BlockUsed);
+            Plain(Description("wall"), T("已挡 2 人", "Held 2"));
+            Plain(Description("wall"), "4/5");
+            Plain(Description("wall"), "1.35");
+        }
+
         private static UnitCatalog LongCatalog()
         {
             // Full-length keys, equal 32-scalar names, markup and a literal backslash-n.

@@ -27,8 +27,9 @@ namespace Hxls.Content
                 throw new PackError("DigestMismatch", "sha256", "Digest does not match the supplied JSON.");
 
             Fields(root, "formatVersion", "id", "version", "dependencies", "defenders", "enemies");
-            if (Number(root, "formatVersion") != 1)
-                throw new PackError("UnsupportedFormat", "formatVersion", "Expected package formatVersion 1.");
+            int format = Number(root, "formatVersion");
+            if (format is < 1 or > 2)
+                throw new PackError("UnsupportedFormat", "formatVersion", "Expected package formatVersion 1 or 2.");
             Reference = new PackReference(id, Version(root), digest);
 
             var dependencies = Items(root, "dependencies");
@@ -55,8 +56,8 @@ namespace Hxls.Content
                 throw new PackError("DefinitionCount", defenders.Count > 8 ? "defenders" : "enemies",
                     "Expected 1..8 units in total.");
             var ids = new HashSet<string>(StringComparer.Ordinal);
-            Defenders = defenders.Select(item => Defender(item, ids)).ToList().AsReadOnly();
-            Enemies = enemies.Select(item => Enemy(item, ids)).ToList().AsReadOnly();
+            Defenders = defenders.Select(item => Defender(item, ids, format)).ToList().AsReadOnly();
+            Enemies = enemies.Select(item => Enemy(item, ids, format)).ToList().AsReadOnly();
         }
 
         private static JObject Fields(JToken token, params string[] keys)
@@ -164,9 +165,20 @@ namespace Hxls.Content
             }
         }
 
-        private DefenderDefinition Defender(JToken item, HashSet<string> ids)
+        private static int Bounded(JObject row, string key, int min, int max)
         {
-            var row = Fields(item, "id", "nameZh", "nameEn", "stats", "role", "price", "holdTicks");
+            int value = Number(row, key);
+            if (value < min || value > max)
+                throw new PackError("InvalidStats", row[key].Path, $"Expected {key} in {min}..{max}.");
+            return value;
+        }
+
+        private DefenderDefinition Defender(JToken item, HashSet<string> ids, int format)
+        {
+            var row = format == 1
+                ? Fields(item, "id", "nameZh", "nameEn", "stats", "role", "price", "holdTicks")
+                : Fields(item, "id", "nameZh", "nameEn", "stats", "role", "price", "holdTicks",
+                    "blockCapacity", "blockRange", "areaRadius");
             string id = UnitId(row, ids);
             var kind = Text(row, "role") switch
             {
@@ -188,17 +200,24 @@ namespace Hxls.Content
                 throw new PackError("InvalidStats", row["stats"]["power"].Path, "Attack power incompatible with role.");
             if ((stats.AttackRange > 0) != (kind == DefenderKind.Tower))
                 throw new PackError("InvalidStats", row["stats"]["range"].Path, "Only towers have positive range.");
-            return new DefenderDefinition(id, Name(row, "nameZh"), Name(row, "nameEn"), kind, stats, price, hold);
+            bool tower = kind == DefenderKind.Tower;
+            return new DefenderDefinition(id, Name(row, "nameZh"), Name(row, "nameEn"), kind, stats, price, hold,
+                format == 1 ? null : Bounded(row, "blockCapacity", tower ? 0 : 1, tower ? 0 : 8),
+                format == 1 ? 0 : Bounded(row, "blockRange", 0, kind == DefenderKind.Duelist ? 800 : 0),
+                format == 1 ? 0 : Bounded(row, "areaRadius", 0, tower ? 800 : 0));
         }
 
-        private EnemyDefinition Enemy(JToken item, HashSet<string> ids)
+        private EnemyDefinition Enemy(JToken item, HashSet<string> ids, int format)
         {
-            var row = Fields(item, "id", "nameZh", "nameEn", "stats", "groupId");
+            var row = format == 1
+                ? Fields(item, "id", "nameZh", "nameEn", "stats", "groupId")
+                : Fields(item, "id", "nameZh", "nameEn", "stats", "groupId", "blockCost");
             string id = UnitId(row, ids);
             var stats = Stats(row["stats"]);
             if (stats.MoveSpeed == 0)
                 throw new PackError("InvalidStats", row["stats"]["speed"].Path, "Enemies must be able to move.");
-            return new EnemyDefinition(id, Name(row, "nameZh"), Name(row, "nameEn"), stats, Qualified(row, "groupId"));
+            return new EnemyDefinition(id, Name(row, "nameZh"), Name(row, "nameEn"), stats, Qualified(row, "groupId"),
+                format == 1 ? null : Bounded(row, "blockCost", 0, stats.IsAir ? 0 : 8));
         }
     }
 }

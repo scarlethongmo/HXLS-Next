@@ -24,6 +24,8 @@ namespace Hxls.Editor
         public const string PrismAsset = "Packages/com.hxls.examples/prism-bay.json";
         public const string LanternAsset = "Packages/com.hxls.examples/lantern-bay.json";
         public const string TidegateAsset = "Packages/com.hxls.examples/tidegate.json";
+        public const string InletAsset = "Packages/com.hxls.examples/bundled/inlet-map.json";
+        public const string InletPackAsset = "Packages/com.hxls.examples/bundled/inlet-pack.json";
 
         private static T Require<T>(string path) where T : UnityEngine.Object =>
             AssetDatabase.LoadAssetAtPath<T>(path) ?? throw new BuildFailedException("Missing asset: " + path);
@@ -40,8 +42,9 @@ namespace Hxls.Editor
             Stage.Parse(Require<TextAsset>(MoonhookAsset).text);
             Stage.Parse(Require<TextAsset>(QuayDrillAsset).text);
             Stage.Parse(Require<TextAsset>(TriggerBridgeAsset).text);
-            Stage.Parse(Require<TextAsset>(LanternAsset).text);
+            Stage.Parse(Require<TextAsset>(LanternAsset).text); // Standalone import exercise.
             Stage.Parse(Require<TextAsset>(TidegateAsset).text);
+            ValidateInlet();
             var root = Require<VisualTreeAsset>("Assets/_Project/UI/Hud.uxml").CloneTree();
             foreach (var id in new[] { "battle", "title", "readout", "prompt", "start", "reset", "pace",
                 "workshop", "studio", "catalog", "home-play", "directory", "workspace", "map", "map-title", "settings", "overlay", "test", "save", "open",
@@ -53,10 +56,24 @@ namespace Hxls.Editor
                 "edit-roads", "edit-sites", "site-ground", "site-platform", "site-list", "site-empty", "site-keep" })
                 if (root.Q(id) == null) throw new BuildFailedException("HUD element missing: " + id);
             foreach (var asset in new[] { StageAsset, TwinwakeAsset, PrismAsset, BellportAsset, BreakwaterAsset,
-                SkyreachAsset, LanternAsset, TidegateAsset, MoonhookAsset, QuayDrillAsset, TriggerBridgeAsset })
+                SkyreachAsset, TidegateAsset, MoonhookAsset, QuayDrillAsset, TriggerBridgeAsset, InletAsset, InletPackAsset })
                 if (!File.ReadAllText(Scene).Contains(AssetDatabase.AssetPathToGUID(asset)))
                     throw new BuildFailedException("Scene does not reference " + asset);
             Debug.Log("HXLS_VALID " + map.Id + " " + network.Id);
+        }
+
+        private static void ValidateInlet()
+        {
+            const string sample = "../content/step48/";
+            var map = Require<TextAsset>(InletAsset);
+            var pack = Require<TextAsset>(InletPackAsset);
+            if (!map.bytes.SequenceEqual(File.ReadAllBytes(sample + "maps/inlet.json")) ||
+                !pack.bytes.SequenceEqual(File.ReadAllBytes(sample + "packs/inlet/pack.json")))
+                throw new BuildFailedException("Bundled Inlet assets differ from content/step48.");
+            var source = new Hxls.Content.PackText("inlet", pack.text,
+                File.ReadAllText(sample + "packs/inlet/pack.sha256").Trim());
+            var catalog = Hxls.Content.UnitCatalog.Load(System.Array.Empty<Hxls.Content.PackText>(), source, out _);
+            Stage.Parse(map.text, catalog);
         }
 
         [MenuItem("HXLS/Build Windows x64")]

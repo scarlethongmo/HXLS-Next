@@ -47,12 +47,18 @@ def compare(before, current, renames, review):
         delta["cli"] = cli_delta(before["cli"], current["cli"])
         if delta["cli"]["removed"] or delta["cli"]["changed"]:
             review.append("旧 CLI 阵容缺失或结果变化")
-        if before["trace"]["sha256"] != current["trace"]["sha256"]:
-            a, b = [read(local(row["trace"]["path"])).splitlines() for row in (before, current)]
-            delta["trace"] = first_diff(a, b) or {"bytesOnly": True}
-            review.append("Moonhook 历史轨迹变化，查看首差")
-        else:
-            delta["trace"] = None
+        for key, label in (("trace", "Moonhook"), ("packTrace", "双包"), ("contactTrace", "接敌")):
+            if key not in before or key not in current:
+                continue
+            delta[key] = None
+            if before[key]["sha256"] != current[key]["sha256"]:
+                a, b = [read(local(row[key]["path"])).splitlines() for row in (before, current)]
+                delta[key] = first_diff(a, b) or {"bytesOnly": True}
+                review.append(f"{label} 历史轨迹变化，查看首差")
+        if before.get("packInputs") and current.get("packInputs"):
+            delta["packInputs"] = first_diff(before["packInputs"], current["packInputs"])
+            if delta["packInputs"]:
+                review.append("双包提示或确认回执变化，查看首差")
     if "unity" in current and "unity" in before:
         delta["unity"] = case_delta(before["unity"], current["unity"])
         if delta["unity"]["removed"]:
@@ -76,7 +82,7 @@ def review_run(spec, before, jobs, limit=12, tier="auto", release=False):
     """The screen inventory, current run, previous run and impact analysis share no output files."""
     raw = load(report_file(spec))
     final = spec.get("final", raw["Head"])
-    if raw["Schema"] == 3:
+    if raw["Schema"] >= 3:
         recorded = raw["Plan"]
         if tier == "auto" or TIERS.index(tier) < TIERS.index(recorded["tier"]):
             tier = recorded["tier"]

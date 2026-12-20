@@ -10,14 +10,17 @@ namespace Hxls.Content
         public string NameEn { get; }
         public string GroupId { get; }
         public UnitStats Stats { get; }
+        public int BlockCost { get; }
 
-        internal EnemyDefinition(string id, string nameZh, string nameEn, UnitStats stats, string groupId = null)
+        internal EnemyDefinition(string id, string nameZh, string nameEn, UnitStats stats, string groupId = null,
+            int? blockCost = null)
         {
             Id = id;
             NameZh = nameZh;
             NameEn = nameEn;
             GroupId = groupId ?? id;
             Stats = stats;
+            BlockCost = blockCost ?? (stats.IsAir ? 0 : 1);
         }
     }
 

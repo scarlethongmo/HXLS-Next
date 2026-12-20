@@ -1,4 +1,4 @@
-"""Convert a v1 author file into a single, self-contained HXLS unit pack."""
+"""Convert an HXLS v1 or v2 author file into a unit pack of the same format."""
 
 import argparse
 import hashlib
@@ -70,9 +70,11 @@ def stats(data, path, role):
     require(not role or not data["air"], path + ".air", "defenders must be grounded")
 
 
-def unit(row, path, prefix, defender, source):
+def unit(row, path, prefix, defender, source, format_version):
     identity, group = ("key", "group") if source else ("id", "groupId")
     fields = "role price holdTicks" if defender else group
+    if format_version == 2:
+        fields += " blockCapacity blockRange areaRadius" if defender else " blockCost"
     record(row, path, f"{identity} nameZh nameEn stats {fields}")
     name(row["nameZh"], path + ".nameZh")
     name(row["nameEn"], path + ".nameEn")
@@ -92,9 +94,16 @@ def unit(row, path, prefix, defender, source):
         require(role in ("tower", "duelist", "trap"), path + ".role", "unsupported role")
         integer(row["price"], path + ".price", 1, 2400)
         integer(row["holdTicks"], path + ".holdTicks", int(role == "trap"), 300 if role == "trap" else 0)
+        if format_version == 2:
+            tower = role == "tower"
+            integer(row["blockCapacity"], path + ".blockCapacity", int(not tower), 0 if tower else 8)
+            integer(row["blockRange"], path + ".blockRange", 0, 800 if role == "duelist" else 0)
+            integer(row["areaRadius"], path + ".areaRadius", 0, 800 if tower else 0)
     else:
         result["groupId"] = qualify(group)
     stats(row["stats"], path + ".stats", row.get("role"))
+    if format_version == 2 and not defender:
+        integer(row["blockCost"], path + ".blockCost", 0, 0 if row["stats"]["air"] else 8)
     return result
 
 
@@ -102,7 +111,8 @@ def convert(doc, *, source):
     fields = "sourceVersion origin purpose units" if source else "formatVersion"
     record(doc, "$", fields + " id version dependencies defenders enemies")
     version = "sourceVersion" if source else "formatVersion"
-    integer(doc[version], version, 1, 1)
+    format_version = doc[version]
+    integer(format_version, version, 1, 2)
     if source:
         require(doc["origin"] == "original", "origin", "expected original")
         name(doc["purpose"], "purpose")
@@ -130,14 +140,14 @@ def convert(doc, *, source):
 
     require(1 <= len(doc["defenders"]) + len(doc["enemies"]) <= 8,
             "defenders + enemies", "expected 1..8 units in total")
-    result = {"formatVersion": 1, "id": doc["id"], "version": doc["version"],
+    result = {"formatVersion": format_version, "id": doc["id"], "version": doc["version"],
               "dependencies": doc["dependencies"]}
     ids = set()
     for side in ("defenders", "enemies"):
         result[side] = []
         for index, row in enumerate(doc[side]):
             path = f"{side}[{index}]"
-            entry = unit(row, path, doc["id"] + ":", side == "defenders", source)
+            entry = unit(row, path, doc["id"] + ":", side == "defenders", source, format_version)
             require(entry["id"] not in ids, path + (".key" if source else ".id"), "duplicate unit id")
             ids.add(entry["id"])
             result[side].append(entry)

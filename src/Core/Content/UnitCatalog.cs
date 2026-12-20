@@ -59,10 +59,14 @@ namespace Hxls.Content
         public UnitStats Stats { get; }
         public int Price { get; }
         public int HoldTicks { get; }
+        public int BlockCapacity { get; }
+        public int BlockRange { get; }
+        public int AreaRadius { get; }
         public SiteKind Terrain => Kind == DefenderKind.Tower ? SiteKind.Platform : SiteKind.Ground;
 
         internal DefenderDefinition(string id, string nameZh, string nameEn, DefenderKind kind,
-            UnitStats stats, int price, int holdTicks = 0)
+            UnitStats stats, int price, int holdTicks = 0, int? blockCapacity = null,
+            int blockRange = 0, int areaRadius = 0)
         {
             Id = id;
             NameZh = nameZh;
@@ -71,6 +75,9 @@ namespace Hxls.Content
             Stats = stats;
             Price = price;
             HoldTicks = holdTicks;
+            BlockCapacity = blockCapacity ?? (kind == DefenderKind.Tower ? 0 : 1);
+            BlockRange = blockRange;
+            AreaRadius = areaRadius;
         }
     }
 
@@ -109,10 +116,14 @@ namespace Hxls.Content
             dependencies = packs.ToDictionary(p => p.Reference.Id, p => p.Dependencies, StringComparer.Ordinal);
         }
 
-        public static UnitCatalog Load(IEnumerable<PackText> packs, out IReadOnlyList<PackIssue> issues)
+        public static UnitCatalog Load(IEnumerable<PackText> packs, out IReadOnlyList<PackIssue> issues) =>
+            Load(packs, null, out issues);
+
+        // A host may supply one release-owned pack alongside the user's packs.
+        public static UnitCatalog Load(IEnumerable<PackText> packs, PackText bundled, out IReadOnlyList<PackIssue> issues)
         {
             if (packs == null) throw new ArgumentNullException(nameof(packs));
-            var accepted = PackLoader.Resolve(packs, out issues);
+            var accepted = PackLoader.Resolve(packs, bundled, out issues);
             if (accepted.Count == 0) return BuiltIn;
             return new UnitCatalog(
                 Array.AsReadOnly(BuiltIn.Defenders.Concat(accepted.SelectMany(p => p.Defenders)).ToArray()),

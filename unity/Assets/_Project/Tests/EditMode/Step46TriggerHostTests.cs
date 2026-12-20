@@ -159,6 +159,53 @@ namespace Hxls.Tests
         }
 
         [Test]
+        public void FailedObserverDoesNotSpendTheSameStepAgain()
+        {
+            Submit("start");
+            var failure = new System.InvalidOperationException("spawn observer");
+            Game.FactCommitted += fact =>
+            {
+                if (fact.Kind == BattleFactKind.Spawned) throw failure;
+            };
+            // Advance one tick at a time until the first spawn, independent of the map delay.
+            int before = 0;
+            Assert.AreSame(failure, Assert.Throws<System.InvalidOperationException>(() =>
+            {
+                for (int i = 0; i < 500 && Game.State == Phase.Running; i++)
+                {
+                    if (Game.PendingTrigger != null) Submit("lesson-confirm");
+                    before = Game.Tick;
+                    player.Advance(1);
+                }
+            }));
+            Assert.AreEqual(before + 1, Game.Tick);
+            player.Advance(0);
+            Assert.AreEqual(before + 1, Game.Tick);
+        }
+
+        [Test]
+        public void FaultOnAPausingBatchStillShowsTheHintAndClearsTheRemainder()
+        {
+            Submit("start");
+            var failure = new System.InvalidOperationException("income observer");
+            Game.FactCommitted += fact =>
+            {
+                if (fact.Kind == BattleFactKind.Income) throw failure;
+            };
+            var due = Game.NextIncomeTick;
+            Assert.AreSame(failure, Assert.Throws<System.InvalidOperationException>(() => player.Advance(1000)));
+            Assert.AreEqual(due, Game.Tick);
+            Assert.IsTrue(Game.TriggerPaused);
+            StringAssert.Contains("Income arrived", hud.Q<Label>("lesson-task").text);
+            Submit("lesson-confirm");
+            Submit("lesson-confirm");
+            player.Advance(0);
+            Assert.AreEqual(due, Game.Tick);
+            player.Advance(1);
+            Assert.AreEqual(due + 1, Game.Tick);
+        }
+
+        [Test]
         public void DeploymentHintUsesPlainTextAndSiteAndRetryDiscardsTheOldPress()
         {
             Submit("start");

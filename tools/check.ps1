@@ -20,14 +20,44 @@ try {
     if ($LASTEXITCODE -or @($sim).Count -ne 1 -or !(Test-Path -LiteralPath $sim -PathType Leaf)) {
         throw 'Cannot locate the Release build of Sim.'
     }
+    & "$PSScriptRoot/Sim/check.ps1" -Sim $sim | Out-Null
     # Record facts and frames for the one two-pack replay. Tuning may change the result.
-    $packed = dotnet $sim content/step47/maps/jetty-shoal.json --packs content/step47/packs --trace platform1=jetty:lamp ground1=jetty:guard
+    $packed = dotnet $sim content/step47/maps/jetty-shoal.json --packs content/step47/packs --trace --include-inputs platform1=jetty:lamp ground1=jetty:guard
     if ($LASTEXITCODE -notin 0,1 -or $packed.Count -lt 3 -or $packed[-1] -cnotmatch '^\d+ (Victory|Defeat) ') {
         throw 'Two-pack CLI replay failed.'
     }
+    $inputs = @($packed -cmatch '^HXLS_TRIGGER ')
+    if ($inputs.Count -ne 2 -or $inputs[0] -cnotmatch '^HXLS_TRIGGER run=1 matched rule=tide fact=(\d+) fired=0 tick=0 pending=1 player=False lesson=False stage=False$') {
+        throw 'Missing or unexpected opening notice.'
+    }
+    if ($inputs[1] -cne "HXLS_TRIGGER run=1 confirm issue=None current=True rule=tide fact=$($Matches[1]) fired=0 tick=0 pending=0 player=False lesson=False stage=False") {
+        throw 'Unexpected confirmation receipt.'
+    }
+    foreach ($line in $inputs) { Write-Host $line }
+    [IO.File]::WriteAllLines((Join-Path $PWD.Path 'local/packs-inputs-core.trace'), [string[]]$inputs, [Text.UTF8Encoding]::new($false))
+    $packed = $packed -cnotmatch '^HXLS_TRIGGER '
     $packPath = Join-Path (Get-Location).Path 'local/packs-core.trace'
     [IO.File]::WriteAllText($packPath, ($packed -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
     Write-Host "Unit packs .NET trace SHA256 $((Get-FileHash -LiteralPath $packPath).Hash)"
+    $bundledAssets = @{
+        'examples/bundled/inlet-map.json' = 'content/step48/maps/inlet.json'
+        'examples/bundled/inlet-pack.json' = 'content/step48/packs/inlet/pack.json'
+    }
+    foreach ($asset in $bundledAssets.Keys) {
+        if ((Get-FileHash -LiteralPath $asset).Hash -cne (Get-FileHash -LiteralPath $bundledAssets[$asset]).Hash) {
+            throw "Bundled Inlet asset drift: $asset"
+        }
+    }
+    # One spatial duel and a delayed impact. Verify behaviour without pinning the tuning.
+    $contacts = dotnet $sim content/step48/maps/inlet.json --packs content/step48/packs --trace gate=inlet:warden tower=inlet:burst
+    if ($LASTEXITCODE -notin 0,1 -or $contacts[-1] -cnotmatch '^\d+ (Victory|Defeat) ' -or
+        !($contacts -cmatch 'occupants=\d+:\d+,\d+:\d+ .* aim=\d+,\d+ radius=') -or
+        !($contacts -cmatch 'occupants=\d+:2,\d+:1 ')) {
+        throw 'Missing overlapping contacts, weighted capacity or area windup.'
+    }
+    $contactPath = Join-Path $PWD.Path 'local/contact-core.trace'
+    [IO.File]::WriteAllText($contactPath, ($contacts -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
+    Write-Host "Contact .NET trace SHA256 $((Get-FileHash -LiteralPath $contactPath).Hash)"
     foreach ($stage in Get-ChildItem content/base/stages/*.json,examples/*.json -Exclude package.json) {
         dotnet $sim $stage.FullName --validate
         if ($LASTEXITCODE) { throw "Stage validation failed: $stage" }

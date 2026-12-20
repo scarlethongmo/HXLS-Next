@@ -84,7 +84,7 @@ namespace Hxls.Player
             var saved = Editor.Current;
             Click("exit");
             yield return null;
-            yield return OpenPlan(0);
+            yield return OpenPlan(file);
             Tap("plan-waves");
             yield return null;
             TapLane(3);
@@ -99,7 +99,7 @@ namespace Hxls.Player
             Click("home-refresh");
             Click("dir-samples");
             yield return null;
-            yield return OpenPlan(6);
+            yield return OpenPlan("examples:breakwater");
 
             Tap("test");
             yield return null;

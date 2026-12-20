@@ -7,13 +7,13 @@ using static Hxls.Player.StudioArt;
 
 namespace Hxls.Player
 {
-    internal sealed partial class StageStudio
+    public sealed partial class StageStudio
     {
         private Slider progress;
         private StageDraft inspected;
         private RoadRoute previewRoute;
-        internal string LocatedPoint => canvas.LocatedPoint;
-        internal MapPosition? PreviewPosition => canvas.PreviewPosition;
+        public string LocatedPoint => canvas.LocatedPoint;
+        public MapPosition? PreviewPosition => canvas.PreviewPosition;
 
         private void BindInspection()
         {

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Hxls.Content;
 
 namespace Hxls.Simulation
@@ -19,6 +20,23 @@ namespace Hxls.Simulation
                 actor.BeginAttack(chosen, Tick);
             }
 
+            // An area attack commits to a map position. The original runner may
+            // leave, die or move out of reach without cancelling the effect.
+            if (actor.AimPoint is MapPosition center)
+            {
+                if (Tick < actor.ImpactTick) return;
+                actor.EndAttack();
+                var tower = (Deployment)actor;
+                int radius = tower.Unit.AreaRadius;
+                // Runners remain in spawn order until the cleanup pass. Each
+                // living, eligible centre in the closed disk is hit once.
+                foreach (var runner in runners)
+                    if (runner.Life > 0 && tower.Unit.CanHit(runner.Airborne) &&
+                        center.DistanceSquared(runner.Position) <= radius * radius)
+                        ApplyHit(tower, runner);
+                return;
+            }
+
             var target = actor.Target;
             if (target.Life == 0 || !InReach(actor, target, true))
             {
@@ -27,41 +45,55 @@ namespace Hxls.Simulation
             }
             if (Tick < actor.ImpactTick) return;
             actor.EndAttack();
+            ApplyHit(actor, target);
+        }
+
+        private void ApplyHit(Combatant actor, Combatant target)
+        {
             int amount = target.TakeHit(actor.Stats);
             if (amount > 0) RecordFact(BattleFactKind.Hit, Tick + 1, actor, target, amount);
             if (target is Runner victim)
             {
                 if (victim.Life == 0) Defeated++;
-                Shot?.Invoke(((Deployment)actor).Slot, victim);
+                int slot = ((Deployment)actor).Slot;
+                try { Shot?.Invoke(slot, victim); }
+                catch (Exception error) { RememberObserverFailure(error); }
             }
-            Hit?.Invoke(actor, target, amount);
+            try { Hit?.Invoke(actor, target, amount); }
+            catch (Exception error) { RememberObserverFailure(error); }
         }
 
         private Runner DefenderTarget(Deployment defender)
         {
             if (!defender.Unit.IsRanged)
             {
-                var held = defender.Occupant;
-                return held != null && held.Life > 0 && InReach(defender, held) ? held : null;
+                // An earlier attacker can kill the first occupant before cleanup.
+                for (int i = 0; i < defender.Occupants.Count; i++)
+                {
+                    var held = defender.Occupants[i];
+                    if (InContact(defender, held)) return held;
+                }
+                return null;
             }
 
             // Preserve spawn priority for towers, including equal positions in a formation.
             foreach (var runner in runners)
                 if (runner.Life > 0 && defender.Unit.CanHit(runner.Airborne) && InReach(defender, runner) &&
-                    !CoveredByPendingHits(runner))
+                    (defender.Unit.AreaRadius > 0 || !CoveredByPendingHits(runner)))
                     return runner;
             return null;
         }
 
         // Earlier windups still consume their interval if the target dies. Avoid
-        // committing another tower once the pending blows already cover its life.
+        // committing another single-target tower when pending blows cover its life.
         private bool CoveredByPendingHits(Runner runner)
         {
             int remaining = runner.Life;
             foreach (int slot in deploymentOrder)
             {
                 var ally = deployments[slot];
-                if (ally.Target == runner) remaining -= ally.Stats.AttackPower;
+                // A fixed point makes no promise of hitting this particular runner.
+                if (!ally.AimPoint.HasValue && ally.Target == runner) remaining -= ally.Stats.AttackPower;
             }
             return remaining <= 0;
         }
@@ -105,15 +137,28 @@ namespace Hxls.Simulation
                     actor.Position.DistanceSquared(CellCenter(cell)) <= actor.Stats.AttackRange * actor.Stats.AttackRange;
             }
 
-            // Ranged attacks use horizontal centres, including the lateral offset.
-            // Melee measures the gap between collision discs, so zero reach means
-            // contact. This never lets a flyer claim a ground seat.
-            int reach = actor.Stats.AttackRange;
-            bool melee = actor is Deployment post ? !post.Unit.IsRanged : !actor.Stats.IsAir;
-            if (melee) reach += actor.Stats.CollisionRadius + target.Stats.CollisionRadius;
-            // Once locked, a moving target must clear the circle completely to dodge.
-            else if (locked) reach += target.Stats.CollisionRadius;
+            if (actor is Deployment post && !post.Unit.IsRanged)
+                return InContact(post, (Runner)target);
+            if (actor is Runner runner && !runner.Airborne)
+                return InContact((Deployment)target, runner);
+
+            // Ranged attacks still see the lateral offset. Once locked, a moving
+            // target must clear the circle completely to dodge.
+            int reach = actor.Stats.AttackRange + (locked ? target.Stats.CollisionRadius : 0);
             return actor.Position.DistanceSquared(target.Position) <= reach * reach;
+        }
+
+        private bool InContact(Deployment post, Runner runner)
+        {
+            if (post.Life <= 0 || runner.Life <= 0 || runner.Airborne ||
+                runner.HeldAt != post.Slot || DeploymentAt(post.Slot) != post || !post.Occupants.Contains(runner))
+                return false;
+
+            // The stop binds this pair even when a formation puts their discs
+            // apart. An unarmed trap only delays movement and grants no reach.
+            if (post.Unit.Role == DefenderRole.Duelist) return true;
+            int reach = runner.Stats.AttackRange + runner.Stats.CollisionRadius + post.Stats.CollisionRadius;
+            return runner.Position.DistanceSquared(post.Position) <= reach * reach;
         }
 
         private void ClearCasualties()
@@ -123,7 +168,14 @@ namespace Hxls.Simulation
             {
                 var post = deployments[deploymentOrder[i]];
                 if (post.Life == 0) RemoveDestroyed(post);
-                else if (post.Occupant != null && post.Occupant.ReleaseTick <= Tick) Release(post);
+                else if (post.Unit.Role == DefenderRole.Trap)
+                {
+                    for (int j = post.Occupants.Count - 1; j >= 0; j--)
+                    {
+                        var held = post.Occupants[j];
+                        if (held.ReleaseTick <= Tick) Release(post, held);
+                    }
+                }
             }
             for (int i = runners.Count - 1; i >= 0; i--)
                 if (runners[i].Life == 0)
@@ -136,10 +188,13 @@ namespace Hxls.Simulation
 
         private void RemoveRunner(Runner runner)
         {
-            if (runner.HeldAt >= 0) Release(deployments[runner.HeldAt]);
+            if (runner.HeldAt >= 0) Release(deployments[runner.HeldAt], runner);
             if (runner.Target != null) runner.EndAttack();
             foreach (int slot in deploymentOrder)
-                if (deployments[slot].Target == runner) deployments[slot].EndAttack();
+            {
+                var post = deployments[slot];
+                if (post.Target == runner && !post.AimPoint.HasValue) post.EndAttack();
+            }
         }
     }
 }

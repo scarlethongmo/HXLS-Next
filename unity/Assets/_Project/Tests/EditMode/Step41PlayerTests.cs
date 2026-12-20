@@ -247,17 +247,17 @@ namespace Hxls.Tests
             if (matches)
             {
                 Hover("unit-guard", Roster.Guard);
-                StringAssert.DoesNotContain(LoadoutPanel.NoMatchingSite, TidewayPlayer.RoadPrompt(battle));
+                StringAssert.DoesNotContain(LoadoutPanel.NoMatchingSite, BattlePrompts.Road(battle));
             }
             else
             {
                 StringAssert.Contains(T("回工坊", "Studio"), Help);
-                Assert.AreEqual(LoadoutPanel.NoMatchingSite, TidewayPlayer.RoadPrompt(battle));
+                Assert.AreEqual(LoadoutPanel.NoMatchingSite, BattlePrompts.Road(battle));
             }
             battle.Start();
             for (int i = 0; i < 5000 && battle.State == Phase.Running; i++) battle.Step();
             Assert.AreEqual(Phase.Defeat, battle.State);
-            string result = TidewayPlayer.RoadPrompt(battle);
+            string result = BattlePrompts.Road(battle);
             StringAssert.DoesNotContain(T("航线附近", "flight path"), result);
             if (!matches) StringAssert.Contains(LoadoutPanel.NoMatchingSite, result);
         }

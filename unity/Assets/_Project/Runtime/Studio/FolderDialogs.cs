@@ -12,7 +12,7 @@ namespace Hxls.Player
         {
             Show(T("从示例复制", "Copy example"));
             foreach (var map in maps)
-                Body(Card("example-" + map.Id, map, "", () => { Close(); use(map); }));
+                Body(Card("example-" + map.Id, map, "", () => use(map)));
             ActionButton("cancel", T("取消", "Cancel"));
         }
 
@@ -68,8 +68,10 @@ namespace Hxls.Player
             Body(error);
             if (remove != null) ActionButton("remove-folder", T("删除", "Delete"), remove, "negative");
             ActionButton("cancel", T("取消", "Cancel"));
+            var form = window;
             var apply = new Button(() =>
             {
+                if (!CanSubmit(form)) return;
                 string name = field.value?.Trim() ?? "";
                 if ((folder || copyMap) && name.Length == 0)
                 {

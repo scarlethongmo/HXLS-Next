@@ -15,8 +15,8 @@ namespace Hxls.Player
             var units = packs.Catalog;
             Show(T("单位内容包", "Unit packs"), true);
             restoreFocus = catalog.Q<Button>("home-packs");
-            Message(T("每个包一个文件夹，内含 pack.json 和 pack.sha256。复制到 Packs 或移出后，重启游戏生效。",
-                "Keep pack.json and pack.sha256 together in one folder per pack. Restart after adding or removing folders in Packs."));
+            Message(T("内置包随客户端加载。外置包每个一个文件夹，内含 pack.json 和 pack.sha256。修改 Packs 后重启游戏。",
+                "Bundled packs load with the client. Keep each external pack's pack.json and pack.sha256 in one folder. Restart after changing Packs."));
             var list = List();
             list.name = "pack-list";
             void Row(string key, string text, string style)
@@ -37,7 +37,8 @@ namespace Hxls.Player
                 int allies = units.Defenders.Count(d => d.Id.StartsWith(prefix, StringComparison.Ordinal));
                 int enemies = units.Enemies.Count(e => e.Id.StartsWith(prefix, StringComparison.Ordinal));
                 string counts = T($"守方 {allies}    敌人 {enemies}", $"{allies} defenders    {enemies} enemies");
-                Row("pack-" + pack.Id, $"{pack.Id}   v{pack.Version}      {counts}      SHA-256   {pack.Sha256.Substring(0, 12)}…", "body");
+                string source = pack == packs.Bundled ? T(" · 内置", " · Bundled") : "";
+                Row("pack-" + pack.Id, $"{pack.Id}   v{pack.Version}{source}      {counts}      SHA-256   {pack.Sha256.Substring(0, 12)}…", "body");
             }
 
             foreach (var issue in packs.Issues)
@@ -53,6 +54,8 @@ namespace Hxls.Player
                     "json-size" or "json-encoding" => T("检查 UTF-8 无 BOM 编码和 64 KiB 大小限制。", "Use UTF-8 without a BOM, up to 64 KiB."),
                     "digest-format" or "digest-mismatch" => T("摘要无效，请重新复制整个包。", "Invalid digest. Copy the complete pack again."),
                     "DuplicatePackage" => T("包 ID 重复。请仅保留一份。", "Duplicate pack ID. Keep just one copy."),
+                    "BundledPackageConflict" => T("与内置包同名且内容不同。客户端已使用内置版本。",
+                        "This pack differs from the bundled pack with the same ID. The client uses the bundled version."),
                     _ => T("请检查包数据及所需的依赖。", issue.Message)
                 };
                 Row("pack-issue-" + list.childCount,

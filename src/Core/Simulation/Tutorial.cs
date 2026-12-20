@@ -56,7 +56,7 @@ namespace Hxls.Simulation
         public long InstanceId { get; }
         public int Life { get; }
         public int Occupied { get; }
-        public int Capacity => 1;
+        public int Capacity { get; }
         public int RunningRefund { get; }
 
         internal TutorialGuardInfo(string siteId, Deployment guard)
@@ -65,7 +65,8 @@ namespace Hxls.Simulation
             DefenderId = guard.Unit.Id;
             InstanceId = guard.InstanceId;
             Life = guard.Life;
-            Occupied = guard.Occupant == null ? 0 : 1;
+            Occupied = guard.BlockUsed;
+            Capacity = guard.Unit.BlockCapacity;
             RunningRefund = guard.Receipt.RunningRefund;
         }
     }

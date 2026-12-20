@@ -198,7 +198,7 @@ namespace Hxls.Player
             var saved = Editor.Current;
             Click("exit");
             yield return null;
-            yield return OpenPlan(0);
+            yield return OpenPlan(file);
             Require(!Editor.Dirty && Editor.Current.ToJson() == saved.ToJson() &&
                 Editor.Current.Plan.Waves[0].Groups[2].Pattern == SpawnPattern.Scatter,
                 "custom flight and scatter survive save and reopen");
@@ -208,7 +208,7 @@ namespace Hxls.Player
             Click("home-refresh");
             Click("dir-samples");
             yield return null;
-            yield return OpenPlan(7);
+            yield return OpenPlan("examples:skyreach");
 
             Tap("path-row-1");
             yield return RevealPlanControl("air-assign");

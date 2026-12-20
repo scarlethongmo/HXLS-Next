@@ -7,7 +7,7 @@ using UnityEngine.UIElements;
 
 namespace Hxls.Player
 {
-    internal sealed partial class StageStudio
+    public sealed partial class StageStudio
     {
         private void BindSketchTools()
         {

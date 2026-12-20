@@ -17,7 +17,16 @@ namespace Hxls.Player
         private readonly VisualElement root;
         private readonly DraftLibrary files;
         private readonly bool preview;
-        private DraftEditor Editor => host.Studio.Editor;
+        private StudioDocument Editor => host.Studio.Document;
+
+        // Samples use stable IDs. Saved and imported drafts use their actual file names.
+        private string CatalogCard(string key)
+        {
+            var card = root.Q<ScrollView>("home-list").contentContainer.Children().OfType<Button>()
+                .SingleOrDefault(item => item.userData as string == key);
+            Require(card != null, "missing catalog entry " + key);
+            return card.name;
+        }
 
         public StudioSmoke(TidewayPlayer host, VisualElement root, DraftLibrary files, bool preview)
         {
@@ -289,12 +298,12 @@ namespace Hxls.Player
             Tap("issue-1");
             yield return null;
             Require(root.Q("place-core").ClassListContains("selected") &&
-                root.Q<Label>("sketch-check").text == ProblemText.Advice(DraftProblemCode.MissingCore) &&
+                root.Q<Label>("sketch-check").text == PlayerText.T("缺少核心。选择核心后点击空地或终点。", "Missing core. Use Core on open space or a dead end.") &&
                 Editor.CanRedo, "select missing core without losing history");
             if (preview) yield return host.CapturePreview("studio-missing-core");
             Point(1050, 350);
             Require(Editor.Current.Sketch.Issue == SketchIssue.MissingEntrance &&
-                root.Q<Label>("sketch-check").text != ProblemText.Advice(DraftProblemCode.MissingCore),
+                root.Q<Label>("sketch-check").text != PlayerText.T("缺少核心。选择核心后点击空地或终点。", "Missing core. Use Core on open space or a dead end."),
                 "placing the core clears the old selection");
             Tap("place-entry");
             Point(50, 150);
@@ -520,6 +529,67 @@ namespace Hxls.Player
             Require(root.panel.GetCapturingElement(PointerId.mousePointerId) == null, "release " + from);
         }
 
+        // Exercise real ScrollView layout. A correct preview alone can mask a lost scroll position.
+        private IEnumerator CheckCatalogReturn()
+        {
+            Require(!files.Files().Any(), "clean scroll test library");
+            const int count = 32;
+            var list = root.Q<ScrollView>("home-list");
+            var created = new List<string>();
+            IEnumerator Loaded()
+            {
+                float until = Time.realtimeSinceStartup + 5;
+                while (list.contentContainer.Children().OfType<Button>().Count() < count)
+                {
+                    Require(Time.realtimeSinceStartup < until, "catalog batches did not finish");
+                    yield return null;
+                }
+                yield return null;
+            }
+            try
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    var draft = new StageDraft(DraftLibrary.NewId(), "Map " + i, 4, 4, new[] { 0, 1, 2, 3 });
+                    created.Add(files.Save(draft, null).Name);
+                }
+                Click("home-refresh");
+                Click("dir-all");
+                yield return Loaded();
+                var target = list.contentContainer[count - 3];
+                var key = (string)target.userData;
+                list.ScrollTo(target);
+                yield return null;
+                Tap(CatalogCard(key));
+                yield return null;
+                void CheckVisible(string action)
+                {
+                    var chosen = root.Q<Button>(CatalogCard(key));
+                    Require(chosen.ClassListContains("chosen") &&
+                        list.contentViewport.worldBound.Contains(chosen.worldBound.center),
+                        $"selected row after {action}, offset={list.scrollOffset.y}, row={chosen.worldBound.center.y}");
+                }
+                CheckVisible("scroll");
+                Tap("home-refresh");
+                yield return Loaded();
+                CheckVisible("refresh");
+                Tap("home-play");
+                yield return null;
+                Require(host.ActiveBattle.Map.Id == files.Read(key).Draft.Id, "play selected row");
+                Tap("workshop");
+                yield return Loaded();
+                CheckVisible("playtest");
+                Debug.Log("HXLS_CATALOG_RETURN Passed");
+            }
+            finally
+            {
+                foreach (string name in created) File.Delete(Path.Combine(files.Folder, name));
+            }
+            Click("home-refresh");
+            Click("dir-samples");
+            yield return null;
+        }
+
         private IEnumerator Catalog()
         {
             Require(host.Studio.InCatalog && root.Q("home-map").contentRect.width > 100, "map library landing");
@@ -574,12 +644,12 @@ namespace Hxls.Player
             yield return null;
             yield return null;
             if (preview) yield return host.CapturePreview("studio-home");
-            yield return DragRow("map-card-0", "node-" + bay);
+            yield return DragRow(CatalogCard("examples:prism-bay"), "node-" + bay);
             yield return null;
             string copy = files.Files().Single().Name;
             Require(Reload().Location(copy) == bay, "example copied into folder");
             if (preview) yield return host.CapturePreview("studio-folders");
-            yield return DragRow("map-card-0", "node-" + first);
+            yield return DragRow(CatalogCard(copy), "node-" + first);
             Require(Reload().Location(copy) == first, "move copy");
             yield return null;
             Tap("home-play");
@@ -635,11 +705,11 @@ namespace Hxls.Player
             Click("home-refresh");
             Click("dir-samples");
             yield return null;
-            Tap("map-card-1");
+            Tap(CatalogCard("base:twinwake"));
             yield return null;
             Require(root.Q("map-key").Query<Label>().ToList().Count == 5, "Twinwake legend");
             if (preview) yield return host.CapturePreview("studio-home-twinwake");
-            Tap("map-card-2");
+            Tap(CatalogCard("base:tideway"));
             Tap("home-edit");
             yield return null;
             yield return null;
@@ -662,6 +732,9 @@ namespace Hxls.Player
             if (actionsOnly) yield break;
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-hxlsPackReplay") >= 0)
                 yield return CheckPackReplay();
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-hxlsContactReplay") >= 0)
+                yield return CheckContactReplay();
+            yield return CheckCatalogReturn();
             yield return Catalog();
             Require(host.Studio.Visible && Editor.Current.Id != original.Map.Id, "independent template");
             Require(root.Q("map").contentRect.width > 100, "map layout");

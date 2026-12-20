@@ -1,7 +1,10 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using Hxls.Content;
+using Hxls.Player;
 using Hxls.Simulation;
 using Hxls.Packs;
 using Hxls.Verification;
@@ -11,7 +14,7 @@ static string Token(string value) => new string((value ?? "").Where(c => !char.I
 
 if (args.Length == 0)
 {
-    Console.Error.WriteLine("Usage: Sim <stage.json> [--packs <folder>] [--validate | [--trace] cell ... | [--trace] site-id[=unit-id] ...]");
+    Console.Error.WriteLine("Usage: Sim <stage.json> [--packs <folder>] [--validate | --preflight | [--trace [--include-inputs]] [--max-steps N] [cell ... | site-id[=unit-id] ...]]");
     return 2;
 }
 try
@@ -28,8 +31,24 @@ try
             Console.Error.WriteLine($"Pack skipped [{issue.Code}] {Token(issue.Label)} {Token(issue.FieldPath)} {issue.Message}");
         first += 2;
     }
-    bool traceOnly = args.ElementAtOrDefault(first) == "--trace";
-    if (traceOnly) first++;
+    if (args.Length == first + 1 && args[first] == "--preflight") return Preflight(args[0], catalog);
+    bool validate = args.Length == first + 1 && args[first] == "--validate";
+    bool traceOnly = false, includeInputs = false;
+    int? maxSteps = null;
+    while (!validate && first < args.Length && args[first].StartsWith("--", StringComparison.Ordinal))
+    {
+        string option = args[first++];
+        if (option == "--trace" && !traceOnly) traceOnly = true;
+        else if (option == "--include-inputs" && traceOnly && !includeInputs) includeInputs = true;
+        else if (option == "--max-steps" && !maxSteps.HasValue)
+        {
+            if (first == args.Length || !int.TryParse(args[first++], NumberStyles.None, CultureInfo.InvariantCulture,
+                out int limit) || limit < 1)
+                throw new InvalidDataException("Expected a positive integer after --max-steps.");
+            maxSteps = limit;
+        }
+        else throw new InvalidDataException($"Invalid or repeated option: {Token(option)}");
+    }
     var stage = Stage.Parse(File.ReadAllText(args[0]), catalog);
     var network = stage.Network;
     string layout = network == null ? $"route={stage.Route.Count}" :
@@ -40,10 +59,12 @@ try
         Console.WriteLine($"{stage.Id}  {stage.Width}x{stage.Height}  {layout}");
         foreach (var pack in stage.RequiredPackages)
             Console.WriteLine($"pack {pack.Id} v{pack.Version} sha256={pack.Sha256}");
-        if (args.Length == first + 1 && args[first] == "--validate") return 0;
+        if (validate) return 0;
     }
     var battle = new Battle(stage);
-    var trace = traceOnly ? new MoonhookTrace(battle, Console.Out) : null;
+    var trace = traceOnly ? new MoonhookTrace(battle, Console.Out, includeInputs ? Console.WriteLine : null) : null;
+    BattleFact lastEvent = default;
+    battle.FactCommitted += fact => { if (fact.Kind != BattleFactKind.Income) lastEvent = fact; };
     for (int i = first; i < args.Length; i++)
     {
         bool valid;
@@ -70,17 +91,25 @@ try
     }
     battle.Start();
     trace?.Frame();
+    int budget = maxSteps ?? 1_000_000;
     while (battle.State == Phase.Running)
     {
+        // Check a committed boundary. An outcome on the last allowed step still wins.
+        if (battle.Tick >= budget) return Incomplete(battle, lastEvent, "max-steps", budget);
         // The text runner has no interactive HUD. Consume authored notices
         // explicitly at the same boundary, including pre-battle deployment.
         while (battle.PendingTrigger is TriggerNotice notice)
         {
-            if (!battle.Actions.ConfirmTrigger(notice).Accepted)
+            var result = battle.Actions.ConfirmTrigger(notice);
+            trace?.Input(result);
+            if (!result.Accepted)
                 throw new InvalidDataException("Cannot acknowledge a stage trigger.");
             if (!traceOnly) Console.WriteLine($"trigger={notice.Rule.Id} tick={notice.Fact.Tick}");
         }
+        int before = battle.Tick;
         battle.Step();
+        if (battle.Tick == before && battle.State == Phase.Running)
+            return Incomplete(battle, lastEvent, battle.IsPaused ? "paused" : "no-progress", budget);
         trace?.Frame();
     }
     if (!traceOnly && network != null) Console.WriteLine($"wave={battle.WaveIndex + 1}  spawned={battle.Spawned}  blocked={battle.Blocks}");
@@ -90,7 +119,67 @@ try
 catch (Exception e) when (e is IOException || e is InvalidDataException || e is JsonException || e is UnauthorizedAccessException)
 {
     if (e.Data[typeof(DraftProblem)] is DraftProblem p && p.ExpectedPackVersion > 0)
-        Console.Error.WriteLine($"{p.Code} at {p.FieldPath}: {p.ReferenceId} v{p.ExpectedPackVersion}. Restore the exact pack and retry.");
+        Console.Error.WriteLine(Describe(p));
     else Console.Error.WriteLine(e.Message);
     return 2;
+}
+
+static string Describe(DraftProblem p)
+{
+    string issue = p.Code + (string.IsNullOrEmpty(p.FieldPath) ? "" : $" at {Token(p.FieldPath)}");
+    return p.ExpectedPackVersion > 0
+        ? $"{issue}: {Token(p.ReferenceId)} v{p.ExpectedPackVersion}. Restore the exact pack and retry." : issue;
+}
+
+static int Preflight(string path, UnitCatalog catalog)
+{
+    string text;
+    try { text = DraftText.Read(path); }
+    catch (Exception e) when (e is IOException || e is InvalidDataException || e is UnauthorizedAccessException ||
+                              e is DecoderFallbackException)
+    {
+        string reason = e is DecoderFallbackException ? "Draft must use UTF-8." : e.Message;
+        Console.Error.WriteLine($"readable=no editable=no playable=no {reason}");
+        return 2;
+    }
+    if (!StageDraft.TryParse(text, catalog, out var draft, out int version, out var problem))
+    {
+        Console.Error.WriteLine($"readable=yes editable=no playable=no {Describe(problem)}");
+        return 2;
+    }
+    // Studio can import and edit an unfinished map. Only --validate requires a complete Stage.
+    var issue = DraftDiagnostics.Inspect(draft).FirstOrDefault();
+    string status = issue == null ? "yes" : "no " + Describe(issue);
+    Console.WriteLine($"{draft.Id} v{version} readable=yes editable=yes playable={status}");
+    return 0;
+}
+
+static int Incomplete(Battle battle, BattleFact last, string reason, int budget)
+{
+    // The trace on stdout remains a prefix of a normal run.
+    Console.Error.WriteLine($"Incomplete reason={reason} tick={battle.Tick} maxSteps={budget} " +
+        $"wave={battle.WaveIndex + 1} remaining={battle.Runners.Count} unspawned={battle.Map.UnitCount - battle.Spawned} " +
+        $"lastNonIncome={last.Kind}@{last.Tick} source={last.SourceId} target={last.TargetId}");
+    Console.Error.WriteLine($"paused={battle.IsPaused} player={battle.PlayerPaused} tutorial={battle.Tutorial?.PausesClock == true} " +
+        $"trigger={battle.TriggerPaused} pending={battle.PendingTriggerCount} next={battle.PendingTrigger?.Rule.Id}");
+    static string Actor(Combatant actor) =>
+        $"instance={actor.InstanceId} hp={actor.Life} position={actor.Position.X},{actor.Position.Y} " +
+        $"attack={actor.Attack} target={actor.TargetInstanceId} ready={actor.ReadyTick} impact={actor.ImpactTick}";
+    foreach (int slot in battle.DeploymentOrder)
+    {
+        var post = battle.DeploymentAt(slot);
+        string site = battle.Map.Network?.Sites[slot].Id ?? slot.ToString(CultureInfo.InvariantCulture);
+        string held = post.Occupant is Runner runner
+            ? FormattableString.Invariant($"holds={runner.InstanceId} distance={Math.Sqrt(post.Position.DistanceSquared(runner.Position)):0.###}")
+            : "holds=none";
+        if (post.Unit.BlockCapacity > 1 || post.Unit.BlockRange > 0)
+            held += $" used={post.BlockUsed}/{post.Unit.BlockCapacity} occupants=" +
+                string.Join(",", post.Occupants.Select(r => $"{r.InstanceId}:{r.Enemy.BlockCost}"));
+        if (post.AimPoint is MapPosition aim)
+            held += $" aim={aim.X},{aim.Y} radius={post.Unit.AreaRadius}";
+        Console.Error.WriteLine($"site={site} {post.Unit.Id} {Actor(post)} {held}");
+    }
+    foreach (var runner in battle.Runners)
+        Console.Error.WriteLine($"runner={runner.Id} {runner.EnemyId} {Actor(runner)} heldSlot={runner.HeldAt} advance={runner.LastAdvance}");
+    return 3;
 }

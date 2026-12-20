@@ -14,7 +14,7 @@ namespace Hxls.Player
         {
             var battle = host.ActiveBattle;
             int tick = battle.Tick;
-            yield return OpenPlan(0);
+            yield return OpenPlan("examples:prism-bay");
             var original = Editor.Current;
             var progress = root.Q<Slider>("route-progress");
             void Sample(RoadRoute route, int percent)
@@ -97,7 +97,7 @@ namespace Hxls.Player
             Require(Editor.Current == original && !Editor.Dirty, "cancel trace");
             Click("exit");
 
-            yield return OpenPlan(5);
+            yield return OpenPlan("examples:bellport");
             var bell = Editor.Current;
             Click("path-row-2");
             Click("path-delete");
@@ -138,7 +138,7 @@ namespace Hxls.Player
             Require(Editor.Current == bell && !Editor.Dirty, "bridge references were read-only");
             Click("exit");
 
-            yield return OpenPlan(8);
+            yield return OpenPlan("examples:moonhook");
             var moon = Editor.Current;
             yield return DragProgress(progress);
             for (int i = 0; i < 2; i++)
@@ -238,7 +238,7 @@ namespace Hxls.Player
             if (preview) yield return host.CapturePreview("studio-import-home");
             Click("dir-samples");
             yield return null;
-            yield return OpenPlan(5);
+            yield return OpenPlan("examples:bellport");
             root.Q<TextField>("map-title").value = "Local edit";
             var edited = Editor.Current;
             Click("open");
@@ -283,7 +283,7 @@ namespace Hxls.Player
             Click("home-refresh");
             Click("dir-samples");
             yield return null;
-            Click("map-card-9");
+            Click(CatalogCard("examples:quay-drill"));
             yield return null;
             Click("home-play");
             var battle = host.ActiveBattle;

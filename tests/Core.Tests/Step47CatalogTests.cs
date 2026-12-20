@@ -68,6 +68,37 @@ namespace Hxls.Tests
             return catalog;
         }
 
+        [Test]
+        public void BundledPackKeepsItsIdentityWithAnExistingCopyAndAConflictingCopy()
+        {
+            var bundled = Pack(Land(), "bundled");
+            var identical = Pack(bundled.Json, "existing");
+            var changed = Land();
+            changed["version"] = 2;
+            var dependent = Depends("delta", Dependency("jetty", bundled));
+
+            var catalog = UnitCatalog.Load(new[] { identical, Pack(changed, "newer"), dependent }, bundled, out var issues);
+
+            Assert.That(catalog.Packages.Select(p => p.Id), Is.EqualTo(new[] { "delta", "jetty" }));
+            Assert.That(catalog.Packages.Single(p => p.Id == "jetty").Sha256, Is.EqualTo(bundled.Sha256));
+            Assert.That(issues.Single().Code, Is.EqualTo("BundledPackageConflict"));
+            Assert.That(issues.Single().Label, Is.EqualTo("newer"));
+        }
+
+        [TestCase(16)]
+        [TestCase(17)]
+        public void BundledPackDoesNotUseAnExternalPackSlot(int count)
+        {
+            var bundled = Pack(Land(), "bundled");
+            var files = Enumerable.Range(0, count).Select(i => Pack(Land("addon" + i)));
+
+            var catalog = UnitCatalog.Load(files, bundled, out var issues);
+
+            Assert.That(catalog.Packages.Count, Is.EqualTo(count == 16 ? 17 : 1));
+            Assert.That(catalog.Packages.Single(p => p.Id == "jetty").Sha256, Is.EqualTo(bundled.Sha256));
+            Assert.That(issues.Select(i => i.Code), Is.EqualTo(count == 16 ? Array.Empty<string>() : new[] { "PackLimit" }));
+        }
+
         private static void Reject(PackText source, string code = null, string path = null)
         {
             var catalog = UnitCatalog.Load(new[] { source }, out var issues);
@@ -362,7 +393,7 @@ namespace Hxls.Tests
                 Reject(Pack(root), code, path);
             }
 
-            Invalid("formatVersion", 2, "UnsupportedFormat");
+            Invalid("formatVersion", 3, "UnsupportedFormat");
             Invalid("version", 0, "InvalidVersion");
             Invalid("defenders[0].role", "healer", "InvalidRole");
             Invalid("defenders[1].price", 0, "InvalidPrice");

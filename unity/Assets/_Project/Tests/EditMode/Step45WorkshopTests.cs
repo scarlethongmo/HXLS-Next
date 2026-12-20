@@ -215,6 +215,70 @@ namespace Hxls.Tests
             Number("squad-delay", delay);
         }
 
+        [Test]
+        public void CancelledSiteCaptureRestoresTheSavedRevisionAndRedo()
+        {
+            OpenHost(1440);
+            DrawBridge();
+            Submit("save");
+            var saved = Map;
+            Number("health", saved.Health + 1);
+            Submit("undo");
+            Assert.AreSame(saved, Map);
+            Assert.IsTrue(Editor.CanRedo);
+            Layout();
+            var map = root.Q("map");
+            var from = Studio.PanelPoint(P);
+            var to = Studio.PanelPoint(new MapPosition(850, 250));
+            using var down = PointerDownEvent.GetPooled(new Event { type = EventType.MouseDown, mousePosition = from });
+            map.SendEvent(down);
+            Assert.IsTrue(Editor.Drawing);
+            using var move = PointerMoveEvent.GetPooled(new Event { type = EventType.MouseDrag, mousePosition = to });
+            map.SendEvent(move);
+            Assert.AreNotSame(saved, Map, "The site must have a valid preview before cancellation.");
+            using var cancel = PointerCancelEvent.GetPooled((IPointerEvent)move);
+            map.SendEvent(cancel);
+            Assert.IsFalse(Editor.Drawing);
+            Assert.AreSame(saved, Map);
+            Assert.IsFalse(Editor.Dirty);
+            Assert.IsTrue(Editor.CanRedo);
+            Submit("redo");
+            Assert.AreEqual(saved.Health + 1, Map.Health);
+        }
+
+        [Test]
+        public void ADelayedReleaseFromTheTimelineCannotChangeAHiddenDocument()
+        {
+            OpenHost(1440);
+            DrawBridge();
+            Submit("edit-plan");
+            Submit("path-adopt");
+            Submit("plan-waves");
+            Submit("save");
+            Layout();
+            var initial = Map;
+            var plot = root.Q("spawn-lanes");
+            var group = initial.Plan.Waves[0].Groups[0];
+            Assert.AreEqual(0, group.Delay);
+            var label = plot.Query<Label>(className: "time-mark").First();
+            var row = plot.Query<Label>(className: "time-route").First();
+            var at = new Vector2(label.worldBound.center.x, row.worldBound.center.y);
+            using var down = PointerDownEvent.GetPooled(new Event { type = EventType.MouseDown, mousePosition = at });
+            plot.SendEvent(down);
+            Assert.IsTrue(plot.HasPointerCapture(down.pointerId), "Drag starts at the first group's time mark.");
+            using var play = NavigationSubmitEvent.GetPooled();
+            play.target = Button("test");
+            Button("test").SendEvent(play);
+            Assert.IsFalse(Studio.Visible);
+            Assert.IsFalse(plot.HasPointerCapture(down.pointerId), "Release the drag before the next layout.");
+            using var up = PointerUpEvent.GetPooled(new Event { type = EventType.MouseUp,
+                mousePosition = at + Vector2.right * 85 });
+            plot.SendEvent(up);
+            Assert.AreSame(initial, Map);
+            Assert.IsFalse(Editor.Dirty);
+            Assert.IsFalse(plot.HasPointerCapture(down.pointerId));
+        }
+
         private void ConfigureLesson()
         {
             Submit("edit-plan");

@@ -42,7 +42,7 @@
 - [DraftEditor](../../src/Core/Content/DraftEditor.cs) 的有效变更产生新快照。一次拖动对应一项历史。拒绝、等值或未提交的预览不应破坏重做。复制后核对地图 ID、局部对象引用和源文件。
 - 自动站位由 `Sketch.Preview` 派生。`sites: []` 表示作者明确采用手动空表。采用推荐、恢复自动、锁定编排是独立操作。用[站位测试](../../tests/Core.Tests/SiteTests.cs)和[计划测试](../../tests/Core.Tests/PlanTests.cs)交叉验证。
 - 局部 ID 区分大小写，数组下标只在当前快照有效。删点、拆路或重排时，检查所有引用它的路线、站位与波组。中段地面位按道路和沿程比例定位，使用 [DeploymentSite.Position](../../src/Core/Content/RoadBlocks.cs) 与运动共用的整数插值。
-- [DraftLibrary](../../unity/Assets/_Project/Runtime/Studio/DraftLibrary.cs) 读成功才发修订凭据。覆盖前检查外部变更。v2 首次覆盖在同目录保留原始字节的 `.v2.bak`，另存副本保留原文件。[保存回归](../../unity/Assets/_Project/Tests/EditMode/DraftLibraryTests.cs)与[目录回归](../../unity/Assets/_Project/Tests/EditMode/MapFolderTests.cs)分别验证地图和归档索引。
+- [DraftLibrary](../../src/Host/Storage/DraftLibrary.cs) 读成功才发修订凭据。覆盖前检查外部变更。v2 首次覆盖在同目录保留原始字节的 `.v2.bak`，另存副本保留原文件。[保存回归](../../unity/Assets/_Project/Tests/EditMode/DraftLibraryTests.cs)与[目录回归](../../unity/Assets/_Project/Tests/EditMode/MapFolderTests.cs)分别验证地图和归档索引。
 
 <a id="schedule"></a>
 ## 从道路到逐人出发
@@ -69,13 +69,13 @@
 
 [草稿](../../schemas/draft.v10.schema.json)和[关卡](../../schemas/stage.v10.schema.json)限路网。必需 `rules` 和 `triggers`，可同时保留 v9 的 `tutorial`。空列表可读，写回时按剩余能力降版。v1–v9 拒绝触发器字段。只把旧图版本号改成 10、未提供列表，按不支持的版本拒绝。
 
-[每条规则](../../src/Core/Content/TriggerRule.cs)恰有六个字段。总数 0–16，顺序影响同一事实的提示先后。
+[每条规则](../../src/Core/Content/TriggerRule.cs)规范写出六个字段。总数 0–16，顺序影响同一事实的提示先后。
 
 | 字段 | 约束 |
 | --- | --- |
 | `id` | 图内规则间唯一，小写英文字母开头，后接小写字母、数字、下划线或连字符，总长 1–32 |
 | `event` | `started`、`deployed`、`hit`、`blocked`、`income`、`spawned`，区分大小写 |
-| `site` | 不过滤写 `null`。部署、命中、拦截可指定行为者的守方站位 ID，拦截须指向地面位 |
+| `site` | 不过滤且不高亮时，读入可省略，[写回](../../src/Core/Content/RoadJson.cs)统一为 `null`。部署、命中、拦截可指定行为者的守方站位 ID，拦截须指向地面位 |
 | `text` | 1–64 个 Unicode 标量的纯文本，不允许纯空白、控制字符、替换字符和孤立代理项 |
 | `pause`、`highlight` | 两个布尔值。高亮要求显式指定站位。关闭暂停仍显示提示 |
 
