@@ -1,6 +1,5 @@
 using System;
 using Hxls.Content;
-using Hxls.Simulation;
 using UnityEngine;
 using UnityEngine.UIElements;
 using static Hxls.Player.PlayerText;
@@ -10,6 +9,7 @@ namespace Hxls.Player
 {
     internal sealed class UnitLibraryPanel
     {
+        private readonly UnitCatalog catalog;
         private readonly VisualElement root = Box("panel");
         private readonly ScrollView list = new ScrollView(), card = new ScrollView();
         private readonly Button defenders, enemies, all, ground, other;
@@ -17,8 +17,11 @@ namespace Hxls.Player
         private Button selected;
         private bool hostile;
 
-        public UnitLibraryPanel(VisualElement host, Action close)
+        public UnitLibraryPanel(VisualElement host, Action close) : this(host, close, UnitCatalog.BuiltIn) { }
+
+        public UnitLibraryPanel(VisualElement host, Action close, UnitCatalog catalog)
         {
+            this.catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
             host.Add(root);
             var bar = Box("bar");
             root.Add(bar);
@@ -60,7 +63,8 @@ namespace Hxls.Player
 
         private static Label Text(string kind, string value)
         {
-            var label = new Label { enableRichText = false, text = value, pickingMode = PickingMode.Ignore };
+            var label = new Label
+                { enableRichText = false, parseEscapeSequences = false, text = value, pickingMode = PickingMode.Ignore };
             label.AddToClassList("ul46-" + kind);
             return label;
         }
@@ -70,15 +74,6 @@ namespace Hxls.Player
             var button = new Button(action) { name = "ul46-" + key, text = caption };
             button.AddToClassList("ul46-choice");
             return button;
-        }
-
-        private static string NameOf(Defender unit)
-        {
-            if (unit == Roster.Snare) return T("迟滞陷阱", "Snare");
-            if (unit == Roster.Guard) return T("决斗员", "Duelist");
-            if (unit == Roster.Beacon) return T("信标塔", "Beacon");
-            if (unit == Roster.Watch) return T("瞭望塔", "Watchtower");
-            return unit.Id;
         }
 
         private void Browse(bool showEnemies)
@@ -104,23 +99,27 @@ namespace Hxls.Player
             list.scrollOffset = Vector2.zero;
             if (hostile)
             {
-                foreach (var enemy in EnemyCatalog.All)
+                foreach (var enemy in catalog.Enemies)
                     if (onGround == null || onGround == !enemy.Stats.IsAir)
-                        Entry(enemy.Id, EnemyPicker.Name(enemy), enemy.Stats, null);
+                        Entry(enemy.Id, T(enemy.NameZh, enemy.NameEn), enemy.Stats, null, enemy.GroupId);
             }
             else
             {
-                foreach (var terrain in new[] { SiteKind.Ground, SiteKind.Platform })
-                    if (onGround == null || onGround == (terrain == SiteKind.Ground))
-                        foreach (var unit in Roster.For(terrain))
-                            Entry(unit.Id, NameOf(unit), unit.Stats, unit);
+                foreach (var unit in catalog.Defenders)
+                    if (onGround == null || onGround == (unit.Terrain == SiteKind.Ground))
+                        Entry(unit.Id, T(unit.NameZh, unit.NameEn), unit.Stats, unit);
             }
             initial?.Invoke();
+            if (selected != null && Equals(selected.userData, previous))
+            {
+                var retained = selected;
+                retained.schedule.Execute(() => { if (selected == retained) list.ScrollTo(retained); });
+            }
             int total = list.childCount;
             count.text = T($"共 {total} 个单位", total == 1 ? "1 unit" : $"{total} units");
             if (total == 0) card.Add(Text("note", T("没有匹配的单位", "No matching units")));
 
-            void Entry(string id, string name, UnitStats stats, Defender unit)
+            void Entry(string id, string name, UnitStats stats, DefenderDefinition unit, string group = null)
             {
                 var button = new Button { name = "ul46-entry-" + id, userData = id };
                 button.AddToClassList("ul46-entry");
@@ -131,6 +130,7 @@ namespace Hxls.Player
                 string kind = unit != null ? unit.Terrain == SiteKind.Ground ? T("地面", "Ground") : T("高台", "Platform")
                     : stats.IsAir ? T("空中", "Air") : T("地面", "Ground");
                 caption.Add(Text("muted", kind));
+                caption.Add(Text("key", id));
                 button.Add(caption);
                 list.Add(button);
                 button.clicked += Select;
@@ -142,27 +142,26 @@ namespace Hxls.Player
                     selected?.RemoveFromClassList("ul46-active");
                     selected = button;
                     selected.AddToClassList("ul46-active");
-                    Show(id, name, kind, stats, unit);
+                    Show(id, name, kind, stats, unit, group);
                 }
             }
         }
 
-        private static string Targets(UnitStats stats, Defender unit)
+        private static string Targets(UnitStats stats, DefenderDefinition unit)
         {
             if (!stats.CanAttack) return T("无（不攻击）", "None (unarmed)");
             if (unit == null)
                 return stats.IsAir ? T("射程内最近的守方", "Nearest defender in range")
                     : T("拦住自己的守方", "Own blocker");
-            if (unit.CanHit(true))
-                return unit.CanHit(false) ? T("地面和空中敌人", "Ground and air enemies") : T("空中敌人", "Air enemies");
-            return unit.CanHit(false) ? T("拦住的地面敌人", "Blocked ground enemy") : T("无", "None");
+            return unit.Kind == DefenderKind.Tower ? T("地面和空中敌人", "Ground and air enemies")
+                : T("拦住的地面敌人", "Blocked ground enemy");
         }
 
         private static string Ticks(int ticks) => ticks + T(" 帧", ticks == 1 ? " tick" : " ticks");
         private static string Tiles(int value) => (value / (decimal)MapPosition.Scale).ToString("0.##") +
             T(" 格", value == MapPosition.Scale ? " tile" : " tiles");
 
-        private void Show(string id, string name, string kind, UnitStats stats, Defender unit)
+        private void Show(string id, string name, string kind, UnitStats stats, DefenderDefinition unit, string group)
         {
             card.Clear();
             card.scrollOffset = Vector2.zero;
@@ -173,6 +172,8 @@ namespace Hxls.Player
             header.Add(identity);
             identity.Add(Text("headline", name));
             identity.Add(Text("id", id));
+            if (group != null && !id.StartsWith("base:", StringComparison.Ordinal))
+                identity.Add(Text("group", T("展示组  ·  ", "Group  ·  ") + group));
             var grid = Box("grid");
             card.Add(grid);
             string na = T("不适用", "N/A");
@@ -186,13 +187,12 @@ namespace Hxls.Player
             if (unit != null)
             {
                 Field("terrain", T("部署位置", "Deployment"), kind);
-                Field("cost", T("部署费用", "Cost"), BattleEconomy.TryGetPrice(id, out int price)
-                    ? price + T(" 点", " funds") : T("未知", "Unknown"));
-                Field("block", T("拦截", "Blocking"), unit.Role switch
+                Field("cost", T("部署费用", "Cost"), unit.Price + T(" 点", " funds"));
+                Field("block", T("拦截", "Blocking"), unit.Kind switch
                 {
-                    DefenderRole.Trap => T("1 人 · ", "1 foe · ") + Ticks(unit.HoldTicks),
-                    DefenderRole.Duelist => T("1 人 · 决斗", "1 foe · duel"),
-                    DefenderRole.Tower => T("不拦截", "None"),
+                    DefenderKind.Trap => T("1 人 · ", "1 foe · ") + Ticks(unit.HoldTicks),
+                    DefenderKind.Duelist => T("1 人 · 决斗", "1 foe · duel"),
+                    DefenderKind.Tower => T("不拦截", "None"),
                     _ => T("未知", "Unknown")
                 });
             }
@@ -207,8 +207,8 @@ namespace Hxls.Player
             card.Add(target);
             target.Add(Text("muted", T("攻击目标", "Targets")));
             target.Add(Text("targets", Targets(stats, unit)));
-            card.Add(Text("note", T($"每秒 {Battle.TickRate} 帧。攻击间隔从起手算起，已包含前摇。",
-                $"{Battle.TickRate} ticks per second. The interval between attack starts includes windup.")));
+            card.Add(Text("note", T($"每秒 {UnitStats.TicksPerSecond} 帧。攻击间隔从起手算起，已包含前摇。",
+                $"{UnitStats.TicksPerSecond} ticks per second. The interval between attack starts includes windup.")));
 
             void Field(string key, string title, string value)
             {
@@ -231,26 +231,26 @@ namespace Hxls.Player
                 float scale = icon.contentRect.width / 40;
                 Vector2 V(float x, float y) => new Vector2(x, y) * scale;
                 void Stroke(Color color, params Vector2[] path) => Line(p, color, 3 * scale, path);
-                if (id == Roster.Snare.Id)
+                if (id == "base:snare")
                 {
                     Stroke(Mint, V(5, 10), V(5, 25), V(20, 34), V(35, 25), V(35, 10));
                     Stroke(Mint, V(5, 10), V(12, 17), V(5, 22));
                     Stroke(Mint, V(35, 10), V(28, 17), V(35, 22));
                     Dot(p, Gold, V(20, 20), 4 * scale);
                 }
-                else if (id == Roster.Guard.Id)
+                else if (id == "base:guard")
                 {
                     Polygon(p, Mint, V(6, 9), V(20, 5), V(34, 9), V(31, 26), V(20, 36), V(9, 26));
                     Polygon(p, Ink, V(20, 10), V(25, 22), V(20, 30), V(15, 22));
                 }
-                else if (id == Roster.Beacon.Id)
+                else if (id == "base:beacon")
                 {
                     Polygon(p, Mint, V(11, 34), V(20, 14), V(29, 34));
                     Stroke(Gold, V(5, 8), V(12, 12), V(5, 16));
                     Stroke(Gold, V(35, 8), V(28, 12), V(35, 16));
                     Dot(p, Gold, V(20, 11), 4 * scale);
                 }
-                else if (id == Roster.Watch.Id)
+                else if (id == "base:watch")
                 {
                     Polygon(p, Mint, V(4, 12), V(20, 4), V(36, 12), V(28, 21), V(12, 21));
                     Dot(p, Ink, V(20, 13), 5 * scale);
@@ -280,7 +280,11 @@ namespace Hxls.Player
                     Stroke(Ink, V(20, 14), V(20, 20));
                     Stroke(Coral, V(20, 28), V(20, 35));
                 }
-                else Dot(p, Gold, V(20, 20), 10 * scale);
+                else
+                {
+                    Stroke(Gold, V(20, 4), V(36, 20), V(20, 36), V(4, 20), V(20, 4));
+                    Dot(p, Gold, V(20, 20), 4 * scale);
+                }
             };
             return icon;
         }

@@ -68,6 +68,9 @@ namespace Hxls.Player
             this.buttons = buttons ?? new BattleButtons();
             this.processed = processed;
             panel = hud.Q<ScrollView>("loadout");
+            var selected = panel.Q<Label>("selected-slot");
+            selected.enableRichText = false;
+            selected.parseEscapeSequences = false;
             balance = hud.Q<Label>("balance");
             options = panel.Q("unit-options");
             changed = onChange;
@@ -161,49 +164,56 @@ namespace Hxls.Player
             return trade.Refund == trade.BalanceDelta ? label : label + T("  (已封顶)", "  (cap)");
         }
 
-        private static string NameOf(Defender unit)
-        {
-            if (unit == Roster.Snare) return T("迟滞陷阱", "Snare");
-            if (unit == Roster.Guard) return T("决斗员", "Duelist");
-            if (unit == Roster.Beacon) return T("信标塔", "Beacon");
-            if (unit == Roster.Watch) return T("瞭望塔", "Watchtower");
-            return unit.Id;
-        }
+        private DefenderDefinition Definition(Defender unit) => game.Map.Catalog.TryGetDefender(unit.Id, out var value)
+            ? value : throw new InvalidOperationException($"Missing battle definition: {unit.Id}");
 
-        private static string Description(Defender unit)
+        private static string Description(DefenderDefinition unit)
         {
-            float interval = unit.Interval / (float)Battle.TickRate;
-            if (unit.Role == DefenderRole.Trap)
+            float interval = unit.Stats.AttackIntervalTicks / (float)Battle.TickRate;
+            if (unit.Kind == DefenderKind.Trap)
             {
                 float hold = unit.HoldTicks / (float)Battle.TickRate;
                 return T($"拦住地面目标 {hold:0.##} 秒\n仅延缓，不造成伤害", $"Holds ground foe {hold:0.##} s\nDelays without damage");
             }
-            if (unit.Role == DefenderRole.Duelist)
+            if (unit.Kind == DefenderKind.Duelist)
                 return T($"拦住并攻击一个地面目标\n每 {interval:0.##} 秒攻击一次", $"Duels one ground foe\nHits every {interval:0.##} s");
-            float range = unit.Range / (float)MapPosition.Scale;
+            float range = unit.Stats.AttackRange / (float)MapPosition.Scale;
             return T($"对地对空 · 射程 {range:0.##} 格\n每 {interval:0.##} 秒攻击一次", $"Ground + air · {range:0.##} tiles\nFires every {interval:0.##} s");
         }
 
         private void AddCard(Defender unit)
         {
-            var card = new Button { name = "unit-" + unit.Id.Substring(unit.Id.IndexOf(':') + 1) };
+            var card = CreateCard(Definition(unit));
             buttons.Bind(card, () =>
             {
                 if (Trading && Selected >= 0 && actions == game.Actions) Trade(actions.Deploy(Selected, unit));
             });
+            cards.Add(unit, card);
+            options.Add(card);
+        }
+
+        // The catalog owns the caption and list price. Only a battle quote enables the action.
+        internal static Button CreateCard(DefenderDefinition unit)
+        {
+            string key = unit.Id.StartsWith("base:", StringComparison.Ordinal) ? unit.Id.Substring("base:".Length) : unit.Id;
+            var card = new Button { name = "unit-" + key };
             card.AddToClassList("unit-card");
             var head = new VisualElement { pickingMode = PickingMode.Ignore };
             head.AddToClassList("row");
-            head.Add(new Label(NameOf(unit)) { pickingMode = PickingMode.Ignore });
-            var state = new Label { pickingMode = PickingMode.Ignore };
-            state.AddToClassList("unit-state");
-            head.Add(state);
+            head.Add(Caption("unit-name", $"{T(unit.NameZh, unit.NameEn)}  {unit.Price}"));
+            head.Add(Caption("unit-state", ""));
             card.Add(head);
-            var stats = new Label(Description(unit)) { pickingMode = PickingMode.Ignore };
-            stats.AddToClassList("unit-stats");
-            card.Add(stats);
-            cards.Add(unit, card);
-            options.Add(card);
+            card.Add(Caption("unit-id", unit.Id));
+            card.Add(Caption("unit-stats", Description(unit)));
+            return card;
+
+            static Label Caption(string style, string text)
+            {
+                var label = new Label
+                    { enableRichText = false, parseEscapeSequences = false, text = text, pickingMode = PickingMode.Ignore };
+                label.AddToClassList(style);
+                return label;
+            }
         }
 
         public void Select(int slot)
@@ -386,8 +396,13 @@ namespace Hxls.Player
             }
 
             string kind = sites[Selected].Kind == SiteKind.Ground ? T("地面", "Ground") : T("高台", "Platform");
-            title.text = deployed == null ? $"{kind} {Selected + 1}   /   " + T("空位", "Empty")
-                : $"#{Selected + 1}   {NameOf(deployed.Unit)}   {deployed.Life}/{deployed.Stats.MaxHealth}";
+            if (deployed == null) title.text = $"{kind} {Selected + 1}   /   " + T("空位", "Empty");
+            else
+            {
+                var unit = Definition(deployed.Unit);
+                string key = unit.Id.StartsWith("base:", StringComparison.Ordinal) ? "" : "\n" + unit.Id;
+                title.text = $"#{Selected + 1}   {T(unit.NameZh, unit.NameEn)}   {deployed.Life}/{deployed.Stats.MaxHealth}{key}";
+            }
             if (allowed.Count == 0)
             {
                 help.text = HasMatchingSite(game, SiteKind.Ground) || HasMatchingSite(game, SiteKind.Platform)
@@ -431,8 +446,6 @@ namespace Hxls.Player
                 card.EnableInClassList("lesson-target", game.Tutorial != null && quote.Allowed);
                 card.EnableInClassList("equipped", unit == deployed?.Unit);
                 card.EnableInClassList("short", quote.Issue == TradeIssue.InsufficientFunds);
-                ((Label)card[0][0]).text = quote.Trade is TradeQuote price
-                    ? $"{NameOf(unit)}  {price.NewPrice}" : NameOf(unit);
                 ((Label)card[0][1]).text = !quote.Allowed ? Reason(quote)
                     : deployed == null ? T("部署", "Deploy")
                     : T($"换 {quote.Trade.Value.BalanceDelta:+0;-0;0}", $"Swap {quote.Trade.Value.BalanceDelta:+0;-0;0}");
