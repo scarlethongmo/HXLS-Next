@@ -1,0 +1,46 @@
+{
+  "formatVersion": 10,
+  "id": "examples:trigger-bridge",
+  "title": "雾灯桥",
+  "width": 10,
+  "height": 6,
+  "health": 3,
+  "travelTicks": 16,
+  "draftType": "sketch",
+  "entrances": ["bank"],
+  "core": "wharf",
+  "points": [
+    { "id": "bank", "x": 50, "y": 350 },
+    { "id": "wharf", "x": 950, "y": 150 },
+    { "id": "lamp", "x": 550, "y": 400 }
+  ],
+  "roads": [
+    { "id": "bridge", "from": "bank", "to": "wharf" }
+  ],
+  "sites": [
+    { "id": "platform1", "kind": "platform", "point": "lamp" },
+    { "id": "ground1", "kind": "ground", "road": "bridge", "along": 5000 }
+  ],
+  "rules": {
+    "initialBalance": 400,
+    "defenders": ["base:snare", "base:guard", "base:beacon", "base:watch"]
+  },
+  "triggers": [
+    {
+      "id": "fog",
+      "event": "started",
+      "site": null,
+      "text": "雾里传来脚步声，守住桥中央。",
+      "pause": true,
+      "highlight": false
+    },
+    {
+      "id": "hold",
+      "event": "blocked",
+      "site": "ground1",
+      "text": "敌人被拦在桥上了。",
+      "pause": false,
+      "highlight": true
+    }
+  ]
+}

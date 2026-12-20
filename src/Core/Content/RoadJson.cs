@@ -151,14 +151,50 @@ namespace Hxls.Content
             return plan;
         }
 
+        public static IReadOnlyList<TriggerRule> ReadTriggers(JObject obj)
+        {
+            var rows = Items(obj, "triggers", TriggerRule.MaxRules, 0);
+            if (!TriggerRule.TrySnapshot(rows.Select(ReadTrigger), out var rules, out var field))
+                throw DraftProblem.Invalid(field, $"Invalid trigger at {field}");
+            return rules;
+        }
+
+        private static TriggerRule ReadTrigger(JToken token)
+        {
+            var row = token is JObject item && item.ContainsKey("site")
+                ? Fields(token, "id", "event", "site", "text", "pause", "highlight")
+                : Fields(token, "id", "event", "text", "pause", "highlight");
+            bool Flag(string key) => row[key].Type == JTokenType.Boolean ? (bool)row[key] :
+                throw DraftProblem.Invalid(row[key].Path, $"Expected boolean at {row[key].Path}");
+            var kind = Text(row, "event") switch
+            {
+                "started" => TriggerEvent.Started,
+                "deployed" => TriggerEvent.Deployed,
+                "hit" => TriggerEvent.Hit,
+                "blocked" => TriggerEvent.Blocked,
+                "income" => TriggerEvent.Income,
+                "spawned" => TriggerEvent.Spawned,
+                _ => throw DraftProblem.Invalid(row["event"].Path, "Unknown trigger event")
+            };
+            string site = row["site"] == null || row["site"].Type == JTokenType.Null ? null : Text(row, "site");
+            return new TriggerRule(Text(row, "id"), kind, site, Text(row, "text"), Flag("pause"), Flag("highlight"));
+        }
+
+        private static string[] MapFields(JObject obj, int version, string[] keys)
+        {
+            if (version >= 8) keys = keys.Append("rules").ToArray();
+            if (version == 9 || version == 10 && obj.ContainsKey("tutorial")) keys = keys.Append("tutorial").ToArray();
+            if (version == 10) keys = keys.Append("triggers").ToArray();
+            return keys;
+        }
+
         public static RoadSketch ReadSketch(JObject obj, int width, int height)
         {
             var keys = new[] { "formatVersion", "draftType", "id", "title", "width", "height", "travelTicks",
                 "health", "points", "roads", "entrances", "core" };
             int version = Int(obj, "formatVersion");
             bool custom = version >= 8 ? obj.ContainsKey("routes") || obj.ContainsKey("waves") : version >= 4;
-            if (version >= 8) keys = keys.Append("rules").ToArray();
-            if (version == 9) keys = keys.Append("tutorial").ToArray();
+            keys = MapFields(obj, version, keys);
             if (custom) keys = keys.Concat(new[] { "routes", "waves" }).ToArray();
             bool manual = obj.ContainsKey("sites");
             Fields(obj, manual ? keys.Append("sites").ToArray() : keys);
@@ -215,8 +251,7 @@ namespace Hxls.Content
                 "points", "roads", "routes", "core", "sites", "waves" };
             int version = Int(obj, "formatVersion");
             bool custom = version >= 8 ? obj.ContainsKey("entrances") : version >= 4;
-            if (version >= 8) keys = keys.Append("rules").ToArray();
-            if (version == 9) keys = keys.Append("tutorial").ToArray();
+            keys = MapFields(obj, version, keys);
             Fields(obj, custom ? keys.Append("entrances").ToArray() : keys);
             var pointIds = new Ids();
             var roadIds = new Ids();
@@ -286,7 +321,7 @@ namespace Hxls.Content
             Ids pointIds, Ids roadIds, int core, List<int> entrances, int width, int height)
         {
             bool custom = entrances != null;
-            // A fixed network with inferred entrances keeps the v3 plan even inside v8 and v9.
+            // A fixed network with inferred entrances keeps the v3 plan even with newer map fields.
             int version = custom ? Int(obj, "formatVersion") : 3;
             if (custom && (core < 0 || entrances.Contains(core) || entrances.Distinct().Count() != entrances.Count))
                 throw DraftProblem.Invalid(core < 0 ? "core" : "entrances", "Invalid route entrances");
@@ -422,7 +457,8 @@ namespace Hxls.Content
             // Older versions imply raider on roads and glider on flights. If any group
             // needs v7, write an explicit id on every group, including those defaults.
             var tutorial = draft.Tutorial;
-            bool writeRules = tutorial != null || !draft.Rules.IsDefault;
+            bool writeTriggers = draft.Triggers.Count != 0;
+            bool writeRules = writeTriggers || tutorial != null || !draft.Rules.IsDefault;
             int planVersion = !custom ? 3 : writeRules || plan.UsesNonDefaultEnemies ? 7 :
                 plan.HasAir ? 6 : plan.UsesFormations ? 5 : 4;
             var points = n?.Points ?? sketch.Points;
@@ -445,7 +481,7 @@ namespace Hxls.Content
             int core = n?.Core ?? sketch.Core;
             var doc = new JObject
             {
-                ["formatVersion"] = tutorial != null ? 9 : writeRules ? 8 : planVersion,
+                ["formatVersion"] = writeTriggers ? 10 : tutorial != null ? 9 : writeRules ? 8 : planVersion,
                 ["id"] = draft.Id, ["title"] = draft.Title,
                 ["width"] = draft.Width, ["height"] = draft.Height, ["health"] = draft.Health,
                 ["travelTicks"] = draft.TravelTicks, ["core"] = core < 0 ? null : Point(core),
@@ -471,6 +507,15 @@ namespace Hxls.Content
                     ["briefing"] = tutorial.Briefing, ["beacon"] = tutorial.Beacon, ["guard"] = tutorial.Guard,
                     ["block"] = tutorial.Block, ["summary"] = tutorial.Summary
                 };
+            }
+            if (writeTriggers)
+            {
+                doc["triggers"] = new JArray(draft.Triggers.Select(rule => new JObject
+                {
+                    ["id"] = rule.Id, ["event"] = rule.Event.ToString().ToLowerInvariant(),
+                    ["site"] = rule.SiteId, ["text"] = rule.Text,
+                    ["pause"] = rule.Pause, ["highlight"] = rule.Highlight
+                }));
             }
             if (sketch != null)
             {

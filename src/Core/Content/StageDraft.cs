@@ -28,11 +28,12 @@ namespace Hxls.Content
         public int Health { get; }
         public StageRules Rules { get; }
         public TutorialPlan Tutorial { get; }
+        public IReadOnlyList<TriggerRule> Triggers { get; }
         public RoadNetwork Network { get; }
         public RoadSketch Sketch { get; }
         public RoadPlan Plan => Network?.Plan ?? Sketch?.Plan;
         public bool IsGrid => Network == null && Sketch == null;
-        public bool IsPlayable => LayoutReady && (Tutorial == null || DraftDiagnostics.Inspect(this).Count == 0);
+        public bool IsPlayable => LayoutReady && DraftDiagnostics.Inspect(this).Count == 0;
         internal bool LayoutReady => Network != null ? Network.Sites.Count > 0 : Sketch?.Preview != null || Route.Count >= 2;
         // Only authored sites belong to an edit. Suggested sites live in the compiled preview.
         public IReadOnlyList<DeploymentSite> Sites => Network?.Sites ?? Sketch?.Sites ?? Array.Empty<DeploymentSite>();
@@ -64,7 +65,7 @@ namespace Hxls.Content
 
         private StageDraft(string id, string title, int width, int height, int travelTicks, int health,
             RoadNetwork network, RoadSketch sketch = null, StageRules rules = null,
-            TutorialPlan tutorial = null, StageDraft previous = null)
+            TutorialPlan tutorial = null, IReadOnlyList<TriggerRule> triggers = null, StageDraft previous = null)
         {
             if (id == null || id.Length > 96 || !Regex.IsMatch(id, @"\A[a-z][a-z0-9_.-]*:[a-z][a-z0-9_.-]*\z"))
                 throw DraftProblem.Invalid("id", "id must be a namespace:slug (max 96 characters)");
@@ -79,6 +80,7 @@ namespace Hxls.Content
             Rules = rules ?? StageRules.Default;
             Network = network;
             Sketch = sketch;
+            Triggers = previous?.Triggers ?? triggers ?? Array.Empty<TriggerRule>();
             Tutorial = previous?.Tutorial?.AfterEdit(previous, this) ?? tutorial;
             Route = Array.Empty<int>();
         }
@@ -133,8 +135,11 @@ namespace Hxls.Content
             return null;
         }
 
+        internal StageDraft WithTriggers(IReadOnlyList<TriggerRule> triggers) =>
+            new StageDraft(Id, Title, Width, Height, TravelTicks, Health, Network, Sketch, Rules, Tutorial, triggers);
+
         internal StageDraft WithTutorial(TutorialPlan tutorial) =>
-            new StageDraft(Id, Title, Width, Height, TravelTicks, Health, Network, Sketch, Rules, tutorial);
+            new StageDraft(Id, Title, Width, Height, TravelTicks, Health, Network, Sketch, Rules, tutorial, Triggers);
 
         internal StageDraft WithNetwork(RoadNetwork network, string title, int travelTicks, int health) =>
             new StageDraft(Id, title, Width, Height, travelTicks, health, network, rules: Rules, previous: this);
@@ -143,12 +148,12 @@ namespace Hxls.Content
             new StageDraft(Id, title, Width, Height, travelTicks, health, null, sketch, Rules, previous: this);
 
         internal StageDraft WithRules(StageRules rules) =>
-            new StageDraft(Id, Title, Width, Height, TravelTicks, Health, Network, Sketch, rules, Tutorial);
+            new StageDraft(Id, Title, Width, Height, TravelTicks, Health, Network, Sketch, rules, Tutorial, Triggers);
 
         public StageDraft CopyAs(string id) => CopyAs(id, Title);
 
         public StageDraft CopyAs(string id, string title) =>
-            !IsGrid ? new StageDraft(id, title, Width, Height, TravelTicks, Health, Network, Sketch, Rules, Tutorial) :
+            !IsGrid ? new StageDraft(id, title, Width, Height, TravelTicks, Health, Network, Sketch, Rules, Tutorial, Triggers) :
             new StageDraft(id, title, Width, Height, Route, WaveSize, SpawnInterval, TravelTicks, Health);
 
         public string ToJson() => !IsGrid ? RoadJson.Write(this).ToString(Formatting.Indented) : new JObject
@@ -200,6 +205,7 @@ namespace Hxls.Content
         {
             private readonly HashSet<string> sections = new HashSet<string>(StringComparer.Ordinal);
             private HashSet<string> fields;
+            private bool readingTriggers;
 
             public StageReader(string json) : base(new StringReader(json))
             {
@@ -210,16 +216,19 @@ namespace Hxls.Content
             public override bool Read()
             {
                 if (!base.Read()) return false;
+                if (readingTriggers && Depth == 2 && TokenType == JsonToken.StartObject)
+                    fields = new HashSet<string>(StringComparer.Ordinal);
                 if (TokenType != JsonToken.PropertyName) return true;
                 string key = (string)Value;
                 if (Depth == 1)
                 {
                     fields = null;
-                    if (key != "rules" && key != "tutorial") return true;
+                    readingTriggers = key == "triggers";
+                    if (key != "rules" && key != "tutorial" && !readingTriggers) return true;
                     if (!sections.Add(key)) throw DraftProblem.Invalid(Path, $"Duplicate field at {Path}");
-                    fields = new HashSet<string>(StringComparer.Ordinal);
+                    if (!readingTriggers) fields = new HashSet<string>(StringComparer.Ordinal);
                 }
-                else if (Depth == 2 && fields != null && !fields.Add(key))
+                else if (Depth == (readingTriggers ? 3 : 2) && fields != null && !fields.Add(key))
                     throw DraftProblem.Invalid(Path, $"Duplicate field at {Path}");
                 return true;
             }
@@ -246,17 +255,21 @@ namespace Hxls.Content
                 throw DraftProblem.Invalid("rules", "Stage rules require formatVersion 8");
             if (version >= 1 && version <= 8 && obj.ContainsKey("tutorial"))
                 throw DraftProblem.Invalid("tutorial", "Tutorial requires formatVersion 9");
-            if (version >= 2 && version <= 9)
+            if (version >= 1 && version <= 9 && obj.ContainsKey("triggers"))
+                throw DraftProblem.Invalid("triggers", "Triggers require formatVersion 10");
+            // A version-only bump of an older document is still an unsupported format.
+            if ((version >= 2 && version <= 9) || (version == 10 && obj.ContainsKey("triggers")))
             {
                 int width = InRange(Number("width"), "width", MaxSize, MinSize);
                 int height = InRange(Number("height"), "height", MaxSize, MinSize);
                 var rules = version >= 8 ? RoadJson.ReadRules(obj) : StageRules.Default;
-                var tutorial = version == 9 ? RoadJson.ReadTutorial(obj) : null;
+                var tutorial = version == 9 || obj.ContainsKey("tutorial") ? RoadJson.ReadTutorial(obj) : null;
+                var triggers = version == 10 ? RoadJson.ReadTriggers(obj) : null;
                 if (Text("draftType") == "sketch")
                     return new StageDraft(Text("id"), Text("title"), width, height, Number("travelTicks"),
-                        Number("health"), null, RoadJson.ReadSketch(obj, width, height), rules, tutorial);
+                        Number("health"), null, RoadJson.ReadSketch(obj, width, height), rules, tutorial, triggers);
                 return new StageDraft(Text("id"), Text("title"), width, height, Number("travelTicks"),
-                    Number("health"), RoadJson.Read(obj, width, height), rules: rules, tutorial: tutorial);
+                    Number("health"), RoadJson.Read(obj, width, height), rules: rules, tutorial: tutorial, triggers: triggers);
             }
             if (version != 1)
                 throw new DraftProblem(DraftProblemCode.UnsupportedVersion, fieldPath: "formatVersion")
