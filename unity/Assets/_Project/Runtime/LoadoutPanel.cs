@@ -20,6 +20,8 @@ namespace Hxls.Player
         private Phase phase;
         private readonly Button[] pins = new Button[RoadNetwork.MaxSites];
         private Vector2Int screen;
+        private readonly Rect[] pinBounds = new Rect[RoadNetwork.MaxSites];
+        private readonly Vector2[] centers = new Vector2[RoadNetwork.MaxSites];
         private readonly Button[] slots = new Button[RoadNetwork.MaxSites];
         private readonly Dictionary<Defender, Button> cards = new Dictionary<Defender, Button>();
         private readonly Action changed;
@@ -260,7 +262,8 @@ namespace Hxls.Player
             screen = size;
             var offset = new Vector2(.39f, .25f) * board.PixelsPerTile;
             int count = game.Map.Network.Sites.Count;
-            var centers = new Vector2[count];
+            if (game.Tutorial?.Plan != null && offset.magnitude < 21)
+                offset = offset.normalized * 21;
             for (int i = 0; i < count; i++)
             {
                 var point = board.ScreenPoint(i);
@@ -276,9 +279,21 @@ namespace Hxls.Player
                     if ((centers[j] - at).sqrMagnitude < 18 * 18 ||
                         (i != j && (centers[i] - centers[j]).sqrMagnitude < 27 * 27)) clear = false;
                 pins[i].style.display = clear ? DisplayStyle.Flex : DisplayStyle.None;
-                pins[i].style.left = Mathf.Round(at.x) - 12;
-                pins[i].style.top = Mathf.Round(at.y) - 12;
+                var bounds = new Rect(Mathf.Round(at.x) - 12, Mathf.Round(at.y) - 12, 24, 24);
+                pinBounds[i] = clear ? bounds : default;
+                pins[i].style.left = bounds.x;
+                pins[i].style.top = bounds.y;
             }
+        }
+
+        public bool CoversSite(Rect label)
+        {
+            for (int i = 0; i < game.Map.Network.Sites.Count; i++)
+            {
+                if (label.Overlaps(new Rect(centers[i] - Vector2.one * 18, Vector2.one * 36))) return true;
+                if (label.Overlaps(pinBounds[i])) return true;
+            }
+            return false;
         }
 
         public void Refresh(Battle battle, bool rebind = false)
@@ -351,8 +366,8 @@ namespace Hxls.Player
             {
                 title.text = T($"决斗员   ·   实例 #{guard.InstanceId}", $"Duelist   ·   Instance #{guard.InstanceId}");
                 string blocking = $"{guard.Occupied}/{guard.Capacity}";
-                help.text = T($"耐久  {guard.Life}     拦截  {blocking}\n\n若在战中撤回，可返还 {guard.RunningRefund}。\n战斗已结束，无法撤回。",
-                    $"Life  {guard.Life}     Blocking  {blocking}\n\nIn-battle refund: {guard.RunningRefund}.\nBattle over. Cannot withdraw.");
+                help.text = T($"耐久  {guard.Life}     拦截  {blocking}\n核心耐久  {game.Health}\n\n若在战中撤回，可返还 {guard.RunningRefund}。\n战斗已结束，无法撤回。",
+                    $"Life  {guard.Life}     Blocking  {blocking}\nCore health  {game.Health}\n\nIn-battle refund: {guard.RunningRefund}.\nBattle over. Cannot withdraw.");
                 return;
             }
             if (!Visible)

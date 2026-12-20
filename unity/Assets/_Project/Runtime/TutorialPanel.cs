@@ -12,6 +12,7 @@ namespace Hxls.Player
     {
         private readonly VisualElement strip;
         private readonly Label task, entry, core, site;
+        private Vector2Int projectedSize;
         private readonly BattleButtons buttons;
         private readonly Action<PlayerActionResult> processed;
         public TutorialStep? Rendered { get; private set; }
@@ -25,8 +26,10 @@ namespace Hxls.Player
             entry = hud.Q<Label>("lesson-entry");
             core = hud.Q<Label>("lesson-core");
             site = hud.Q<Label>("lesson-site");
-            entry.text = T("敌人入口", "Entry");
-            core.text = T("防守核心", "Core");
+            task.enableRichText = false;
+            task.parseEscapeSequences = false;
+            foreach (var marker in new[] { entry, core, site })
+                marker.generateVisualContent += context => DrawPointer(marker, context.painter2D);
         }
 
         public static int Target(Battle battle)
@@ -53,6 +56,7 @@ namespace Hxls.Player
             {
                 buttons.CancelGestures();
                 Rendered = guide?.Step;
+                projectedSize = Vector2Int.zero;
                 entry.style.display = core.style.display = site.style.display = DisplayStyle.None;
                 var source = battle.Actions;
                 var expected = Rendered;
@@ -73,9 +77,27 @@ namespace Hxls.Player
 
             bool active = guide != null && !guide.ResultReleased;
             strip.style.display = active ? DisplayStyle.Flex : DisplayStyle.None;
-            task.text = active ? Instruction(battle, guide) : "";
+            string message = active ? Instruction(battle, guide) : "";
+            var plan = guide?.Plan;
+            if (plan != null)
+            {
+                string note = guide.Step switch
+                {
+                    TutorialStep.Briefing => plan.Briefing,
+                    TutorialStep.PlaceBeacon => plan.Beacon,
+                    TutorialStep.PlaceGuard => plan.Guard,
+                    TutorialStep.ExplainBlock => plan.Block,
+                    TutorialStep.Summary => plan.Summary,
+                    _ => ""
+                };
+                if (note.Length > 0) message += "\n" + note;
+            }
+            task.text = message;
+            core.text = T("防守核心", "Core");
+            entry.text = plan == null ? T("敌人入口", "Entry") : T("重点入口", "Key entry");
             int number = Target(battle) + 1;
-            site.text = number > 0 ? T($"站位 {number}  >", $"Site {number}  >") : "";
+            site.text = number > 0 ? T($"站位 {number}", $"Site {number}") : "";
+            if (number > 0 && plan == null) site.text += "  >";
         }
 
         private static string Instruction(Battle battle, TutorialStatus guide)
@@ -83,6 +105,9 @@ namespace Hxls.Player
             int number = Target(battle) + 1;
             switch (guide.Step)
             {
+                case TutorialStep.Briefing when guide.Plan != null:
+                    return T("留意标出的重点入口，守住绿色核心。确认目标后查看敌情。",
+                        "Watch the key entry. Defend the green core. Confirm to check intel.");
                 case TutorialStep.Briefing:
                     return T("敌人从红色入口出发。守住绿色核心，别让敌人通过。",
                         "Enemies enter at the red marker. Defend the green core.");
@@ -139,25 +164,110 @@ namespace Hxls.Player
             return label;
         }
 
-        public void Project(Battle battle, BoardView board)
+        public void Project(Battle battle, BoardView board, LoadoutPanel loadout)
         {
-            if (battle.Tutorial == null) return;
+            var guide = battle.Tutorial;
+            if (guide == null || projectedSize == board.ViewSize) return;
+            projectedSize = board.ViewSize;
             var net = battle.Map.Network;
-            if (battle.Tutorial.Step == TutorialStep.Briefing)
+            Vector2 Point(int index) => board.PanelPoint(entry.panel, board.NodeScreenPoint(index));
+            Vector2 Resolve(string id)
             {
-                Mark(entry, board.PanelPoint(entry.panel, board.NodeScreenPoint(net.Entrances[0])));
-                Mark(core, board.PanelPoint(core.panel, board.NodeScreenPoint(net.Core)));
+                for (int i = 0; i < net.Points.Count; i++)
+                    if (net.Points[i].Id == id) return Point(i);
+                throw new InvalidOperationException("Missing tutorial point " + id);
+            }
+
+            var area = Rect.MinMaxRect(12, BoardView.LessonTop,
+                projectedSize.x - 294, projectedSize.y - BoardView.Footer);
+            if (guide.Step == TutorialStep.Briefing)
+            {
+                if (guide.Plan == null)
+                {
+                    Mark(entry, Point(net.Entrances[0]) + new Vector2(-45, 26));
+                    Mark(core, Point(net.Core) + new Vector2(-45, 26));
+                    return;
+                }
+                var from = Resolve(guide.Plan.EntryId);
+                var to = Resolve(guide.Plan.CoreId);
+                var first = Place(entry, from, to, area, loadout);
+                Place(core, to, from, area, loadout, first);
             }
             int slot = Target(battle);
             if (slot < 0) return;
-            Mark(site, board.PanelPoint(site.panel, board.ScreenPoint(slot)), true);
+            var at = board.PanelPoint(site.panel, board.ScreenPoint(slot));
+            if (guide.Plan == null) Mark(site, at + new Vector2(-120, -13));
+            else Place(site, at, at, area, loadout);
         }
 
-        private static void Mark(Label label, Vector2 p, bool beside = false)
+        // Match .lesson-marker. Try the near edge first, then search clear rows
+        // on either side of the projected point on crowded or zoomed-out maps.
+        private static Rect Place(Label label, Vector2 at, Vector2 other, Rect area,
+            LoadoutPanel loadout, Rect previous = default)
         {
-            label.style.left = Mathf.Round(p.x) - (beside ? 120 : 45);
-            label.style.top = Mathf.Round(p.y) + (beside ? -13 : 26);
+            var size = new Vector2(90, 26);
+            var target = new Rect(at - Vector2.one * 22, Vector2.one * 44);
+            var avoid = new Rect(other - Vector2.one * 22, Vector2.one * 44);
+            var best = new Rect(area.min, size);
+            float distance = float.PositiveInfinity;
+            void Try(float x, float y)
+            {
+                var rect = new Rect(Mathf.Round(Mathf.Clamp(x, area.xMin, area.xMax - size.x)),
+                    Mathf.Round(Mathf.Clamp(y, area.yMin, area.yMax - size.y)), size.x, size.y);
+                float d = (rect.center - at).sqrMagnitude;
+                if (d >= distance || rect.Overlaps(target) || rect.Overlaps(avoid) || loadout.CoversSite(rect))
+                    return;
+                // Include the pointer in the clearance check for the second landmark.
+                var extent = Rect.MinMaxRect(Mathf.Min(at.x, rect.xMin), Mathf.Min(at.y, rect.yMin),
+                    Mathf.Max(at.x, rect.xMax), Mathf.Max(at.y, rect.yMax));
+                if (extent.Overlaps(previous)) return;
+                if (other != at)
+                {
+                    // A leader pointing back across a nearby landmark identifies the wrong object.
+                    var line = rect.position + PointerEdge(at - rect.position) - at;
+                    float t = Mathf.Clamp01(Vector2.Dot(other - at, line) / line.sqrMagnitude);
+                    if (Vector2.Distance(other, at + t * line) < Mathf.Min(6, (other - at).magnitude * .8f)) return;
+                }
+                distance = d;
+                best = rect;
+            }
+
+            Try(at.x - 45, at.y + 26);
+            if (float.IsInfinity(distance))
+            {
+                Try(at.x - 118, at.y - 13);
+                Try(at.x + 28, at.y - 13);
+                Try(at.x - 45, at.y - 62);
+                Try(at.x - 118, at.y - 48);
+                Try(at.x + 28, at.y - 48);
+                if (float.IsInfinity(distance))
+                    for (float y = area.yMin; y <= area.yMax; y += 30)
+                        for (float x = area.xMin; x <= area.xMax; x += 48) Try(x, y);
+            }
+            Mark(label, best.position, at - best.position);
+            return best;
+        }
+
+        private static void Mark(Label label, Vector2 origin, Vector2? pointer = null)
+        {
+            label.style.left = Mathf.Round(origin.x);
+            label.style.top = Mathf.Round(origin.y);
             label.style.display = DisplayStyle.Flex;
+            label.userData = pointer;
+            label.MarkDirtyRepaint();
+        }
+
+        private static Vector2 PointerEdge(Vector2 point) =>
+            new Vector2(Mathf.Clamp(point.x, 6, 84), Mathf.Clamp(point.y, 0, 26));
+
+        private static void DrawPointer(Label marker, Painter2D pen)
+        {
+            if (!(marker.userData is Vector2 point)) return;
+            var edge = PointerEdge(point);
+            var end = Vector2.MoveTowards(point, edge, 9);
+            var color = marker.resolvedStyle.backgroundColor;
+            StudioArt.Line(pen, color, 2, edge, end);
+            StudioArt.Dot(pen, color, end, 3);
         }
     }
 }
