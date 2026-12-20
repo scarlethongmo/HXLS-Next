@@ -81,6 +81,11 @@ namespace Hxls.Player
             BindSiteTools();
             BindPlanTools();
             BindInspection();
+            ButtonAction("stage-rules", "", () =>
+            {
+                lanes.Cancel();
+                dialogs.EditRules(Editor, Refresh);
+            });
             Bind("save", T("保存", "Save"), () => Save());
             Bind("save-copy", T("另存为新草稿", "Save as new draft"), () => Save(true));
             Bind("test", T("试玩", "Playtest"), Play);
@@ -340,6 +345,11 @@ namespace Hxls.Player
             RefreshInspection(d);
             canvas.Refresh();
             title.SetValueWithoutNotify(d.Title);
+            var rules = root.Q<Button>("stage-rules");
+            rules.style.display = d.IsGrid ? DisplayStyle.None : DisplayStyle.Flex;
+            rules.SetEnabled(!d.IsGrid && !canvas.Tracing);
+            int balance = d.Rules.InitialBalance, size = d.Rules.DefenderIds.Count;
+            rules.text = T($"初始余额 {balance}   ·   守方名册 {size}   ›", $"Balance {balance}   ·   Roster {size}   ›");
             speed.Set(d.TravelTicks, Seconds(d.TravelTicks) + T(" / 格", " / tile"));
             Label("speed-caption", !d.IsGrid ? T("单位耗时 (帧)", "Travel (ticks)") : T("每格耗时 (帧)", "Tile time (ticks)"));
             Label("wave-heading", d.Sketch != null ? T("试玩设置", "Playtest") : T("波次设置", "Wave settings"));
