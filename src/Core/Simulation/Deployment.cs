@@ -137,10 +137,9 @@ namespace Hxls.Simulation
                 var change = old == null ? DeploymentChange.Placed :
                     unit == null ? DeploymentChange.Withdrawn : DeploymentChange.Replaced;
                 if (change == DeploymentChange.Placed) Tutorial?.Placed(deployments[slot]);
-                DeploymentChanged?.Invoke(change, old, deployments[slot]);
                 if (change == DeploymentChange.Withdrawn) RecordFact(BattleFactKind.Withdrawn, Tick, old);
                 else RecordFact(BattleFactKind.Deployed, Tick, deployments[slot]);
-                PublishFacts();
+                PublishFacts(change, old, deployments[slot]);
                 return change;
             }
             finally { EndOperation(); }

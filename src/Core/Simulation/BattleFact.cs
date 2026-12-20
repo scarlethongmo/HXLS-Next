@@ -56,13 +56,13 @@ namespace Hxls.Simulation
         }
 
         // Publish only at a committed boundary, while the originating operation is still busy.
-        private void PublishFacts()
+        private void PublishFacts(DeploymentChange? change = null, Deployment previous = null, Deployment current = null)
         {
-            foreach (var fact in pendingFacts)
-            {
-                OnFactCommitted(fact);
-                FactCommitted?.Invoke(fact);
-            }
+            // Commit the entire batch before notifying anyone. An exception in
+            // the first observer must not skip a later match in the same step.
+            foreach (var fact in pendingFacts) OnFactCommitted(fact);
+            if (change.HasValue) DeploymentChanged?.Invoke(change.Value, previous, current);
+            foreach (var fact in pendingFacts) FactCommitted?.Invoke(fact);
         }
 
         private void EndOperation()

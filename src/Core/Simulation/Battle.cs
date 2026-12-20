@@ -18,7 +18,7 @@ namespace Hxls.Simulation
         public PlayerActions Actions { get; private set; }
         public Phase State { get; private set; }
         public bool PlayerPaused => playerPaused;
-        public bool IsPaused => PlayerPaused || Tutorial?.PausesClock == true;
+        public bool IsPaused => PlayerPaused || Tutorial?.PausesClock == true || TriggerPaused;
         public int Tick { get; private set; }
         public int Health { get; private set; }
         public int Spawned { get; private set; }
@@ -109,9 +109,8 @@ namespace Hxls.Simulation
                 Actions = new PlayerActions(this, Actions.RequiresOpeningIntel);
                 tutorial = Tutorial?.NewRun();
                 factSequence = 0;
-                DeploymentChanged?.Invoke(DeploymentChange.Reset, null, null);
                 RecordFact(BattleFactKind.Reset, Tick);
-                PublishFacts();
+                PublishFacts(DeploymentChange.Reset);
             }
             finally { EndOperation(); }
         }

@@ -43,7 +43,18 @@ try
         if (!valid) throw new InvalidDataException($"Invalid deployment: {args[i]}");
     }
     battle.Start();
-    while (battle.State == Phase.Running) battle.Step();
+    while (battle.State == Phase.Running)
+    {
+        // The text runner has no interactive HUD. Consume authored notices
+        // explicitly at the same boundary, including pre-battle deployment.
+        while (battle.PendingTrigger is TriggerNotice notice)
+        {
+            if (!battle.Actions.ConfirmTrigger(notice).Accepted)
+                throw new InvalidDataException("Cannot acknowledge a stage trigger.");
+            Console.WriteLine($"trigger={notice.Rule.Id} tick={notice.Fact.Tick}");
+        }
+        battle.Step();
+    }
     if (network != null) Console.WriteLine($"wave={battle.WaveIndex + 1}  spawned={battle.Spawned}  blocked={battle.Blocks}");
     Console.WriteLine($"{battle.State}  tick={battle.Tick}  defeated={battle.Defeated}  health={battle.Health}");
     return battle.State == Phase.Victory ? 0 : 1;
