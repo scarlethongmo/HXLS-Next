@@ -1,6 +1,6 @@
 # 从空白图到结算，原版战斗与 S0 关卡工坊的差距
 
-> **阅读版本**　想了解交付版，请看[第 8 节的 Z 复核](#z-review)。第 1–7 节及下方摘要保留 A 对 S0 的判断、实测与当时的推演。复核旧实现时请选择提交 `189298a6b947b780ef0b5382f645d5c3ef68e126`，文件链接的行号也以该版本为准。
+> **阅读版本**　想了解交付版，请看[第 8 节的 Z 复核](#z-review)。第 1–7 节及下方摘要保留 A 对 S0 的判断、实测与当时的推演。下文链接打开当前文件，标签中的 L 行号只适用于 S0（`189298a6b947b780ef0b5382f645d5c3ef68e126`）。例如运行 `git show 189298a:src/Core/Simulation/RoadBattle.cs`，再按标记的行号复核旧实现。
 
 **结论**　玩家能在正式包里做出单路守点、双入口合流、空地分路等原创关卡，也能让同一张图因部署不同而胜负相反。若要求保留原版的站位取舍、出兵节奏、敌我交互和守点判定，**所查五例中，S0 能全程纯界面完成的有 0/5**。在保留完整选择集的前提下，布点是五例都会遇到的断点。即使选择候选点最少的 0-2 型，摆到第 9 处就被拦住。压缩站位后，编排页仍然无法挑选敌种，开战后也无法花费资源换防。2-1 型和 4-14 型若按原有连接关系画路，会更早遇到回路或第二核心限制。
 
@@ -27,18 +27,18 @@
 3. 点“试玩”，按编号依次在 1、2、3 放决斗员、信标塔、瞭望塔，开战。首次击退后暂停，点已放的塔，没有重新出现撤回或替换面板。继续并切到 4 倍速。重置同图，不放任何单位，直接开战。第二局结束后返回编辑，第二波设置仍在。
 4. 单独验证边界。在“部署点”采用推荐后，依次加 B2、B4、D2、D4、F2 五个高台。再点 F4，间距合法，提示最多 8 个部署点。点“恢复自动推荐”回到 3 个。首波加到第 4 队后“加队”变灰，继续点无第 5 队，撤销三次可回到一队。路网上另点 I5 放第二核心遭拒。用画路工具从 F3 接 F5、C5、C3 回主路，校验标出环路，试玩变灰。边界试验不参与下表对打。
 
-| 同图对照 | 普通包画面 | 另用 S0 [Sim](../tools/Sim/Program.cs#L15) 重建上述原创参数 |
+| 同图对照 | 普通包画面 | 另用 S0 [Sim · L15](../tools/Sim/Program.cs) 重建上述原创参数 |
 |---|---|---|
 | 三位防守 | 第二波防守成功，击退 8/8，拦截 5，核心 3 | Victory，481 tick，生成 8，击退 8，阻挡 5，生命 3 |
 | 空部署 | 第二波核心失守，击退 0/8，核心显示 −1 | Defeat，358 tick，生成 6，击退 0，阻挡 0，生命 −1 |
 
-分母 8 是全关计划总数。空部署时第一波先漏 2，第二波第一对在同一步到达，生命由 1 变成 −1。[结算顺序](../src/Core/Simulation/RoadBattle.cs#L85)先逐个扣血，整步结束才判断失败，界面直接显示该值。故障排查时不能把负值解读为另有伤害倍率。普通试玩用了未保存的新图，退出时放弃本次修改。表中 tick 来自单独构造的等参输入，未从画面估算。
+分母 8 是全关计划总数。空部署时第一波先漏 2，第二波第一对在同一步到达，生命由 1 变成 −1。[结算顺序 · L85](../src/Core/Simulation/RoadBattle.cs)先逐个扣血，整步结束才判断失败，界面直接显示该值。故障排查时不能把负值解读为另有伤害倍率。普通试玩用了未保存的新图，退出时放弃本次修改。表中 tick 来自单独构造的等参输入，未从画面估算。
 
 ### 怎么区分手动试玩、自动检查与底层能力
 
-- 在 A 树忽略目录内从 S0 的 261 个受控文件生成独立副本。执行 [check](../tools/check.ps1)、[Unity Test、Build、Smoke、Studio](../tools/unity.ps1#L19)（含无图形和有画面两次工坊检查）与 [package](../tools/package.ps1)。.NET 244/244、Unity 6000.3.30f1 EditMode 32/32、基线回放 9/9 通过。[正式构建](../unity/Assets/_Project/Editor/ProjectBuild.cs#L58)为 Windows x64、`BuildOptions.None`。解压 ZIP 后核对可执行文件哈希与构建一致。
+- 在 A 树忽略目录内从 S0 的 261 个受控文件生成独立副本。执行 [check](../tools/check.ps1)、[Unity Test、Build、Smoke、Studio · L19](../tools/unity.ps1)（含无图形和有画面两次工坊检查）与 [package](../tools/package.ps1)。.NET 244/244、Unity 6000.3.30f1 EditMode 32/32、基线回放 9/9 通过。[正式构建 · L58](../unity/Assets/_Project/Editor/ProjectBuild.cs)为 Windows x64、`BuildOptions.None`。解压 ZIP 后核对可执行文件哈希与构建一致。
 - 对解压包运行 [Studio 检查](../unity/Assets/_Project/Runtime/StudioSmoke.cs)，1440×900，退出码 0，生成 46 张检查图。核到目录、导入、八站位、两波编排、四种队形、纯空路、空地混合、路口连接等通过标志。双汐汇流在 1×/2×/4× 的校验结果为 44 次攻击、7 次阻挡、594 tick 胜，去掉地面位的对照在 663 tick 败。掠风港 7 个飞行目标、28 次对空命中、6 次阻挡，984 tick 胜。脚本会直接调用部分接口，用临时目录验证读写。普通启动只手走上述小图及边界，未完成第二张双入口加航线的手动复测。双入口与空路证据来自独立包自动检查、检查图和源码。目录、全部分辨率与导入组合、五个原版案例均未逐一手工复测。
-- 用本地 JSON Schema（Draft 2020-12）与 [Stage 校验入口](../src/Core/Content/RoadJson.cs#L145)交叉检查 17 份输入，其中 v5 有 8 份、v6 有 9 份。7 份两端均通过，9 份两端均拒绝，另 1 份只通过结构检查。相同直路的 8 站位通过，9 站位、单波 5 队、v5 编队额外添加 `enemy` 都被解析器拒绝。以 v6 掠风港为底，4 队或 8 波通过，5 队、9 波、9 个航线控制点、双核心数组、额外的敌种或换波条件字段均被拒。唯一分歧出现在有环草图。给带出路的环指定一条走有限圈后抵达核心的有序路线，标成自由草图时返回 `Cycle`，作为显式 v5 路网时能执行到第 614 tick 判负（空部署）。[重复路段测试](../tests/Core.Tests/RoadTests.cs#L177)也覆盖有限序列。外部制作这种完整内容属于“配置 / 代码”。不能把导入别人做好的图算成玩家能从零画出它。
+- 用本地 JSON Schema（Draft 2020-12）与 [Stage 校验入口 · L145](../src/Core/Content/RoadJson.cs)交叉检查 17 份输入，其中 v5 有 8 份、v6 有 9 份。7 份两端均通过，9 份两端均拒绝，另 1 份只通过结构检查。相同直路的 8 站位通过，9 站位、单波 5 队、v5 编队额外添加 `enemy` 都被解析器拒绝。以 v6 掠风港为底，4 队或 8 波通过，5 队、9 波、9 个航线控制点、双核心数组、额外的敌种或换波条件字段均被拒。唯一分歧出现在有环草图。给带出路的环指定一条走有限圈后抵达核心的有序路线，标成自由草图时返回 `Cycle`，作为显式 v5 路网时能执行到第 614 tick 判负（空部署）。[重复路段测试 · L177](../tests/Core.Tests/RoadTests.cs)也覆盖有限序列。外部制作这种完整内容属于“配置 / 代码”。不能把导入别人做好的图算成玩家能从零画出它。
 
 <a id="sample"></a>
 ## 2　旧版证据与样本复核
@@ -86,7 +86,7 @@
 - 结 `WorkDeploymentService.CheckDeployPos` 一处重载在 +0x30d–0x329 检查已部署位、与传入掩码的交集、`IsLock`。表 `role_attr.deploy_mask` 的 65 行中，1、2、3 分别有 23、41、1 行。桥 `battle_service/ui_service.lua:76–93` 还暴露指定部署点入口。组件启用只给出场景初始集合，不能保证某位角色在某个时刻能点中。
 - **映射不增加点数。** 3,047 个点合计 4,163 项 PathID、6,981 项 LineID。各有 1,216 和 1,652 个点关联多条不同路径或段。单点内两类列表各自没有重复 ID。LineID 与 PointID 等长，将其按下标配对做诊断，同场景忽略点 Id 后只剩 3,595 个不同组合，多出的 3,386 次来自跨点复用，0-2 就有 6 次。不能以列表长度计站位，也不能以该二元组去重站位。若强行当作本关 Profile 数组下标，91/3,047 个点至少一个 LineID 越界，61/3,047 个点至少一个 PathID 越界。保留 ID 相交这一弱口径，不将它升格为精确的几何归属。
 
-**第三层是同时占用名额。** 86/86 行 `stage_minor.hero_count=8`。结 `GameBlackBoard.InitBattleData` 将其写入 `LeftPlaceCount`，桥 `battle_mode/mode_normal/play_normal_mode.lua:138–142` 更新剩余人数。撤回分支可回补名额。S0 [MaxSites](../src/Core/Content/RoadNetwork.cs#L148) 限制整张路网的候选位置，单点放一个，未建第二套独立人数预算。若按每个启用候选保留一处，86 图至多给出 688 个位置，差 2,359 个。这是保留选择集的容量差，不能解释成缺 2,359 名同时上场单位。单看非零掩码，1 类或 2 类自身超过 8 的就分别有 83/86 和 80/86 关。
+**第三层是同时占用名额。** 86/86 行 `stage_minor.hero_count=8`。结 `GameBlackBoard.InitBattleData` 将其写入 `LeftPlaceCount`，桥 `battle_mode/mode_normal/play_normal_mode.lua:138–142` 更新剩余人数。撤回分支可回补名额。S0 [MaxSites · L148](../src/Core/Content/RoadNetwork.cs) 限制整张路网的候选位置，单点放一个，未建第二套独立人数预算。若按每个启用候选保留一处，86 图至多给出 688 个位置，差 2,359 个。这是保留选择集的容量差，不能解释成缺 2,359 名同时上场单位。单看非零掩码，1 类或 2 类自身超过 8 的就分别有 83/86 和 80/86 关。
 
 <a id="hearts"></a>
 ### 终点、同波核心与实际判定
@@ -111,7 +111,7 @@
 | 只保留各路人数，放弃时刻、形状和敌人差异 | 每波每路人数除以 25 向上取整，再按路相加。 | 5/321 波，5/86 关，分别为 3-12 第三波、3-18 第三波、4-9 第四波、4-15 第三波、5-13 第四波。 |
 | 再保留各路的每个敌人 ID，设一队一种 | 对每个“路线、敌人 ID”组合的人数分别除以 25 向上取整，再相加。 | 34/321 波，30/86 关，最多需 7 队。4-14 第四波需要至少 5 队。 |
 
-后两行是必要条件，未保证通过者能按原出发时间、横向偏移或双人整排约束复原。第三行是假设能表达每个 ID 时的容量分析。把多种敌人压成几个原型会改变分组结果。三行互有包含，不能相加。S0 [编队字段](../src/Core/Content/SpawnGroup.cs#L23)和[波次界面](../unity/Assets/_Project/Runtime/Studio/WaveInspector.cs#L33)共同约束可操作范围。
+后两行是必要条件，未保证通过者能按原出发时间、横向偏移或双人整排约束复原。第三行是假设能表达每个 ID 时的容量分析。把多种敌人压成几个原型会改变分组结果。三行互有包含，不能相加。S0 [编队字段 · L23](../src/Core/Content/SpawnGroup.cs)和[波次界面 · L33](../unity/Assets/_Project/Runtime/Studio/WaveInspector.cs)共同约束可操作范围。
 
 - **换波**　图 `MonsterWave.Condition` 与结 `NextWaveCondition`、`MonsterWaveService.JudgeCondition` 对照。235 个非首波中 162 个为 WaitTime，涉及 81/86 关，73 个为 WaitCleared。WaitSkip 仅见 3-2 首波。所查条件函数中，清场分支比较怪物数，计时分支在该处放行，跳过分支在该处不放行。仍需结合外层等待和状态机。不能仅凭 WaitTime 断言 162 次都出现前后波敌人同屏。另有 235/321 波的 `WaringTime` 非零，这是另一项统计。结 `GroupCreate → UnitCreate → UnitsService.CreateMonster` 可见分层计时与创建，未把旧版浮点时间直接换成 S0 帧数。
 - **非常规出兵**　14/86 关另有 33 条 `CallWaves`，662 条单位记录均与所在 PathId 一致。按关和路径 ID 去重共 41 项，其中 30 项与常规重叠，5 项是有效额外路径（2-14、3-13、4-20）。剩下 6 项都在 **4-15**（小关 4151、场景 14151），关联该关召唤记录中的 37/54 条，超出本 Profile 声明的 6 条路径下标范围。不能把这 6 项也加成可走的新路。结 `TreeGraph.Runtime.Skill.Summon.MonsterWaveNode.Begin` +0x14c–0x17a 对应黑板 → Profile → CallWaves，并在 +0x4da 调用 `SpawnMonsters`。有调用通道，未查明各关绑定、触发次数和异常下标是否会实际访问。86/86 关的 `SpecialConfigs`、`closeDeploy` 为空，321/321 常规波未填 `FinishMasks`、`CloseTriggers`，也不能反推没有其他脚本行为。
@@ -180,32 +180,32 @@
 
 **读表方法**　原版列沿用第 2 节的证据等级，“表 / 图 / 桥 / 画”为对应事实高置信，“结”为默认分支中高置信，“推”单列。最右列是建议用原创小图执行的验收，含需要补齐后才能做的动作。已实测范围见第 1 节。链接指向 S0 的实现或验证点。
 
-S0 的 [Stage v6](../schemas/stage.v6.schema.json#L5) 复用 [草稿 v6](../schemas/draft.v6.schema.json#L16)，继承 [v4 站位](../schemas/draft.v4.schema.json#L38) 与 [v5 波次及编队](../schemas/draft.v5.schema.json#L24)，增加路线的地空二选一。封闭字段表中没有敌人模板、经济、技能、状态或触发器。还需经过 [RoadJson](../src/Core/Content/RoadJson.cs#L207) 和 [Stage](../src/Core/Content/Stage.cs#L24)，草稿能存不代表可玩。以下主要比较自由路网。[方格 v1](../src/Core/Simulation/Battle.cs#L72) 可在路径外空格选塔位，另限两塔，无法组合这里的多路、分波和地空机制。不可把路网的 8 点上限推广到所有方格候选。
+S0 的 [Stage v6 · L5](../schemas/stage.v6.schema.json) 复用 [草稿 v6 · L16](../schemas/draft.v6.schema.json)，继承 [v4 站位 · L38](../schemas/draft.v4.schema.json) 与 [v5 波次及编队 · L24](../schemas/draft.v5.schema.json)，增加路线的地空二选一。封闭字段表中没有敌人模板、经济、技能、状态或触发器。还需经过 [RoadJson · L207](../src/Core/Content/RoadJson.cs) 和 [Stage · L24](../src/Core/Content/Stage.cs)，草稿能存不代表可玩。以下主要比较自由路网。[方格 v1 · L72](../src/Core/Simulation/Battle.cs) 可在路径外空格选塔位，另限两塔，无法组合这里的多路、分波和地空机制。不可把路网的 8 点上限推广到所有方格候选。
 
 ### 画路、摆点、编排
 
 | 需求 · 原版证据 | S0 运行时是否支持 | 正式包玩家能否配置 | 最小缺口与验收 |
 |---|---|---|---|
-| 路网、分合与跨越 · 图 MapPath，0-3、1-9 | 支持有向共享段，[有序地面路线](../src/Core/Content/RoadNetwork.cs#L74)终止于同一核心。 | **页面可做**。[路网](../unity/Assets/_Project/Runtime/Studio/SketchInspector.cs#L21)放入口、画路、吸附，[编排 → 路线](../unity/Assets/_Project/Runtime/Studio/PlanInspector.cs#L27)手选走法。最多 8 入口、48 点、48 段、8 路，单路最多 48 段。 | 基本分合无需补规则。让两条路先跨越再汇合，移动汇合点，重开后两路都跟随且跨越处不换路。 |
-| 回访 · 图 2-1、4-14 | **配置 / 代码**。非草图按有限段序列运行，草图[检测整图有环](../src/Core/Content/RoadSketch.cs#L134)。 | **可近似**。画两条视觉接近的路可以绕行，接回旧路口即失去试玩资格。 | 增加有限行程录入与上限提示。验二次经过同一点、各次后继不同，到核心停止。拒绝无出口或超长序列。 |
-| 地形、高台、地面位 · 图 DeployPoint，结 get_IsPlatform | [平面位置与两类站位](../src/Core/Content/RoadNetwork.cs#L202)，地面可锚在路口或路段。无可编辑地形高度和遮挡规则。 | **页面可做两类点**。[部署点](../unity/Assets/_Project/Runtime/Studio/SiteInspector.cs#L20)可推荐、手放、拖动。高台距道路至少 0.75 格，站位与其他站位、入口、核心至少 1 格。 | 先验路段位能滑动、路口可共享，非法落点被拒且保留旧位置。高差影响战斗**证据不足**，有遮挡对照后再设计。 |
+| 路网、分合与跨越 · 图 MapPath，0-3、1-9 | 支持有向共享段，[有序地面路线 · L74](../src/Core/Content/RoadNetwork.cs)终止于同一核心。 | **页面可做**。[路网 · L21](../unity/Assets/_Project/Runtime/Studio/SketchInspector.cs)放入口、画路、吸附，[编排 → 路线 · L27](../unity/Assets/_Project/Runtime/Studio/PlanInspector.cs)手选走法。最多 8 入口、48 点、48 段、8 路，单路最多 48 段。 | 基本分合无需补规则。让两条路先跨越再汇合，移动汇合点，重开后两路都跟随且跨越处不换路。 |
+| 回访 · 图 2-1、4-14 | **配置 / 代码**。非草图按有限段序列运行，草图[检测整图有环 · L134](../src/Core/Content/RoadSketch.cs)。 | **可近似**。画两条视觉接近的路可以绕行，接回旧路口即失去试玩资格。 | 增加有限行程录入与上限提示。验二次经过同一点、各次后继不同，到核心停止。拒绝无出口或超长序列。 |
+| 地形、高台、地面位 · 图 DeployPoint，结 get_IsPlatform | [平面位置与两类站位 · L202](../src/Core/Content/RoadNetwork.cs)，地面可锚在路口或路段。无可编辑地形高度和遮挡规则。 | **页面可做两类点**。[部署点 · L20](../unity/Assets/_Project/Runtime/Studio/SiteInspector.cs)可推荐、手放、拖动。高台距道路至少 0.75 格，站位与其他站位、入口、核心至少 1 格。 | 先验路段位能滑动、路口可共享，非法落点被拒且保留旧位置。高差影响战斗**证据不足**，有遮挡对照后再设计。 |
 | 容量与资格 · 表 hero_count、deploy_mask，结 CheckDeployPos | 只有 8 个站位，地面和高台各有固定名单，缺独立总名额、角色双资格和开关时段。 | **缺能力**。采用推荐后可改到 8/8，第 9 处拒绝。 | 解耦位置、资格、总名额、临时锁。做 15 选 8，换位后原点仍可用，再压测 62 点的筛选、命中和重开。 |
-| 空中曲线 · 图 PathType，2-1 | [航线](../src/Core/Content/AirPath.cs#L11)独立于道路，可纯空。飞行跳过拦截，高度只在[表现层](../unity/Assets/_Project/Runtime/FlightView.cs#L10)。 | **页面可做**。[编排 → 空中路线](../unity/Assets/_Project/Runtime/Studio/AirInspector.cs#L13)选入口、0–8 个控制点，再给编队选航线。 | 验同波同投影空地穿闸，飞行不占位，塔按曲线投影命中。该规则只对 S0 已证，原版逐敌例外待查。 |
-| 出生与队形 · 图 Group、Unit，结 GroupCreate、UnitCreate | [编队展开](../src/Core/Content/SpawnGroup.cs#L109)为独立出生项，稳定排序。同帧按队序、排内左右，各自有生命。 | **可近似**。[波次](../unity/Assets/_Project/Runtime/Studio/WaveInspector.cs#L45)可选路线、单列、双人并排、2-1 交替、散列与种子。每队 1–25 人且需完整排，间隔 1–300 帧。 | 不能逐成员设置任意偏移。给同一排三名不同横向位置、相同时刻的目标，保存重开核对出生、射程和占位。 |
-| 时间轴、换波 · 图 Condition、DelayTime，结 JudgeCondition | [清场后等待](../src/Core/Simulation/RoadBattle.cs#L95)，每波发完且场上清空才转波。 | **可近似**。最多 8 波、每波 4 队。首波等待、后续清场等待和编队延迟各 0–900 帧。可拖时间轴、改队序，无定时换波条件。 | 补独立时钟与清场条件，允许两波重叠并保留原波归属。拖住上一波末敌，验下一波依约出发、剩余敌人仍参与结算。 |
-| 兵种与首领 · 表两张 monster 表、图 1-9，桥 view_battle_boss_hud:352–362 | [Runner](../src/Core/Simulation/Battle.cs#L14)起始生命 4。路线决定飞行，全图共用 travelTicks。没有敌人攻击或独立首领逻辑。 | **缺能力**。只能调全图耗时、编队节奏与外形，不能挑单位 ID。 | 同路连续两队指定快慢、耐久和攻击不同的类型，交换次序仍能认出各自行为。验证与地空路线冲突时提示且不破坏旧稿。 |
+| 空中曲线 · 图 PathType，2-1 | [航线 · L11](../src/Core/Content/AirPath.cs)独立于道路，可纯空。飞行跳过拦截，高度只在[表现层 · L10](../unity/Assets/_Project/Runtime/FlightView.cs)。 | **页面可做**。[编排 → 空中路线 · L13](../unity/Assets/_Project/Runtime/Studio/AirInspector.cs)选入口、0–8 个控制点，再给编队选航线。 | 验同波同投影空地穿闸，飞行不占位，塔按曲线投影命中。该规则只对 S0 已证，原版逐敌例外待查。 |
+| 出生与队形 · 图 Group、Unit，结 GroupCreate、UnitCreate | [编队展开 · L109](../src/Core/Content/SpawnGroup.cs)为独立出生项，稳定排序。同帧按队序、排内左右，各自有生命。 | **可近似**。[波次 · L45](../unity/Assets/_Project/Runtime/Studio/WaveInspector.cs)可选路线、单列、双人并排、2-1 交替、散列与种子。每队 1–25 人且需完整排，间隔 1–300 帧。 | 不能逐成员设置任意偏移。给同一排三名不同横向位置、相同时刻的目标，保存重开核对出生、射程和占位。 |
+| 时间轴、换波 · 图 Condition、DelayTime，结 JudgeCondition | [清场后等待 · L95](../src/Core/Simulation/RoadBattle.cs)，每波发完且场上清空才转波。 | **可近似**。最多 8 波、每波 4 队。首波等待、后续清场等待和编队延迟各 0–900 帧。可拖时间轴、改队序，无定时换波条件。 | 补独立时钟与清场条件，允许两波重叠并保留原波归属。拖住上一波末敌，验下一波依约出发、剩余敌人仍参与结算。 |
+| 兵种与首领 · 表两张 monster 表、图 1-9，桥 view_battle_boss_hud:352–362 | [Runner · L14](../src/Core/Simulation/Battle.cs)起始生命 4。路线决定飞行，全图共用 travelTicks。没有敌人攻击或独立首领逻辑。 | **缺能力**。只能调全图耗时、编队节奏与外形，不能挑单位 ID。 | 同路连续两队指定快慢、耐久和攻击不同的类型，交换次序仍能认出各自行为。验证与地空路线冲突时提示且不破坏旧稿。 |
 
 ### 从战前阵容到战中操作
 
 | 需求 · 原版证据 | S0 运行时是否支持 | 正式包玩家能否配置 | 最小缺口与验收 |
 |---|---|---|---|
-| 守方与朝向 · 表 role_attr，结 SeatDown，画 01:08 | [Defender 与 Roster](../src/Core/Simulation/Defender.cs#L35)提供塔、陷阱、决斗员构造接口。现有单位无朝向扇区或角色库存。 | **页面可做战前选人**。地面选迟滞陷阱或决斗员，高台选信标塔或瞭望塔。自定参数仅**代码**可做，v2 老参数也不能锁定阵容。 | 保存后另一次试玩仍由玩家选人。若做方向性，先取得同位反向选区证据，再验转向前后只有扇区内受击。原版自由转向**证据不足**。 |
-| 部署费、收入与上限 · 表 stage_minor、game_mode，结 ModeResultService | [Deploy](../src/Core/Simulation/RoadBattle.cs#L21)只查阶段、站位、地形与单位，无货币、定时收入、卡价或补给。 | **缺能力**。无余额、预算、开波收入字段，战前可布满 8 处。 | 先让试玩有真实收支，再分开给创作者设初值和收入条件。验缺钱不改场面，暂停无收入，波间是否增长由规则决定。 |
-| 撤回、替换与再部署 · 结 RETREAT，桥 view_battle_card:425–435，画 01:25 | [仅 Planning](../src/Core/Simulation/RoadBattle.cs#L19)。替换保留出手序位，撤下再放排到末尾。没有冷却、退费、死亡。 | **可近似战前换阵**。[战前面板](../unity/Assets/_Project/Runtime/LoadoutPanel.cs#L25)能替换和撤回，开战或暂停不显示，重置整场才可重选。 | 在运行和暂停时均可换防，撤回和阵亡走不同路径。检验冷却中不可重放、阻挡释放、替换失败完全回滚、结算后锁定。 |
-| 攻击目标 · 结 SkillFilter、GetTargetNode.Sorting | [按部署顺序扫描](../src/Core/Simulation/RoadBattle.cs#L56)，塔打出生序中首个存活、可击且水平投影在射程内的对象。决斗员只打所拦者。 | **规则固定**。两塔可对地对空，选位影响覆盖范围。自选优先级、掩码或手动锁敌均**缺能力**。 | 让较早出生的远敌和较晚出生的近敌同时入圈，切换优先级，验首发目标及同分时的固定顺序。 |
-| 攻击、前摇与受击属性 · 结 TakeDmg、MarkAttackStartNode，画 01:02 | [Strike](../src/Core/Simulation/RoadBattle.cs#L39)同一步扣 1 生命，再通知表现。塔的射程/间隔为 2.05 格/17 帧和 3.6 格/30 帧。决斗员拦住后等 24 帧首击。 | **缺能力**。首次间隔不含可取消的锁敌前摇。无法设敌人反击、守方生命、攻防、伤害类型或受击死亡。 | 锁敌后撤走目标，检查前摇取消且无幽灵伤害。让另一击命中、击杀守方并清位，倍速不改命中步。 |
-| 阻挡 · 结 UpdateBlockNode、Blocker，图 0-3 | [地面停点](../src/Core/Content/RoadBlocks.cs#L72)按路程处理。[每位容纳一只](../src/Core/Simulation/RoadBattle.cs#L109)。陷阱留 60 帧不攻击，决斗员拦到击败。已占位时后来者通过，当步先释放死亡或到期者再判到达。 | **可近似**。能选阻挡点和角色，无法编容量、阻挡消耗或敌人免阻条件。 | [双人同到](../tests/Core.Tests/PatternTests.cs#L132)只拦一人，再验容量 2、消耗 2 的原创重敌、击杀同刻释放及飞行穿过。 |
-| 碰撞与避让 · 表 body_range、rvo_range，结 RVOService | [按路程和横向偏移定位](../src/Core/Content/RoadNetwork.cs#L115)，无邻居求解、实体推挤或队尾回堵。 | **缺能力**。波形能改变横向间距，不能产生动态避让。 | 两队同时汇入窄口，记录相对距离和通过次序。若要求避让，先判明重叠是否影响命中，再验不同倍速下的间距。原版硬碰撞**证据不足**。 |
+| 守方与朝向 · 表 role_attr，结 SeatDown，画 01:08 | [Defender 与 Roster · L35](../src/Core/Simulation/Defender.cs)提供塔、陷阱、决斗员构造接口。现有单位无朝向扇区或角色库存。 | **页面可做战前选人**。地面选迟滞陷阱或决斗员，高台选信标塔或瞭望塔。自定参数仅**代码**可做，v2 老参数也不能锁定阵容。 | 保存后另一次试玩仍由玩家选人。若做方向性，先取得同位反向选区证据，再验转向前后只有扇区内受击。原版自由转向**证据不足**。 |
+| 部署费、收入与上限 · 表 stage_minor、game_mode，结 ModeResultService | [Deploy · L21](../src/Core/Simulation/RoadBattle.cs)只查阶段、站位、地形与单位，无货币、定时收入、卡价或补给。 | **缺能力**。无余额、预算、开波收入字段，战前可布满 8 处。 | 先让试玩有真实收支，再分开给创作者设初值和收入条件。验缺钱不改场面，暂停无收入，波间是否增长由规则决定。 |
+| 撤回、替换与再部署 · 结 RETREAT，桥 view_battle_card:425–435，画 01:25 | [仅 Planning · L19](../src/Core/Simulation/RoadBattle.cs)。替换保留出手序位，撤下再放排到末尾。没有冷却、退费、死亡。 | **可近似战前换阵**。[战前面板 · L25](../unity/Assets/_Project/Runtime/LoadoutPanel.cs)能替换和撤回，开战或暂停不显示，重置整场才可重选。 | 在运行和暂停时均可换防，撤回和阵亡走不同路径。检验冷却中不可重放、阻挡释放、替换失败完全回滚、结算后锁定。 |
+| 攻击目标 · 结 SkillFilter、GetTargetNode.Sorting | [按部署顺序扫描 · L56](../src/Core/Simulation/RoadBattle.cs)，塔打出生序中首个存活、可击且水平投影在射程内的对象。决斗员只打所拦者。 | **规则固定**。两塔可对地对空，选位影响覆盖范围。自选优先级、掩码或手动锁敌均**缺能力**。 | 让较早出生的远敌和较晚出生的近敌同时入圈，切换优先级，验首发目标及同分时的固定顺序。 |
+| 攻击、前摇与受击属性 · 结 TakeDmg、MarkAttackStartNode，画 01:02 | [Strike · L39](../src/Core/Simulation/RoadBattle.cs)同一步扣 1 生命，再通知表现。塔的射程/间隔为 2.05 格/17 帧和 3.6 格/30 帧。决斗员拦住后等 24 帧首击。 | **缺能力**。首次间隔不含可取消的锁敌前摇。无法设敌人反击、守方生命、攻防、伤害类型或受击死亡。 | 锁敌后撤走目标，检查前摇取消且无幽灵伤害。让另一击命中、击杀守方并清位，倍速不改命中步。 |
+| 阻挡 · 结 UpdateBlockNode、Blocker，图 0-3 | [地面停点 · L72](../src/Core/Content/RoadBlocks.cs)按路程处理。[每位容纳一只 · L109](../src/Core/Simulation/RoadBattle.cs)。陷阱留 60 帧不攻击，决斗员拦到击败。已占位时后来者通过，当步先释放死亡或到期者再判到达。 | **可近似**。能选阻挡点和角色，无法编容量、阻挡消耗或敌人免阻条件。 | [双人同到 · L132](../tests/Core.Tests/PatternTests.cs)只拦一人，再验容量 2、消耗 2 的原创重敌、击杀同刻释放及飞行穿过。 |
+| 碰撞与避让 · 表 body_range、rvo_range，结 RVOService | [按路程和横向偏移定位 · L115](../src/Core/Content/RoadNetwork.cs)，无邻居求解、实体推挤或队尾回堵。 | **缺能力**。波形能改变横向间距，不能产生动态避让。 | 两队同时汇入窄口，记录相对距离和通过次序。若要求避让，先判明重叠是否影响命中，再验不同倍速下的间距。原版硬碰撞**证据不足**。 |
 | 主动、被动、升级和技能释放 · 表 skill_level，结 SkillEntity，桥 view_battle_roulette:689–846，画 01:36 | 无施法者资源、释放目标、自动触发、取消、冷却或升级状态。 | **缺能力**。战前预览塔射程无法替代战中技能指示器。 | 做一个有冷却的定向技能与一个入场被动。先取消再释放，核对消耗只发生一次，撤回重放按明确规则重置。 |
 | Buff · 表 buff_level、buff_config，结 BuffService | 无状态实例、来源、层数、周期或到期事件。陷阱使用单个 ReleaseTick。 | **缺能力**。选陷阱只能模拟暂时停留。 | 对同一目标连续施加两次减速，明示刷新或叠层策略。核对到期恢复、死亡清理与重放一致。 |
 
@@ -213,11 +213,11 @@ S0 的 [Stage v6](../schemas/stage.v6.schema.json#L5) 复用 [草稿 v6](../sche
 
 | 需求 · 原版证据 | S0 运行时是否支持 | 正式包玩家能否配置 | 最小缺口与验收 |
 |---|---|---|---|
-| 条件事件和召唤 · 图 CallWaves，结 MonsterWaveNode、TriggerService.FixedUpdate | [出生表](../src/Core/Content/SpawnGroup.cs#L135)预先展开，无区域进入、击杀、生命阈值触发或实时追加。 | **可近似固定援军**。加延迟队能制造晚到效果，条件触发**缺能力**。 | 首敌过线才追加一队，线前击杀则不追加。核对重复进入、追加单位总数、清场和判胜时机。 |
-| 镜头 · 图 86/86 关各 3 项 CameraZoomArgs，结 CameraService.PinchGesture、ChangeCamera，画 00:12 | [固定正交视角](../unity/Assets/_Project/Runtime/BoardView.cs#L33)，界面随部署面板调整构图。 | **缺能力**。无作者镜头轨迹或事件切镜入口。旧版三个参数项也不等于三段过场。 | 先在 32×32 图与窄窗口确保入口、塔位、核心可辨，再验选区缩放和复位不影响模拟。 |
-| 提示与波次可读性 · 图 WaringTime，结 WaringMonster、ShowPathsHint，桥 view_battle_main:333–440 | [HUD](../unity/Assets/_Project/Runtime/TidewayPlayer.cs#L173)显示波数、核心、击退、拦截，支持地面线、空中虚线和射程预览。 | **可近似**。[时间轴](../unity/Assets/_Project/Runtime/Studio/WaveTimeline.cs)能看编排，没有可编写的战中预警、引导、提示或危险区。 | 在下一波前标注具体入口、地空类型和倒计时。暂停再继续、重置后检验不漏发、不重复、与真实出生同步。 |
+| 条件事件和召唤 · 图 CallWaves，结 MonsterWaveNode、TriggerService.FixedUpdate | [出生表 · L135](../src/Core/Content/SpawnGroup.cs)预先展开，无区域进入、击杀、生命阈值触发或实时追加。 | **可近似固定援军**。加延迟队能制造晚到效果，条件触发**缺能力**。 | 首敌过线才追加一队，线前击杀则不追加。核对重复进入、追加单位总数、清场和判胜时机。 |
+| 镜头 · 图 86/86 关各 3 项 CameraZoomArgs，结 CameraService.PinchGesture、ChangeCamera，画 00:12 | [固定正交视角 · L33](../unity/Assets/_Project/Runtime/BoardView.cs)，界面随部署面板调整构图。 | **缺能力**。无作者镜头轨迹或事件切镜入口。旧版三个参数项也不等于三段过场。 | 先在 32×32 图与窄窗口确保入口、塔位、核心可辨，再验选区缩放和复位不影响模拟。 |
+| 提示与波次可读性 · 图 WaringTime，结 WaringMonster、ShowPathsHint，桥 view_battle_main:333–440 | [HUD · L173](../unity/Assets/_Project/Runtime/TidewayPlayer.cs)显示波数、核心、击退、拦截，支持地面线、空中虚线和射程预览。 | **可近似**。[时间轴](../unity/Assets/_Project/Runtime/Studio/WaveTimeline.cs)能看编排，没有可编写的战中预警、引导、提示或危险区。 | 在下一波前标注具体入口、地空类型和倒计时。暂停再继续、重置后检验不漏发、不重复、与真实出生同步。 |
 | 防守目标与胜负 · [末节点和共享生命](#hearts)，画 02:29 | 单 core，初始生命 1–100，每个抵达者扣 1。失败优先于末波清空胜利。 | **可近似共享预算**。路网页可调生命，不能指定不同物理终点、每敌漏损或额外失败条件。 | 两出口共池、先后各漏一只，核对剩余生命和失败来源。另验同刻多漏与清场冲突，明确界面负值处理。 |
-| 暂停、倍速与复现 · 桥 view_battle_main:236–264、logic_battle_main:368–433，结 BattleDataRecordService | [30 Hz 离散模拟](../src/Core/Simulation/Battle.cs#L36)，[按积累步数推进](../unity/Assets/_Project/Runtime/TidewayPlayer.cs#L283)。同帧出发按队序再按左右，[散列可复算](../tests/Core.Tests/PatternTests.cs#L77)。 | **页面可做**暂停、1/2/4 倍速、重置、[保存和另存](creator-guide.md#保存和分享)。地图不保存本局部署序和输入历史。逐步战报需**代码**。 | 同图同序对照出生、目标、阻挡、生命和终局步。保留速度改变期间的输入时刻。原版逐帧确定性或完整回放**证据不足**。 |
+| 暂停、倍速与复现 · 桥 view_battle_main:236–264、logic_battle_main:368–433，结 BattleDataRecordService | [30 Hz 离散模拟 · L36](../src/Core/Simulation/Battle.cs)，[按积累步数推进 · L283](../unity/Assets/_Project/Runtime/TidewayPlayer.cs)。同帧出发按队序再按左右，[散列可复算 · L77](../tests/Core.Tests/PatternTests.cs)。 | **页面可做**暂停、1/2/4 倍速、重置、[保存和另存](creator-guide.md#保存和分享)。地图不保存本局部署序和输入历史。逐步战报需**代码**。 | 同图同序对照出生、目标、阻挡、生命和终局步。保留速度改变期间的输入时刻。原版逐帧确定性或完整回放**证据不足**。 |
 
 <a id="priorities"></a>
 ## 7　三项优先障碍与后续验证
@@ -254,7 +254,7 @@ S0 的 [Stage v6](../schemas/stage.v6.schema.json#L5) 复用 [草稿 v6](../sche
 **两组可复算的验收对照**
 
 1. 第 1 节三单位开局预计花 360，余 40，无法再付最低 60。另开一场只买信标塔余 280，开战第 30 tick 余 290，此刻暂停换瞭望塔，先退 60 再扣 140，净余 210，主动撤回余 280。暂停中多次操作不增加时间收入。另验余额贴顶时按净额结算，先封顶再扣款会得到错误结果。
-2. [八站位回归图](../unity/Assets/_Project/Runtime/SiteSmoke.cs#L233)有 7 个地面、1 个高台，最低花费 7 × 60 ＋ 120 = 540。原烟测组合 4 陷阱、3 决斗员、1 信标塔共 660。起始 400 且无其他收支，分别至少要 420、780 tick 才能买齐。不能把[满编组合验证](../tests/Core.Tests/DeploymentTests.cs#L122)和玩家的开局购买力混为一谈，短图可能先结束。保留满编机制测试，再单验正式经济入口和终局拒绝。
+2. [八站位回归图 · L233](../unity/Assets/_Project/Runtime/SiteSmoke.cs)有 7 个地面、1 个高台，最低花费 7 × 60 ＋ 120 = 540。原烟测组合 4 陷阱、3 决斗员、1 信标塔共 660。起始 400 且无其他收支，分别至少要 420、780 tick 才能买齐。不能把[满编组合验证 · L122](../tests/Core.Tests/DeploymentTests.cs)和玩家的开局购买力混为一谈，短图可能先结束。保留满编机制测试，再单验正式经济入口和终局拒绝。
 
 **推演后的五例**　0-2、0-3 型预计能按编队区分威胁并在战中换防，候选位置和事件密度仍受限，0-2 还缺计时换波。2-1 型能区分飞行压力，仍缺地面回访与原有被动。1-9 型可做强敌尾波，缺独立首领技能和定时条件。4-14 型仍缺三处物理目标与有环合图。未把站位扩容、独立人数、角色再部署冷却、通用 Buff、触发器、镜头或录像回放算作 B–E 承诺。验收时应先用原 S0 九组回放定位差异，再按出生、选敌、命中、释放、漏怪、交易的顺序找出首个分歧步，解释规则变化后再判断结果。
 

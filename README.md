@@ -127,6 +127,8 @@ Expand-Archive -LiteralPath builds/HXLS-Next-Windows.zip -DestinationPath $isola
 
 ## 目录与指南
 
+开发或接手一个 Step 时，从[项目知识入口](docs/README.md)按任务查找规格、决策、回归样例和已知问题。
+
 | 路径 | 用途 |
 | --- | --- |
 | [src/Core](src/Core) | 本地 UPM 包。内容定义、校验与战斗模拟，不引用 UnityEngine |
