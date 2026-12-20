@@ -14,6 +14,7 @@ namespace Hxls.Simulation
     public sealed class DefenderReceipt
     {
         public string DefenderId { get; }
+        internal int RunningRefund => Paid / 2;
         // Full price paid for this instance. Any refund on the previous one is separate.
         public int Paid { get; }
 
@@ -136,7 +137,7 @@ namespace Hxls.Simulation
             else if (current?.DefenderId == newId) issue = TradeIssue.SameDefender;
             else
             {
-                if (current != null) refund = phase == Phase.Planning ? current.Paid : current.Paid / 2;
+                if (current != null) refund = phase == Phase.Planning ? current.Paid : current.RunningRefund;
                 if (Balance + refund < price) issue = TradeIssue.InsufficientFunds;
             }
             return new TradeQuote(this, revision, current, newId, price, refund, issue);

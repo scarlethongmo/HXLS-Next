@@ -12,12 +12,13 @@ namespace Hxls.Simulation
         public const int TowerLimit = 2;
         public const int Cooldown = 17;
         private readonly List<Runner> runners = new List<Runner>();
-        private bool busy;
+        private bool busy, playerPaused;
         private long lastInstance;
         public Stage Map { get; }
         public PlayerActions Actions { get; private set; }
         public Phase State { get; private set; }
-        public bool IsPaused { get; private set; }
+        public bool PlayerPaused => playerPaused;
+        public bool IsPaused => PlayerPaused || Tutorial?.PausesClock == true;
         public int Tick { get; private set; }
         public int Health { get; private set; }
         public int Spawned { get; private set; }
@@ -65,13 +66,14 @@ namespace Hxls.Simulation
             if (source.RequiresOpeningIntel && !source.OpeningIntelViewed) return PlayerActionIssue.IntelRequired;
             State = Phase.Running;
             economy.Sync(State, Tick);
+            Tutorial?.Started();
             return PlayerActionIssue.None;
         }
 
         // Pause only suspends the clock. Trading still uses the running refund schedule.
         public void SetPaused(bool paused)
         {
-            if (!busy && State == Phase.Running) IsPaused = paused;
+            if (!busy && State == Phase.Running) playerPaused = paused;
         }
 
         public void Reset()
@@ -93,11 +95,12 @@ namespace Hxls.Simulation
                 runners.Clear();
                 economy.Reset();
                 State = Phase.Planning;
-                IsPaused = false;
+                playerPaused = false;
                 Health = Map.Health;
                 Tick = Spawned = Defeated = WaveIndex = Blocks = waveSpawned = 0;
                 WaveStartTick = Map.Network?.Waves[0].Delay ?? 0;
                 Actions = new PlayerActions(this, Actions.RequiresOpeningIntel);
+                tutorial = Tutorial?.NewRun();
                 DeploymentChanged?.Invoke(DeploymentChange.Reset, null, null);
             }
             finally { busy = false; }
@@ -136,6 +139,7 @@ namespace Hxls.Simulation
                 if (Health == 0) State = Phase.Defeat;
                 else if (runners.Count == 0) CheckWave();
                 economy.Sync(State, Tick);
+                Tutorial?.AfterStep();
             }
             finally { busy = false; }
         }

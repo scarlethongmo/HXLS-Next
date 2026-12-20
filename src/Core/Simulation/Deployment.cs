@@ -9,7 +9,10 @@ using Hxls.Content;
 
 namespace Hxls.Simulation
 {
-    public enum PlacementIssue { None, Busy, WrongMap, Outside, OnPath, TowerLimit, WrongTerrain, Empty, Unlisted, NotInRoster }
+    public enum PlacementIssue
+    {
+        None, Busy, WrongMap, Outside, OnPath, TowerLimit, WrongTerrain, Empty, Unlisted, NotInRoster, TutorialLocked
+    }
     public enum DeploymentChange { Placed, Replaced, Withdrawn, Destroyed, Reset }
 
     // Trade is present only after the placement checks pass. No quote is an execution token.
@@ -84,6 +87,16 @@ namespace Hxls.Simulation
         private DeploymentQuote Quote(int slot, Defender unit, bool withdraw, bool grid)
         {
             if (busy) return new DeploymentQuote(PlacementIssue.Busy);
+            var quote = QuoteBeforeTutorial(slot, unit, withdraw, grid);
+            if (quote.Allowed && Tutorial != null &&
+                (withdraw || deployments[slot] != null || !Tutorial.AllowsPurchase(slot, unit)))
+                return new DeploymentQuote(PlacementIssue.TutorialLocked);
+            return quote;
+        }
+
+        // Also used at committed boundaries, while external commands are still blocked.
+        internal DeploymentQuote QuoteBeforeTutorial(int slot, Defender unit, bool withdraw, bool grid)
+        {
             if (grid != (Map.Network == null)) return new DeploymentQuote(PlacementIssue.WrongMap);
             if (slot < 0 || slot >= deployments.Length) return new DeploymentQuote(PlacementIssue.Outside);
             var current = deployments[slot];
@@ -123,6 +136,7 @@ namespace Hxls.Simulation
                     return null;
                 var change = old == null ? DeploymentChange.Placed :
                     unit == null ? DeploymentChange.Withdrawn : DeploymentChange.Replaced;
+                if (change == DeploymentChange.Placed) Tutorial?.Placed(deployments[slot]);
                 DeploymentChanged?.Invoke(change, old, deployments[slot]);
                 return change;
             }
