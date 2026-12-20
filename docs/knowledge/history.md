@@ -2,7 +2,7 @@
 
 [知识入口](../README.md) · [路线图](../roadmap.md) · [如何复用验收](../specs/verification.md#reuse)
 
-按问题选一个最小样本。下列短提交号用于在迁移后的 Git 历史中定位变更。交接和派工另查完整 SHA、父关系与当前分支。示例结果按 **4.3 集成版** 的默认输入描述，历史提交中的格式或数值可能不同。`tick` 指已推进的逻辑步数。
+按问题选一个最小样本。下列短提交号用于在迁移后的 Git 历史中定位变更。交接和派工另查完整 SHA、父关系与当前分支。示例结果按 **4.4 集成版** 的默认输入描述，历史提交中的格式或数值可能不同。`tick` 指已推进的逻辑步数。
 
 <a id="maps"></a>
 ## 从方格到编队
@@ -29,9 +29,4 @@
 | 4.2 `ac48ae6`、`64fbc50` | 钟楼港跨波保持筛选。双汐汇流的南入口从首波空组到下波有兵。另测快速双击开始、取消不撤防和重置 | [操作步骤](../creator-guide.md#试玩时核对本波敌情) · [输入反例](../pitfalls/README.md#input) |
 | 4.2 收尾与 4.3 启动 `3290a54` | 射程、地图单位与吸附精度分开测量。缩放镜头不能改变命中 | [尺度校准](../scale-calibration.md) · [研究卡](cards.md#research) |
 | 4.3 `ef652d9`、`c1caeb4` | 码头演练用同组部署分别跑教学与普通局。比较收入、指定实例、首次拦截和结算，再核对战后放行 | [教学步骤](../creator-guide.md#在码头演练体验教学) · [时钟卡](cards.md#clock) · [异常路径](../../tests/Core.Tests/Step43C2RecoveryTests.cs) |
-
-## 仍在核收的交界
-
-**4.4 G1** 核准了 `67e91ef` 的教学配置核心。该候选的 Forkwatch 教学脚本在第 30、163、352 步观察到收入、首次拦截和胜利。自由回放使用不同部署，第 354 步的结果不能直接拿来做同输入差分。该图只在含候选的版本中使用。
-
-[候选约定](../specs/content.md#candidate)和[同名重建检查](../pitfalls/README.md#rebind)用于下游核收。界面配置、普通窗口和跨宿主验收需独立证据。后续状态由[路线图](../roadmap.md)维护。
+| 4.4 `67e91ef`、`3bbb956`、`0fbb3aa` | [岔口哨所](../../examples/forkwatch.json)指定第二入口、共用坡道中的地面位。另用码头副本保存缺项、定位修正、试玩、关闭教学再保存 | [作者步骤](../creator-guide.md#author-tutorial) · [教学对照](../specs/battle.md#tutorial) · [同名重建](../pitfalls/README.md#rebind) · [窄屏回归](../pitfalls/README.md#input) |

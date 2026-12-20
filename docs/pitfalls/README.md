@@ -2,7 +2,7 @@
 
 [知识入口](../README.md) · [历史样本](../knowledge/history.md) · [验证规格](../specs/verification.md)
 
-按症状定位。每项说明历史故障或需要主动防守的反例。修改涉及的入口时按最后一列复验。仍在核收的候选单列。
+按症状定位。每项说明历史故障或需要主动防守的反例。修改涉及的入口时按最后一列复验。
 
 <a id="storage"></a>
 ## 保存后原图不见、布局变化或退出异常
@@ -21,9 +21,9 @@
 - **4.1 导入规则**。分别制造重复 `initialBalance` 和越界余额。两种错误可能返回同一字段。双语提示应同时说明唯一性和合法取值，保留可安全显示的定位信息。新增格式时检查[提示分派](../../unity/Assets/_Project/Runtime/Studio/StudioDiagnostics.cs)与[损坏文件测试](../../unity/Assets/_Project/Tests/EditMode/Step41StudioTests.cs)。
 - **4.1 部署建议**。名册仅含地面单位，地图只有高台。交集为空时，提示回工坊修改名册或站位。再加一个地面位，才可提示换站。缺款另按实际报价提示。改[部署栏](../../unity/Assets/_Project/Runtime/LoadoutPanel.cs)时跑[名册与地形](../../unity/Assets/_Project/Tests/EditMode/Step41PlayerTests.cs)。
 
-### 4.4 候选的防回归用例
+### 4.4 教学目标的防回归用例
 
-G1 在候选核心上做过以下对照。界面接入、复制和重开仍要复验。见[候选边界](../specs/content.md#candidate)。
+从[可配置路网](../specs/content.md#tutorial-map)开始，用[引用与历史](../../tests/Core.Tests/Step44C2BindingTests.cs)、[覆盖诊断](../../tests/Core.Tests/Step44C2DiagnosticsTests.cs)和[工坊组件](../../unity/Assets/_Project/Tests/EditMode/Step44StudioTests.cs)复验。
 
 1. 在 Forkwatch 删除已绑定高台，保存、重开，再在 `(850, 550)` 放置高台。即使重新分配了 `platform1`，原引用仍须为空，布局可预览，试玩受阻。作者显式选择后才生效。
 2. 自动站位可预览，再采用推荐。站位已变成手动，教学引用仍由作者指定。撤销时检查布局与绑定始终来自同一快照。
@@ -36,7 +36,8 @@ G1 在候选核心上做过以下对照。界面接入、复制和重开仍要�
 | --- | --- | --- |
 | 4.2 钟楼港切到南入口再点原位置的“全部”，命中了标题。英文窄屏部署数末位截断 | 居中面板随内容缩短而整体移动。顶部固定，焦点边框预留空间，标题、计数和取消按钮分开检查 | 改[样式](../../unity/Assets/_Project/UI/Hud.uss)和[敌情面板](../../unity/Assets/_Project/Runtime/IntelPanel.cs)时检查中英、长短名单与末组的实际命中 |
 | 快速双击开始，或在旧局按住、重置后松开 | 开始与暂停虽在同一位置，也要分别识别手势。旧控件和旧来源均须失效。保护期后主动暂停和继续仍应有效 | 修改[战斗按钮](../../unity/Assets/_Project/Runtime/BattleButtons.cs)时跑[快速连按与旧指针](../../unity/Assets/_Project/Tests/EditMode/Step42PlayerTests.cs)，再做普通窗口操作 |
-| 桌面合成键无反应，组件测试却通过 | 记录版本、焦点、输入路径和实际画面。实体键、桌面合成、Unity 虚拟设备分别验收。4.1 实体 F5 与 Esc、4.2 实体 F5 和快速双击有确认。该记录不能证明实体 R 或后续版本 | 改[输入宿主](../../unity/Assets/_Project/Runtime/TidewayPlayer.cs)时按[证据层次](../specs/verification.md)复测。工具拦截的按键列为未测，不推断根因 |
+| 桌面合成键无反应，组件测试却通过 | 记录版本、焦点、输入路径和实际画面。实体键、桌面合成、Unity 虚拟设备分别验收。4.1 实体 F5 与 Esc、4.2 实体 F5 和快速双击、4.4 岔口哨所实体 F5 试玩和 R 教学重试有确认。只覆盖实际确认的组合 | 改[输入宿主](../../unity/Assets/_Project/Runtime/TidewayPlayer.cs)时按[证据层次](../specs/verification.md)复测。工具拦截的按键列为未测，不推断根因 |
+| 4.4 英文 960 × 600。窗口高度缩小 48，首页画布却缩小了 65，Core 与图标分行。定位规则后，选中的 119 难以辨认 | 统计栏新增状态后换行，额外占用 17。缩紧分隔，图例只在整组之间换行，输入框选区保留文字对比度 | 改[目录](../../unity/Assets/_Project/Runtime/Studio/MapCatalog.cs)时保留[原缩放断言](../../unity/Assets/_Project/Runtime/WorkbenchSmoke.cs)，同时看 `authored-home.png` 和 `authored-rules.png`，核实位置与文字 |
 
 <a id="verification"></a>
 ## 验收失败，先看测到了什么

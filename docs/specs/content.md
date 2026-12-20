@@ -2,7 +2,7 @@
 
 [知识入口](../README.md) · [创作者操作](../creator-guide.md#哪些地图可以试玩) · [架构决策](../architecture.md)
 
-下表按已集成的 v1–v8 说明读写和拒绝条件。带教学参数的 v9 见[候选边界](#candidate)。建议从一份真实 JSON 开始，依次核对解析、保存重开、试玩三次观察。
+下表按 v1–v9 说明读写和拒绝条件。建议从一份真实 JSON 开始，依次核对解析、保存重开、试玩三次观察。涉及教学时对照[四处绑定与五段说明](#tutorial-map)。
 
 <a id="validation"></a>
 ## 三个不同的问题
@@ -30,8 +30,9 @@
 | [v6](../../examples/skyreach.json) | 含空中路线 | 从入口和控制点构建航迹，可没有地面道路 |
 | [v7](../../examples/crosswind.json) | 有非默认敌种 | 每一组都写 `enemy`，含默认组。拒绝地空不匹配及未知 ID |
 | [v8](../../examples/quay-drill.json) | 非默认初始余额或名册 | 必须有完整 `rules`。全默认再保存会降至所需版本。解析同时检查重复键、类型、成员和范围 |
+| [v9](../../examples/forkwatch.json) | 路网启用固定教学 | `rules` 和 `tutorial` 均必填，即使使用默认规则。旧版本不接受教学字段。关闭教学后按剩余内容选择格式 |
 
-**辨别 v8 的内部形态**。自由草图省略 `routes` 与 `waves` 时自动编排。显式编排使用含 `enemy`、`pattern` 的组。无 `entrances` 的固定图沿用推断入口和旧组结构。用[规则读写用例](../../tests/Core.Tests/Step41RulesTests.cs)覆盖三种路径，核对[草稿](../../schemas/draft.v8.schema.json)和[完整图](../../schemas/stage.v8.schema.json)各自的约束。
+**辨别 v8 与 v9 的路网形态**。自由草图省略 `routes` 与 `waves` 时自动编排。显式编排使用含 `enemy`、`pattern` 的组。无 `entrances` 的固定图沿用推断入口和旧组结构。用[教学兼容用例](../../tests/Core.Tests/Step44C2FormatTests.cs)和[规则读写用例](../../tests/Core.Tests/Step41RulesTests.cs)覆盖三种路径，核对 v8 [草稿](../../schemas/draft.v8.schema.json)和[完整图](../../schemas/stage.v8.schema.json)各自的约束。
 
 <a id="save"></a>
 ## 保存、撤销与引用
@@ -49,13 +50,14 @@
 3. **出发**。`count` 计人数，成排预设计排间隔。`SpawnGroup.At(i)` 生成组内各人的时间和横移。波内同帧先比较组顺序，同组保持成员顺序。散列由种子和序号决定。波延迟从上一波清场后算，组延迟从本波开始算。[波形测试](../../tests/Core.Tests/PatternTests.cs) · [空路测试](../../tests/Core.Tests/AirRouteTests.cs)
 4. **实例**。敌种随出发记录传入战斗。旧组按地空取默认敌种。编辑器主动跨类换路会适配，读入错误的显式敌种要拒绝。[敌种测试](../../tests/Core.Tests/EnemyTests.cs) · [选项绑定](../../unity/Assets/_Project/Tests/EditMode/EnemyPickerTests.cs)
 
-<a id="candidate"></a>
-## 4.4 候选 · 可配置教学
+<a id="tutorial-map"></a>
+## v9 · 四处绑定与五段说明
 
-G1 核准了 v9 的核心接口供下游开发。此处记录集成前要守住的边界。最终可用范围以对应分支的实现、[路线图](../roadmap.md)和组合验收为准。
+[草稿](../../schemas/draft.v9.schema.json)可以保存未完成的计划。[完整关卡](../../schemas/stage.v9.schema.json)还要通过核心的可玩性检查。用[岔口哨所](../../examples/forkwatch.json)核对结构，用[工坊步骤](../creator-guide.md#author-tutorial)核对可操作性。
 
-- 启用教学的路网显式写 `rules` 与 `tutorial`。教学对象只接受九个键，各一次。缺键、重复、额外键及错类型按文件错误处理。关闭教学后按旧最小版本策略写出。
-- `entry`、`core`、`platform`、`ground` 使用稳定局部 ID。草稿未选用 JSON `null`，空字符串无效。站位必须为手动布局中的对应类型。
-- `briefing`、`beacon`、`guard`、`block`、`summary` 每条允许 0–32 个 Unicode 标量，保留空格和日期样文本。拒绝控制字符、U+2028、U+2029、孤立代理项与 U+FFFD。用补充平面字符测试 32 和 33 的边界，避免按 UTF-16 长度误截。
-- 教学阻塞时仍能看到布局预览与采用推荐。首波实际组须使用重点入口，至少一支实际地面组经过目标地面位。首塔需可买，后续购买可等收入。删除、异地同名重建和建议站位转手动都不能代替作者重选。
-- 核收时分别验证解析与构造、编辑与稳定引用、从目录和编辑器发起试玩、未启用教学的自由局。[战斗侧边界](battle.md#tutorial)与[待复验反例](../pitfalls/README.md#rebind)给出检查方法。
+- **文件边界**。`tutorial` 只接受下列九个键，各一次。缺键、重复、额外键及错类型按文件错误处理。草稿与关卡都由 [TutorialPlan](../../src/Core/Content/TutorialPlan.cs) 校验局部 ID 和文本。`null` 只可用于草稿中未选的四处绑定。
+- **目标**。`entry`、`core`、`platform`、`ground` 使用稳定局部 ID。空字符串无效。站位必须为手动布局中的对应类型。地面位可以落在路点或道路中段。有效 ID 允许暂时找不到对象，问题保留在草稿中。
+- **说明**。`briefing`、`beacon`、`guard`、`block`、`summary` 每条允许 0–32 个 Unicode 标量，保留空格和日期样文本。拒绝控制字符、U+2028、U+2029、孤立代理项与 U+FFFD。用补充平面字符测试 32 和 33 的边界，避免按 UTF-16 长度误截。
+- **准入**。先查原图，再查入口及首波使用、核心、高台、地面位及覆盖、两张守方卡和初始余额。首波实际编队须使用重点入口，至少一支实际地面编队经过指定地面位。只画路线或有飞行单位经过都不够。名册须含 `base:beacon` 和 `base:guard`，首塔至少需 120 点，第二笔可等收入。九类问题见[诊断测试](../../tests/Core.Tests/Step44C2DiagnosticsTests.cs)。阻塞时仍可保存和修正，布局完整时可预览和采用推荐。
+- **编辑**。`DraftEditor.SetTutorial` 一次提交四处绑定和五段说明，`ClearTutorial` 整体移除。v1 均返回 `Unavailable`。等值和失败不记历史。删除对象、失去入口或核心身份、切换自动站位时，同步清除受影响的绑定。仅改名册、余额或出兵时保留仍存在的目标。撤销还原同一快照。见[绑定测试](../../tests/Core.Tests/Step44C2BindingTests.cs)和[同名重建](../pitfalls/README.md#rebind)。
+- **试玩**。目录与编辑页都以可构造 `Stage` 为准。点问题可到目标、规则或编排面板。已有对象按实际位置定位，悬空时只指字段。见[工坊组件](../../unity/Assets/_Project/Tests/EditMode/Step44StudioTests.cs)与[战斗侧约定](battle.md#tutorial)。

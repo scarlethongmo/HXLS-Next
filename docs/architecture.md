@@ -69,7 +69,7 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 
 ## 决策 006 · 有向路网与独立站位
 
-[Twinwake](../content/base/stages/twinwake.json) 验证两条支路共用后三段的模型。v1 保留原格号、共边校验、每格耗时和周围八格攻击。按 `formatVersion` 读取 v1 方格或 v2–v8 路网。保存版本依次考虑方格、部署点、手动编排、波形、空中路线、非默认敌种和自定义关卡规则。都通过 `StageDraft → Stage → Battle` 运行。迁移与回放差异见决策 010、015。
+[Twinwake](../content/base/stages/twinwake.json) 验证两条支路共用后三段的模型。v1 保留原格号、共边校验、每格耗时和周围八格攻击。按 `formatVersion` 读取 v1 方格或 v2–v9 路网。保存版本依次考虑方格、部署点、手动编排、波形、空中路线、非默认敌种、自定义关卡规则和教学配置。都通过 `StageDraft → Stage → Battle` 运行。迁移与回放差异见决策 010、015。
 
 - [RoadJson](../src/Core/Content/RoadJson.cs) 检查字段集合、标识和引用，解析时把文档内各类 ID 分别映射为只读数组下标。保存时写回 ID。示例名和坐标不参与运行时路由判断。
 - [RoadNetwork](../src/Core/Content/RoadNetwork.cs) 由路点、单向路段、路线、单一核心、站位和波次组成。路线显式列举有序路段，校验首尾相接且抵达核心。几何相交不会产生额外连接。一条路段能被多条路线引用。即使经过同一节点多次，路线的步数也由有界列表决定。
@@ -117,7 +117,7 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 
 ## 决策 010 · 地图决定位置，玩家决定单位
 
-[DeploymentSite](../src/Core/Content/RoadBlocks.cs) 只保存局部 ID、地形与锚点。v3–v8 只接受 `ground` 和 `platform`，拒绝单位 ID、时长、射程等额外字段。站位编辑和推荐无需引用模拟器或单位名册。[Defender](../src/Core/Simulation/Defender.cs) 描述只读单位定义，`Roster` 提供当前四个可选单位。以后同一地形增加单位不需要修改关卡格式。
+[DeploymentSite](../src/Core/Content/RoadBlocks.cs) 只保存局部 ID、地形与锚点。v3–v9 只接受 `ground` 和 `platform`，拒绝单位 ID、时长、射程等额外字段。站位编辑和推荐无需引用模拟器或单位名册。[Defender](../src/Core/Simulation/Defender.cs) 描述只读单位定义，`Roster` 提供当前四个可选单位。以后同一地形增加单位不需要修改关卡格式。
 
 | 单位 ID | 位置 | 行为 |
 | --- | --- | --- |
@@ -128,7 +128,7 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 
 每场 `Battle` 独立持有单位实例、出手次序（`DeploymentOrder`）、冷却与拦截关系。`Deploy` 检查位置、地形、单位身份和交易条件。原位替换保留顺序，`Withdraw` 后重新部署排到末尾。[LoadoutPanel](../unity/Assets/_Project/Runtime/LoadoutPanel.cs) 在战前、战中和暂停时均可按 3D 标记或编号选位、预览射程、点卡片换防。命令行按 `位置ID=单位ID` 设定初始阵容，仅写位置时选本关该地形允许的首项。
 
-读取 v2 时先按原规则校验 `block.holdTicks`（1–300）与 `platform.range`（50–800），再将 `block` 映射为 `ground`，只保留位置。读取和试玩不写盘。首次覆盖保存旧文件时，[DraftLibrary](../unity/Assets/_Project/Runtime/Studio/DraftLibrary.cs) 通过 `File.Replace` 在同目录留下带唯一后缀的 `.v2.bak` 原文备份，同时按编排方式写出相应的 v3–v8 格式。另存副本保留原文件。
+读取 v2 时先按原规则校验 `block.holdTicks`（1–300）与 `platform.range`（50–800），再将 `block` 映射为 `ground`，只保留位置。读取和试玩不写盘。首次覆盖保存旧文件时，[DraftLibrary](../unity/Assets/_Project/Runtime/Studio/DraftLibrary.cs) 通过 `File.Replace` 在同目录留下带唯一后缀的 `.v2.bak` 原文备份，同时按当前内容写出相应的 v3–v9 格式。另存副本保留原文件。
 
 旧图的局部数值不会成为玩家阵容的一部分。历史回放仍用显式单位定义验证。双汐汇流原两塔射程为 205 和 215，改用两座 205 信标塔后，旧版胜利帧从 592 变为 594。折光湾原推荐塔射程 360、间隔 17 帧，改用信标塔后旧版胜利帧从 314 变为 334。[潮闸](../examples/tidegate.json) 原有的 100 与 99 射程边界仍在测试中验证。加入前摇后选瞭望塔时，迟滞陷阱和决斗员分别在第 224 和 164 帧获胜。
 
@@ -235,7 +235,7 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 
 [StageRules](../src/Core/Content/StageRules.cs) 在内容层只保存初始余额和规范顺序的守方 ID。默认 400 点，按迟滞陷阱、决斗员、信标塔、瞭望塔排序。单次 `DraftEditor.SetRules` 同时校验两项并建立一个撤销项。相同集合换序不记历史。草稿、可玩关卡和战斗共享不可变快照。方格 v1 仍按原规则放置信标。
 
-[路网读写](../src/Core/Content/RoadJson.cs) 仅在任一设置非默认时写 [v8](../schemas/draft.v8.schema.json)。顶层 `rules` 仅含各一次的 `initialBalance`（0–2400 整数）和 `defenders`（1–4 个不同的目录 ID）。v1–v7 拒绝附带该块。全默认 v8 再保存时退回所需格式。自由草图省略 `sites` 表示自动站位，省略成对的 `routes` 和 `waves` 表示自动编排。手动编排保留 v7 形状。无显式入口的固定路网沿用 v3 形状。未完成的草图允许保存，只有校验通过的 [Stage](../schemas/stage.v8.schema.json) 可以进入模拟。重复字段和非法取值可能共享错误码和字段路径，导入建议同时说明唯一性与有效值。语法错误和未知 ID 独立处理。
+[路网读写](../src/Core/Content/RoadJson.cs) 在未启用教学且任一规则非默认时写 [v8](../schemas/draft.v8.schema.json)。顶层 `rules` 仅含各一次的 `initialBalance`（0–2400 整数）和 `defenders`（1–4 个不同的目录 ID）。v1–v7 拒绝附带该块。全默认 v8 再保存时退回所需格式。自由草图省略 `sites` 表示自动站位，省略成对的 `routes` 和 `waves` 表示自动编排。手动编排保留 v7 形状。无显式入口的固定路网沿用 v3 形状。未完成的草图允许保存，只有校验通过的 [Stage](../schemas/stage.v8.schema.json) 可以进入模拟。重复字段和非法取值可能共享错误码和字段路径，导入建议同时说明唯一性与有效值。语法错误和未知 ID 独立处理。
 
 [Battle](../src/Core/Simulation/Deployment.cs) 按地形和名册筛出 `AllowedDefenders`，缺款仍可预览。购买和替换都要重新核验，名册外的同地形单位返回 `NotInRoster`，无报价且不成交。战前可购买，开始波次保留已购实例。重置清空部署并恢复本关余额。全图无匹配站位时仍允许试玩，界面建议回工坊调整。只有实际存在高台且名册有塔时才建议用塔对空。
 
@@ -259,7 +259,7 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 | P09 交易 | 有选位且允许交易时，点单位卡或 **撤回** | `Deploy`、`Withdraw` 重新报价。部署与换防返回新实例，撤回带走原实例信息。换防保持顺序。拒绝不成交，缺款显示差额 |
 | P10 控制与返回 | 战中独立点击暂停、继续，试玩切换速度，R 重置，终局重试，面板外 Esc 返回 | 暂停沿用 `SetPaused`。重置清面板和旧手势。终局关闭敌情及交易。首页和编辑试玩各自返回原处，F5 只在工坊发起试玩 |
 
-[WaveIntel](../src/Core/Simulation/WaveIntel.cs) 从当前波的 `Groups` 建立只读快照，保留原组索引和重名路线的 ID。入口取路线首节点，即使纯飞行路线没有道路也能定位。已出发和已击退人数不从计划中扣除。`null` 入口代表全部。准备期有效查看记录 `OpeningIntelViewed`，教学还会在指定步骤解锁开战。运行期查看不会补记。普通试玩采用自由开战，地图格式不增加教学条件。v1 沿用方格购退，隐藏路网操作，拒绝强制查看的构造。
+[WaveIntel](../src/Core/Simulation/WaveIntel.cs) 从当前波的 `Groups` 建立只读快照，保留原组索引和重名路线的 ID。入口取路线首节点，即使纯飞行路线没有道路也能定位。已出发和已击退人数不从计划中扣除。`null` 入口代表全部。准备期有效查看记录 `OpeningIntelViewed`，教学还会在指定步骤解锁开战。运行期查看不会补记。普通试玩采用自由开战，图内教学配置只在选择教学后约束操作。v1 沿用方格购退，隐藏路网操作，拒绝强制查看的构造。
 
 [IntelPanel](../unity/Assets/_Project/Runtime/IntelPanel.cs) 管理筛选、滚动与焦点。[BattleButtons](../unity/Assets/_Project/Runtime/BattleButtons.cs) 记录按下时的绑定和手势版本。取消、改选、阵亡、重开或换局后松开旧卡不能补买。[TidewayPlayer](../unity/Assets/_Project/Runtime/TidewayPlayer.cs) 在控件更新后通过 `ActionProcessed` 同步交付结果。成交依据是本局成功结果中的 `SiteId`、`DefenderId`、`InstanceId` 与 `Change`。`TradeRejected` 保留执行时的报价，允许报价而最终未提交时返回 `CommitFailed`。报价预览、取消选位和阵亡都不会产生成功交易。
 
@@ -267,10 +267,19 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 
 ## 决策 021 · 可选教学与战斗结算分离
 
-只有首页直接试玩内置码头演练、尚未交易的准备阶段才显示教学入口。宿主校验内置路网对象的引用，避免同 ID 副本误入。点击后用 [Battle.CreateTutorial](../src/Core/Simulation/Tutorial.cs) 新建独立战斗，校验高台 `post`、地面位 `gate` 和所需名册。地图文件、普通构造和 CLI 无需教学配置。
+未配置教学的地图中，仅首页直接试玩内置码头演练时保留原入口。宿主核对内置路网对象的引用，避免同 ID 副本误入。点击后用 [Battle.CreateTutorial](../src/Core/Simulation/Tutorial.cs) 的三参数重载新建战斗，校验高台 `post`、地面位 `gate` 和所需名册。其他路网可采用[图内配置](#authored-tutorial)。
 
 - **输入**。`TutorialStatus` 随局创建。确认命令带预期步骤。查看敌情和开战分开处理，指定部署走原报价和成交路径，成功后记录实例。首次拦截读取本局决斗员的实际占用。重置替换操作来源和教学状态，[指引面板](../unity/Assets/_Project/Runtime/TutorialPanel.cs)切换步骤时取消旧手势，按相机投影定位目标。
 - **走时**。`IsPaused` 合并 `PlayerPaused` 和 `PausesClock`。开战后等信标塔、够钱后等决斗员、首次拦截讲解及运行中的异常恢复会停时。只切换玩家暂停不会解除教学停时。每步结算后检查边界，宿主停止批量推进并丢弃多余时间。
 - **结果**。同一步先检查失守、已绑定目标丢失和胜利，再检查收入和拦截。无法部署、目标丢失、提前胜利或失败均进入可重试、可返回的恢复提示，保留战斗实际阶段。正常胜利后锁定交易。`InspectGuard` 校验站位及实例，再只读展示耐久、拦截占用和战中名义退款。最后确认仅放行结果。
 
 [核心差分](../tests/Core.Tests/Step43C2ClockTests.cs)和[客户端检查](../unity/Assets/_Project/Runtime/PlayerActionSmoke.cs)用同一张图核对第 30 步能买决斗员、第 154 步首次拦截和第 322 步胜利。这些数字仅用于回归，推进条件来自当局状态。
+
+<a id="authored-tutorial"></a>
+## 决策 022 · 地图保存教学目标，战斗持有进度
+
+作者可以换地图、改站位和说明，玩家仍能跳过教学。为此，[TutorialPlan](../src/Core/Content/TutorialPlan.cs) 只保存固定模板所需的四个局部引用和五段纯文本。启用时使用 [v9](specs/content.md#tutorial-map)，沿用现有路网、规则与编排。文件不存步骤进度、时钟、实例或执行脚本。旧图不需要补字段。
+
+- **编辑与校验**。[工坊面板](../unity/Assets/_Project/Runtime/Studio/StudioTutorial.cs)一次应用整份配置。编辑器比较操作前后的角色及站位类别，在同一快照清除失效绑定，避免同名新对象接手。几何预览继续支持修图和采用推荐。可试玩性额外由[草稿诊断](../src/Core/Content/DraftDiagnostics.cs)核对实际编队、名册和首塔资金。作者仍需实战确认能发生拦截。
+- **进入与重试**。[试玩宿主](../unity/Assets/_Project/Runtime/TidewayPlayer.cs)在目录或编辑器传入的当前关卡上判断资格，优先使用图内配置。单参数工厂将其交给决策 021 的同一套进度控制。重试保留本图计划，重建当局状态。普通构造和 CLI 维持自由操作。
+- **显示与验证**。[指引面板](../unity/Assets/_Project/Runtime/TutorialPanel.cs)投影实际入口、核心和站位，语言切换只影响系统提示。用[岔口哨所](../examples/forkwatch.json)的第二入口和道路中段排除固定索引。[独立客户端联测](../unity/Assets/_Project/Runtime/AuthoredSmoke.cs)从外部样例导入，分开记录旧教学与新地图的[检查点](specs/battle.md#tutorial)。

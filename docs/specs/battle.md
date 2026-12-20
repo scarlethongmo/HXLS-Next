@@ -2,7 +2,7 @@
 
 [知识入口](../README.md) · [战斗与经济决策](../architecture.md#combat-replays) · [P01–P10 操作表](../architecture.md#player-actions)
 
-适用基线为 Step 4.1–4.3 的路网局。方格图继续走 `ToggleTower` 等原入口。这里列宿主和核心之间可验证的约定。价格、属性和时间常量分别由[经济](../../src/Core/Simulation/BattleEconomy.cs)、[守方名册](../../src/Core/Simulation/Defender.cs)和[敌种目录](../../src/Core/Content/EnemyCatalog.cs)维护。
+适用基线为 Step 4.1–4.4 的路网局。方格图继续走 `ToggleTower` 等原入口。这里列宿主和核心之间可验证的约定。价格、属性和时间常量分别由[经济](../../src/Core/Simulation/BattleEconomy.cs)、[守方名册](../../src/Core/Simulation/Defender.cs)和[敌种目录](../../src/Core/Content/EnemyCatalog.cs)维护。
 
 <a id="actions"></a>
 ## 操作来源和过期请求
@@ -35,7 +35,7 @@
 
 | 4.0 的问题 | 已集成行为与观察点 | 判断失败的反例 |
 | --- | --- | --- |
-| T01 目标 | 4.3 在内置码头演练直接试玩、未交易的准备期可选，指向本局入口和核心 | 同名、同 ID 的外来副本冒领内置入口 |
+| T01 目标 | 目录和编辑器试玩优先使用当前图的计划。未交易的准备期关闭敌情后可选。仅内置码头原图在目录有旧入口 | 同 ID 副本冒领旧入口，或总将第一入口当成重点 |
 | T02 敌情与开战 | 确认目标后，主动查看和独立开始分两次输入 | 默认筛选、自动刷新或空组解锁 |
 | T03 名册与资源 | 4.1 规则传入实际战斗。部署首塔后按当前收入决定是否等待 | 在余额未够时停住逻辑时钟导致永远无法购买 |
 | T04 部署 | 教学按指定站位和单位的成功成交推进 | 点错站、取消、报价或旧回调触发下一步 |
@@ -46,4 +46,14 @@
 
 复现用[码头演练](../../examples/quay-drill.json)。按[操作步骤](../creator-guide.md#在码头演练体验教学)行动，依次核对第 30 步可买、第 154 步首次拦截、第 322 步胜利。实际推进取决于余额、实例和状态。回归检查见[逐步及事件差分](../../tests/Core.Tests/Step43C2ClockTests.cs)、[异常优先级](../../tests/Core.Tests/Step43C2RecoveryTests.cs)与[真实组件](../../unity/Assets/_Project/Tests/EditMode/Step43PlayerTests.cs)。
 
-**4.4 候选的交界**。在具备[可配置教学核心](content.md#candidate)的版本上，单参数 `Battle.CreateTutorial(map)` 使用图内配置。显式站位工厂保持旧行为。普通构造和 CLI 继续自由开战。核收时还要验证编辑器试玩、目录、副本和关闭配置的路径，不能用核心通过推断 UI 已交付。
+**图内教学**。单参数 `Battle.CreateTutorial(map)` 要求[有效计划](content.md#tutorial-map)，`TutorialStatus.Plan` 保留本图配置。显式站位工厂按传入的两处站位运行，`Plan` 为空。普通构造和 CLI 不自动进入教学。普通局允许地面先行和空场开战。首次交易后要重置才可再选。教学重试时保留配置，清除实例与进度。
+
+[岔口哨所](../../examples/forkwatch.json)以第二入口 `jetty`、核心 `vault`、高台 `platform1` 和中段地面位 `ground1` 为目标。开战后立即部署指定塔，够钱就放决斗员。下表为这一组输入的回归观测，停点由本局状态决定。
+
+| 初始余额 | 可放决斗员（步） | 首次拦截（步） | 胜利（步） | 核心 / 决斗员剩余生命 |
+| --- | --- | --- | --- | --- |
+| 120 | 300 | 328 | 352 | 1 / 9 |
+| 210 | 30 | 163 | 352 | 3 / 6 |
+| 220 | 0 | 163 | 352 | 3 / 6 |
+
+用[同输入差分](../../tests/Core.Tests/Step44C2BattleTests.cs)核对普通局、显式工厂和图内计划的状态与事件。用[玩家组件](../../unity/Assets/_Project/Tests/EditMode/Step44PlayerTests.cs)核对 1×、2×、4×、提前胜利、失守与重试。CLI 只预放一塔时第 354 步胜利，和表中部署不同。
