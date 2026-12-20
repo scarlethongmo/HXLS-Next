@@ -19,6 +19,7 @@ namespace Hxls.Content
         public int WaveSize => snapshot.WaveSize;
         public int SpawnInterval => snapshot.SpawnInterval;
         public int TravelTicks => snapshot.TravelTicks;
+        public StageRules Rules => snapshot.Rules;
         public int Health => snapshot.Health;
 
         public Stage(StageDraft draft)

@@ -29,8 +29,14 @@ try
             var spec = args[i].Split('=');
             int slot = network.Sites.Select(s => s.Id).ToList().IndexOf(spec[0]);
             if (slot < 0 || spec.Length > 2) throw new InvalidDataException($"Unknown deployment: {args[i]}");
-            var allowed = Roster.For(network.Sites[slot].Kind);
-            var unit = spec.Length == 1 ? allowed[0] : allowed.FirstOrDefault(u => u.Id == spec[1]);
+            var terrain = network.Sites[slot].Kind;
+            var unit = spec.Length == 1 ? battle.AllowedDefenders(terrain).FirstOrDefault()
+                : Roster.For(terrain).FirstOrDefault(u => u.Id == spec[1]);
+            if (unit == null)
+                throw new InvalidDataException(spec.Length == 1 ? $"No allowed defender at {spec[0]}"
+                    : $"Unknown defender or wrong terrain: {args[i]}");
+            if (battle.QuoteDeploy(slot, unit).Placement == PlacementIssue.NotInRoster)
+                throw new InvalidDataException($"Defender not in stage roster: {args[i]}");
             valid = battle.UnitAt(slot) == null && battle.Deploy(slot, unit);
             if (valid) Console.WriteLine($"  {spec[0]} = {unit.Id}");
         }

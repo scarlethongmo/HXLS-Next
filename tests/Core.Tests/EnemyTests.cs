@@ -170,7 +170,7 @@ namespace Hxls.Tests
                 case "site": doc["sites"][0]["enemy"] = "base:raider"; break;
                 case "stat": g["attackPower"] = 999; break;
                 case "old": doc["formatVersion"] = 6; break;
-                case "future": doc["formatVersion"] = 8; break;
+                case "future": doc["formatVersion"] = 9; break;
                 case "missingSeed": ((JObject)doc["waves"][0]["groups"][3]).Remove("seed"); break;
                 case "extraSeed": g["seed"] = 7; break;
             }

@@ -8,7 +8,7 @@ namespace Hxls.Content
     {
         GridTooShort, MissingEntrance, MissingCore, DeadEnd, Unreachable, Cycle,
         TooManyRoutes, NoSite, UnknownReference, UnknownEnemy, EnemyRouteMismatch,
-        InvalidPattern, InvalidGroup, InvalidJson, UnsupportedVersion, InvalidData
+        InvalidPattern, InvalidGroup, InvalidJson, UnsupportedVersion, InvalidData, UnknownDefender
     }
 
     // Object ids refer to the inspected snapshot. An unresolved id is only a ReferenceId.

@@ -41,6 +41,20 @@ namespace Hxls.Content
             Current = next;
         }
 
+        public StageRuleIssue SetRules(int initialBalance, IEnumerable<string> defenderIds)
+        {
+            if (Current.IsGrid) return StageRuleIssue.Unavailable;
+            var issue = StageRules.TryCreate(initialBalance, defenderIds, out var rules, out _);
+            if (issue != StageRuleIssue.None) return issue;
+            if (Current.Rules.InitialBalance == initialBalance &&
+                Current.Rules.DefenderIds.SequenceEqual(rules.DefenderIds)) return StageRuleIssue.None;
+
+            EndStroke();
+            Record(Current);
+            Current = Current.WithRules(rules);
+            return StageRuleIssue.None;
+        }
+
         public void ClearRoute()
         {
             EndStroke();

@@ -9,7 +9,7 @@ using Hxls.Content;
 
 namespace Hxls.Simulation
 {
-    public enum PlacementIssue { None, Busy, WrongMap, Outside, OnPath, TowerLimit, WrongTerrain, Empty, Unlisted }
+    public enum PlacementIssue { None, Busy, WrongMap, Outside, OnPath, TowerLimit, WrongTerrain, Empty, Unlisted, NotInRoster }
     public enum DeploymentChange { Placed, Replaced, Withdrawn, Destroyed, Reset }
 
     // Trade is present only after the placement checks pass. No quote is an execution token.
@@ -26,7 +26,8 @@ namespace Hxls.Simulation
 
     public sealed partial class Battle
     {
-        private readonly BattleEconomy economy = new BattleEconomy();
+        private readonly BattleEconomy economy;
+        private readonly IReadOnlyList<Defender> ground, platforms;
         private readonly List<int> deploymentOrder = new List<int>();
         private readonly Deployment[] deployments;
 
@@ -43,6 +44,15 @@ namespace Hxls.Simulation
                 variants.Add(unit.Id, unit);
             }
         }
+
+        private IReadOnlyList<Defender> FilterRoster(SiteKind terrain)
+        {
+            var units = Roster.For(terrain);
+            return Map.Rules.IsDefault ? units : units.Where(u => Map.Rules.Allows(u.Id)).ToList().AsReadOnly();
+        }
+
+        public IReadOnlyList<Defender> AllowedDefenders(SiteKind terrain) =>
+            terrain == SiteKind.Ground ? ground : platforms;
 
         public int Balance => economy.Balance;
         public long NextIncomeTick => economy.NextIncomeTick;
@@ -86,8 +96,11 @@ namespace Hxls.Simulation
 
             // Unknown ids are priced by C as UnknownDefender. A forged definition
             // bearing a valid price id must not buy arbitrary stats at that price.
-            if (unit != null && BattleEconomy.TryGetPrice(unit.Id, out _) && !Roster.For(unit.Terrain).Contains(unit))
-                return new DeploymentQuote(PlacementIssue.Unlisted);
+            if (unit != null && BattleEconomy.TryGetPrice(unit.Id, out _))
+            {
+                if (!Roster.For(unit.Terrain).Contains(unit)) return new DeploymentQuote(PlacementIssue.Unlisted);
+                if (!Map.Rules.Allows(unit.Id)) return new DeploymentQuote(PlacementIssue.NotInRoster);
+            }
             return new DeploymentQuote(economy.QuoteDeploy(unit?.Id, current?.Receipt));
         }
 

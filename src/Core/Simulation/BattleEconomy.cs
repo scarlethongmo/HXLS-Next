@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Hxls.Content;
 
 namespace Hxls.Simulation
 {
@@ -57,11 +58,20 @@ namespace Hxls.Simulation
     // Owned by one Battle. Only money and outstanding receipts live here, never sites or combat state.
     public sealed class BattleEconomy
     {
-        public const int InitialBalance = 400, BalanceCap = 2400;
+        public const int InitialBalance = 400, BalanceCap = StageRules.MaxInitialBalance;
         public const int IncomeInterval = Battle.TickRate, IncomeAmount = 10;
-        public int Balance { get; private set; } = InitialBalance;
+        public int Balance { get; private set; }
         public int CompletedTicks { get; private set; }
         public long NextIncomeTick => (CompletedTicks / IncomeInterval + 1L) * IncomeInterval;
+
+        private readonly int startingBalance;
+
+        public BattleEconomy() : this(StageRules.Default) { }
+
+        internal BattleEconomy(StageRules rules)
+        {
+            Balance = startingBalance = rules.InitialBalance;
+        }
 
         private readonly HashSet<DefenderReceipt> receipts = new HashSet<DefenderReceipt>();
         private Phase phase = Phase.Planning;
@@ -103,7 +113,7 @@ namespace Hxls.Simulation
         {
             EnsureIdle();
             receipts.Clear();
-            Balance = InitialBalance;
+            Balance = startingBalance;
             CompletedTicks = 0;
             phase = Phase.Planning;
             revision++;

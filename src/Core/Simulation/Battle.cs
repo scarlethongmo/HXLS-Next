@@ -26,6 +26,9 @@ namespace Hxls.Simulation
         public Battle(Stage map)
         {
             Map = map ?? throw new ArgumentNullException(nameof(map));
+            economy = new BattleEconomy(map.Rules);
+            ground = FilterRoster(SiteKind.Ground);
+            platforms = FilterRoster(SiteKind.Platform);
             Health = map.Health;
             deployments = new Deployment[map.Network?.Sites.Count ?? map.Width * map.Height];
             if (map.Network != null)
