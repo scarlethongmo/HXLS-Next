@@ -167,18 +167,34 @@ namespace Hxls.Player
         private DefenderDefinition Definition(Defender unit) => game.Map.Catalog.TryGetDefender(unit.Id, out var value)
             ? value : throw new InvalidOperationException($"Missing battle definition: {unit.Id}");
 
-        private static string Description(DefenderDefinition unit)
+        private static string Description(DefenderDefinition unit, Deployment deployed = null)
         {
+            string Tiles(int value) => (value / (float)MapPosition.Scale).ToString("0.##") +
+                (value == MapPosition.Scale ? " tile" : " tiles");
             float interval = unit.Stats.AttackIntervalTicks / (float)Battle.TickRate;
-            if (unit.Kind == DefenderKind.Trap)
+            if (unit.BlockCapacity > 0)
             {
-                float hold = unit.HoldTicks / (float)Battle.TickRate;
-                return T($"拦住地面目标 {hold:0.##} 秒\n仅延缓，不造成伤害", $"Holds ground foe {hold:0.##} s\nDelays without damage");
+                string block = deployed == null ? T($"阻挡容量 {unit.BlockCapacity}", $"Capacity {unit.BlockCapacity}")
+                    : T($"已挡 {deployed.Occupants.Count} 人 · 占用 {deployed.BlockUsed}/{unit.BlockCapacity}",
+                        $"Held {deployed.Occupants.Count} · Used {deployed.BlockUsed}/{unit.BlockCapacity}");
+                float radius = unit.BlockRange / (float)MapPosition.Scale;
+                block += unit.BlockRange == 0 ? T(" · 路点", " · Road stop")
+                    : T($"\n阻挡 {radius:0.##} 格 + 敌人半径", $"\nBlock {Tiles(unit.BlockRange)} + foe radius");
+                if (unit.Kind == DefenderKind.Trap)
+                {
+                    float hold = unit.HoldTicks / (float)Battle.TickRate;
+                    return block + T($"\n延缓 {hold:0.##} 秒 · 无伤害", $"\nHolds {hold:0.##} s · No damage");
+                }
+                return block + T($"\n每 {interval:0.##} 秒攻击一人", $"\nHits one every {interval:0.##} s");
             }
-            if (unit.Kind == DefenderKind.Duelist)
-                return T($"拦住并攻击一个地面目标\n每 {interval:0.##} 秒攻击一次", $"Duels one ground foe\nHits every {interval:0.##} s");
             float range = unit.Stats.AttackRange / (float)MapPosition.Scale;
-            return T($"对地对空 · 射程 {range:0.##} 格\n每 {interval:0.##} 秒攻击一次", $"Ground + air · {range:0.##} tiles\nFires every {interval:0.##} s");
+            if (unit.AreaRadius > 0)
+            {
+                float area = unit.AreaRadius / (float)MapPosition.Scale;
+                return T($"对地对空 · 射程 {range:0.##} 格\n起手固定落点 · 半径 {area:0.##} 格\n生效时重选圈内全部敌人\n每 {interval:0.##} 秒攻击一次",
+                    $"Ground + air · {Tiles(unit.Stats.AttackRange)}\nFixed aim · Radius {Tiles(unit.AreaRadius)}\nHits all inside at impact\nFires every {interval:0.##} s");
+            }
+            return T($"对地对空 · 射程 {range:0.##} 格\n每 {interval:0.##} 秒攻击一次", $"Ground + air · {Tiles(unit.Stats.AttackRange)}\nFires every {interval:0.##} s");
         }
 
         private void AddCard(Defender unit)
@@ -445,6 +461,8 @@ namespace Hxls.Player
                 card.SetEnabled(quote.Allowed);
                 card.EnableInClassList("lesson-target", game.Tutorial != null && quote.Allowed);
                 card.EnableInClassList("equipped", unit == deployed?.Unit);
+                if (unit.BlockCapacity > 0)
+                    ((Label)card[2]).text = Description(Definition(unit), unit == deployed?.Unit ? deployed : null);
                 card.EnableInClassList("short", quote.Issue == TradeIssue.InsufficientFunds);
                 ((Label)card[0][1]).text = !quote.Allowed ? Reason(quote)
                     : deployed == null ? T("部署", "Deploy")

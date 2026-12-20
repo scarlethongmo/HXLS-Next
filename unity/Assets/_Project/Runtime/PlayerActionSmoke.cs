@@ -28,7 +28,7 @@ namespace Hxls.Player
                 yield return CheckIntelGroups();
                 yield return CheckIntelChange(results, true);
                 yield return CheckIntelChange(results, false);
-                yield return DirectTrial(7, "examples:skyreach");
+                yield return DirectTrial("examples:skyreach");
                 Tap("intel-open");
                 yield return null;
                 Tap("intel-entry-0");
@@ -40,7 +40,7 @@ namespace Hxls.Player
                 Tap("workshop");
                 yield return null;
                 yield return CheckTutorial();
-                Click("map-card-0");
+                Click(CatalogCard("examples:prism-bay"));
                 yield return null;
                 Require(host.Studio.InCatalog && !files.Files().Any(), "action checks leave the catalog intact");
                 Debug.Log("HXLS_ACTIONS Passed sites=3 direct=1 intel=1 groups=4 north=3,4 south=0,4");
@@ -50,7 +50,7 @@ namespace Hxls.Player
 
         private IEnumerator CheckTutorial()
         {
-            yield return DirectTrial(9, "examples:quay-drill");
+            yield return DirectTrial("examples:quay-drill");
             Tap("lesson-begin");
             yield return null;
             host.Advance(0);
@@ -140,10 +140,10 @@ namespace Hxls.Player
             Debug.Log("HXLS_TUTORIAL Passed income=30 block=154 victory=322");
         }
 
-        private IEnumerator DirectTrial(int card, string id)
+        private IEnumerator DirectTrial(string id)
         {
             Require(host.Studio.Visible && host.Studio.InCatalog, "direct play from catalog");
-            Click("map-card-" + card);
+            Click(CatalogCard(id));
             yield return null;
             Tap("home-play");
             yield return null;
@@ -162,7 +162,7 @@ namespace Hxls.Player
 
         private IEnumerator CheckQuayActions(List<PlayerActionResult> results)
         {
-            yield return DirectTrial(9, "examples:quay-drill");
+            yield return DirectTrial("examples:quay-drill");
             var first = host.ActiveBattle;
             Require(results.Count == 0 && host.Loadout.Selected == 0, "preselection is not a player action");
             Tap("start");
@@ -232,7 +232,7 @@ namespace Hxls.Player
 
         private IEnumerator CheckIntelGroups()
         {
-            Click("map-card-8");
+            Click(CatalogCard("examples:moonhook"));
             yield return null;
             Tap("home-edit");
             yield return null;
@@ -299,7 +299,7 @@ namespace Hxls.Player
 
         private IEnumerator CheckIntelChange(List<PlayerActionResult> results, bool bellport)
         {
-            yield return DirectTrial(bellport ? 5 : 1, bellport ? "examples:bellport" : "base:twinwake");
+            yield return DirectTrial(bellport ? "examples:bellport" : "base:twinwake");
             var b = host.ActiveBattle;
             for (int i = 0; i < 3; i++)
             {

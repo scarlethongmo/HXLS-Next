@@ -2,7 +2,7 @@
 
 [知识入口](../README.md) · [4.7 范围](../roadmap.md#step47) · [两包验收](../plans/asset-adaptation.md#pack-trial) · [验证口径](../specs/verification.md)
 
-**4.7 已通过本机验收。** 4 名内置守方、4 种内置敌人、11 张工坊示例不变。安装两份原创包后另有 2 名守方和同一展示组的 2 种敌人。浅滩守桥是另行导入的地图，不计入包内资源。样例可在本工程中使用，尚未列入发行包。
+**4.8 示例调整。** 4 名基础守方、4 种基础敌人保持原样，潮湾截击追加 2 名守方和 3 种敌人。工坊首页有 11 张示例。[灯塔湾](../../examples/lantern-bay.json)从场景移到独立导入练习，保留原 JSON 和文件导入验证。[场景与打包清单](../architecture.md#distribution)分开核对。安装 4.7 的两份原创包后另有 2 名守方和同一展示组的 2 种敌人。这两包和浅滩守桥仍通过独立安装及导入使用。
 
 ## 按类核对
 
@@ -47,3 +47,12 @@
 | shoal v1 | 包清单、依赖与版本 | 新增 1，无外部依赖 | 本批原创，随工程提供 | [SHA-256](../../content/step47/packs/shoal/pack.sha256) · [文件与隔离](../../tests/Core.Tests/Step47InstalledPacksTests.cs) |
 
 [两包同图](../../content/step47/maps/jetty-shoal.json)的 `requires` 保存本批完整摘要。只验收现有战斗模板和双语名称。未接入来源侧战斗表、美术、音频或脚本。
+
+## 4.8 原创战斗样本
+
+| 内容 | 在用数量与用途 | 来源、分发及核对 |
+| --- | --- | --- |
+| inlet 内容版本 1，包格式 2 | 守方 2 名，守湾卫士和潮鸣炮。地面敌人 3 种，轻型、重型与穿行潮舟 | [原创作者输入](../../content/step48/author/inlet.json) · [定义](../../content/step48/packs/inlet/pack.json) · [摘要](../../content/step48/packs/inlet/pack.sha256)。无外部依赖 |
+| 潮湾截击 | 内置示例 1 张，使用上述全部 5 个定义 | [地图 v11](../../content/step48/maps/inlet.json) · [场景资产](../../examples/bundled/inlet-map.json) · [接敌回放](../specs/verification.md#contact-replay) |
+
+地图和 [inlet 包](../../examples/bundled/inlet-pack.json)随 Windows 客户端内置。现有独立包和地图仍可用于 Sim 与包兼容验证。沿用项目原创几何表现。

@@ -131,6 +131,7 @@ namespace Hxls.Player
 
         private void Hide()
         {
+            StopCatalogLoad();
             Visible = false;
             root.style.display = DisplayStyle.None;
         }
@@ -161,6 +162,7 @@ namespace Hxls.Player
 
         private void Load(StageDraft draft, DraftFile saved)
         {
+            StopCatalogLoad();
             InCatalog = false;
             root.Q("catalog").style.display = DisplayStyle.None;
             root.Q("workspace").style.display = DisplayStyle.Flex;

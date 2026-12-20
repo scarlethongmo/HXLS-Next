@@ -14,7 +14,7 @@ namespace Hxls.Player
         private IEnumerator CheckGroupEnemies()
         {
             // Fixed networks expose a second, read-only route summary in Roads.
-            yield return OpenPlan(1);
+            yield return OpenPlan("base:twinwake");
             var fixedPlan = Editor.Current;
             Tap("plan-waves");
             yield return null;
@@ -36,7 +36,7 @@ namespace Hxls.Player
             Tap("exit");
             yield return null;
 
-            yield return OpenPlan(7);
+            yield return OpenPlan("examples:skyreach");
             // Exercise the real bindings on a legacy mixed plan, including a long authored name.
             var field = root.Q<TextField>("path-name");
             string longName = T("北岸防波堤到南港灯塔的沿海巡逻路线", "Western breakwater patrol route");

@@ -26,10 +26,12 @@ namespace Hxls.Simulation
         public long? InstanceId { get; }
         public DeploymentChange? Change { get; }
         public DeploymentQuote? Quote { get; }
+        // The requested occurrence survives a successful dequeue and a rejected stale click.
+        public TriggerNotice ExpectedTrigger { get; }
 
         internal PlayerActionResult(PlayerActions source, PlayerActionKind kind, PlayerActionIssue issue,
             WaveIntel intel = null, string siteId = null, Deployment deployment = null,
-            DeploymentChange? change = null, DeploymentQuote? quote = null)
+            DeploymentChange? change = null, DeploymentQuote? quote = null, TriggerNotice expectedTrigger = null)
         {
             Source = source;
             Kind = kind;
@@ -41,6 +43,7 @@ namespace Hxls.Simulation
             InstanceId = deployment?.InstanceId;
             Change = change;
             Quote = quote;
+            ExpectedTrigger = expectedTrigger;
         }
     }
 
@@ -94,7 +97,8 @@ namespace Hxls.Simulation
         }
 
         public PlayerActionResult ConfirmTrigger(TriggerNotice expected) =>
-            new PlayerActionResult(this, PlayerActionKind.ConfirmTrigger, battle.ConfirmTrigger(this, expected));
+            new PlayerActionResult(this, PlayerActionKind.ConfirmTrigger, battle.ConfirmTrigger(this, expected),
+                expectedTrigger: expected);
 
         public PlayerActionResult AdvanceTutorial(TutorialStep expected)
         {

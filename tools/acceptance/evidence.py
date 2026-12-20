@@ -1,10 +1,12 @@
-"""Read the capture and its provenance. Schema 1/2 are archived G2 runs, 3 is current."""
+"""Read archived G2 and schema 3 runs. New captures require independent contact traces."""
 from pathlib import Path
 
 from common import (ROOT, changes, check_hash, digest, docs_only, git, load, local,
                     read, rel, require, revision, unity_only)
 from results import core_output, inspection_summary, tests
 from workflow import LEVELS, TIERS
+
+CURRENT_SCHEMA = 4
 
 
 def source(value):
@@ -36,13 +38,14 @@ def report_file(spec):
 def artifact(folder, name, report):
     path = source(folder / name)
     require(path == folder / name, f"证据不得重定向 {name}")
-    if report["Schema"] == 3:
+    if report["Schema"] >= 3:
+        require(name in report["Artifacts"], f"归档清单缺少 {name}")
         check_hash(path, report["Artifacts"][name])
     return path
 
 
 def identity(report):
-    require(report["Schema"] in (1, 2, 3) and Path(report["Tree"]).resolve() == ROOT
+    require(report["Schema"] in (1, 2, 3, CURRENT_SCHEMA) and Path(report["Tree"]).resolve() == ROOT
             and report["Branch"], "报告版本、工程或分支不符")
     for field in ("Base", "Head", "Main"):
         revision(report[field])
@@ -73,7 +76,12 @@ def original_core(path, report):
         packs = artifact(folder, "PacksCore.trace", report)
         actual = check_hash(packs, report.get("PackTraceSHA256"))
         require("Unit packs .NET trace SHA256 " + actual in read(log), "内容包轨迹与日志不符")
-    if report["Schema"] == 3:
+    if report["Schema"] >= 4 or "ContactTraceSHA256" in report or "Contact .NET trace SHA256 " in read(log):
+        contact = artifact(folder, "ContactCore.trace", report)
+        actual = check_hash(contact, report.get("ContactTraceSHA256"))
+        require(contact.stat().st_size and ("Contact .NET trace SHA256 " + actual) in read(log).splitlines(),
+                "接敌轨迹与日志不符")
+    if report["Schema"] >= 3:
         trx = artifact(folder, "core-tests.trx", report)
         require(len(tests(trx)) == parsed["Tests"], "Core 测试数与 TRX 不符")
     return log, trace
@@ -89,10 +97,11 @@ def failed_source(path, target, *, live=False):
             f"变更可能影响 Core，需要重新执行 {touched}")
     require(old["ChecksSHA256"] == target["ChecksSHA256"], "验证器版本改变")
     if live:
-        require(old["Schema"] == 3 and TIERS.index(target["Plan"]["tier"]) >= TIERS.index(old["Plan"]["tier"])
+        require(old["Schema"] == target["Schema"] and old["Schema"] >= 3
+                and TIERS.index(target["Plan"]["tier"]) >= TIERS.index(old["Plan"]["tier"])
                 and LEVELS.index(target["Level"]) >= LEVELS.index(old["Level"])
                 and (not old["Plan"]["release"] or target["Plan"]["release"]), "补验必须保留原执行范围")
-        require(old["Schema"] == 3 and old["ScriptSHA256"] == target["ScriptSHA256"]
+        require(old["ScriptSHA256"] == target["ScriptSHA256"]
                 and old["FailedAt"] in ("Test", "Build", "Smoke", "Preview", "Headless", "Studio",
                                         "English", "zh960", "en1440", "Unity")
                 and old.get("CleanAfter") is True, "新补验要求当前工具产生、在 Unity 阶段失败且收尾干净的原件")
@@ -105,22 +114,25 @@ def core_chain(path, report):
         log, trace = original_core(path, report)
         return path, log, trace
     old_path = source(local(report["OriginalFailedRun"]) / "report.json")
-    if report["Schema"] == 3:
+    if report["Schema"] >= 3:
         check_hash(old_path, report["OriginalReportSHA256"])
-    old, touched, log, trace = failed_source(old_path, report, live=report["Schema"] == 3)
+    old, touched, log, trace = failed_source(old_path, report, live=report["Schema"] >= 3)
     require(old["Head"] == report["OriginalHead"] and old["Core"] == report["Core"]
             and local(report["ReusedCore"]) == log
             and sorted(report["ChangedSinceOriginal"]) == touched, "沿用记录与实际来源或逐提交路径不符")
     sha = check_hash(log, report["CoreLogSHA256"])
-    if (path.parent / "Core.txt").exists() or report["Schema"] == 3:
+    if (path.parent / "Core.txt").exists() or report["Schema"] >= 3:
         check_hash(artifact(path.parent, "Core.txt", report), sha)
     check_hash(artifact(path.parent, "Core.trace", report), digest(trace))
     require(report["TraceSHA256"]["Core"] == digest(trace), "补验与 Core 轨迹摘要不符")
-    if report["Schema"] == 3:
+    if report["Schema"] >= 3:
         check_hash(artifact(path.parent, "core-tests.trx", report), digest(log.parent / "core-tests.trx"))
     require(old.get("PackTraceSHA256") == report.get("PackTraceSHA256"), "补验改变了内容包轨迹")
     if "PackTraceSHA256" in old:
         check_hash(artifact(path.parent, "PacksCore.trace", report), old["PackTraceSHA256"])
+    require(old.get("ContactTraceSHA256") == report.get("ContactTraceSHA256"), "补验改变了接敌轨迹")
+    if "ContactTraceSHA256" in old:
+        check_hash(artifact(path.parent, "ContactCore.trace", report), old["ContactTraceSHA256"])
     return old_path, log, trace
 
 
@@ -152,7 +164,7 @@ def history(spec, path, origin):
 
 def core_cases(spec, folder, report):
     full, display = [], []
-    if report["Schema"] == 3:
+    if report["Schema"] >= 3:
         full = tests(artifact(folder, "core-tests.trx", report))
     elif "trx" in spec:
         full = tests(source(spec["trx"]))
@@ -202,7 +214,7 @@ def read_run(spec):
                          d.get("ExtraViews", False), "ReusedCore" in d["Steps"])
     require(d["Steps"] in (expected, expected + ["Compare"]), "执行序列与报告不符")
     checks = {}
-    if d["Schema"] == 3:
+    if d["Schema"] >= 3:
         require(d["CleanAfter"] and d["Level"] == d["Plan"]["level"]
                 and d["Plan"]["head"] == d["Head"] and d["Plan"]["base"] == d["Base"],
                 "收尾状态、基线或验证级别不符")
@@ -229,6 +241,10 @@ def read_run(spec):
         if "PackTraceSHA256" in d:
             packs = artifact(path.parent, "PacksCore.trace", d)
             data["packTrace"] = dict(path=rel(packs), lines=len(read(packs).splitlines()), sha256=d["PackTraceSHA256"])
+        if "ContactTraceSHA256" in d:
+            contact = artifact(path.parent, "ContactCore.trace", d)
+            data["contactTrace"] = dict(path=rel(contact), lines=len(read(contact).splitlines()),
+                                        sha256=d["ContactTraceSHA256"])
         if not data["net"]["qualified"]:
             data["limits"].append("未提供全套 TRX，.NET 只核对" + data["net"]["basis"].removeprefix("仅"))
     if "Test" in expected:

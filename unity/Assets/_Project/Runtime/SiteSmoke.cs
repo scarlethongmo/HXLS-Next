@@ -13,9 +13,9 @@ namespace Hxls.Player
         // Exercise the same UI events as a creator, in the smoke player's isolated draft library.
         private IEnumerator CheckSites()
         {
-            IEnumerator Open(int card)
+            IEnumerator Open(string id)
             {
-                Click("map-card-" + card);
+                Click(CatalogCard(id));
                 yield return null;
                 Tap("home-edit");
                 yield return null;
@@ -37,7 +37,7 @@ namespace Hxls.Player
                     root.Q("settings").resolvedStyle.display == DisplayStyle.None, "switch to site tools");
             }
 
-            yield return Open(0);
+            yield return Open("examples:prism-bay");
             var prism = Editor.Current;
             Require(prism.Sketch.AutomaticSites && !root.Q("site-row-0").enabledSelf, "read-only suggestion");
             if (preview) yield return host.CapturePreview("studio-suggest");
@@ -58,7 +58,7 @@ namespace Hxls.Player
             Click("exit");
             yield return null;
 
-            yield return Open(1);
+            yield return Open("base:twinwake");
             var twin = Editor.Current;
             Require(root.Q("site-auto").resolvedStyle.display == DisplayStyle.None, "authored routes have no auto mode");
             Tap("site-ground");
@@ -85,7 +85,7 @@ namespace Hxls.Player
             Click("exit");
             yield return null;
 
-            yield return Open(4);
+            yield return Open("examples:tidegate");
             var original = Editor.Current;
             var gate = new MapPosition(450, 250);
             var pier = new MapPosition(450, 150);
@@ -149,7 +149,7 @@ namespace Hxls.Player
             Click("exit");
             yield return null;
             Require(!root.Q("home-play").enabledSelf && files.Read(file).Draft.Sites.Count == 0, "empty layout persisted");
-            yield return Open(0);
+            yield return Open(file);
             Require(!Editor.Current.Sketch.AutomaticSites && !Editor.Current.IsPlayable, "no regenerated stations");
             Tap("snap");
             Tap("site-ground");
@@ -163,7 +163,7 @@ namespace Hxls.Player
             Tap("save");
             Click("exit");
             yield return null;
-            yield return Open(0);
+            yield return Open(file);
             var saved = files.Read(file).Source;
             Require(!saved.Contains("range") && !saved.Contains("holdTicks") &&
                 Editor.Current.Sites[1].Kind == SiteKind.Platform && !Editor.Dirty, "positions survived reopen");

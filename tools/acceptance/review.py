@@ -53,6 +53,13 @@ def compare(before, current, renames, review):
             review.append("Moonhook 历史轨迹变化，查看首差")
         else:
             delta["trace"] = None
+        if "contactTrace" in before and "contactTrace" in current:
+            if before["contactTrace"]["sha256"] != current["contactTrace"]["sha256"]:
+                a, b = [read(local(row["contactTrace"]["path"])).splitlines() for row in (before, current)]
+                delta["contactTrace"] = first_diff(a, b) or {"bytesOnly": True}
+                review.append("接敌历史轨迹变化，查看首差")
+            else:
+                delta["contactTrace"] = None
     if "unity" in current and "unity" in before:
         delta["unity"] = case_delta(before["unity"], current["unity"])
         if delta["unity"]["removed"]:
@@ -76,7 +83,7 @@ def review_run(spec, before, jobs, limit=12, tier="auto", release=False):
     """The screen inventory, current run, previous run and impact analysis share no output files."""
     raw = load(report_file(spec))
     final = spec.get("final", raw["Head"])
-    if raw["Schema"] == 3:
+    if raw["Schema"] >= 3:
         recorded = raw["Plan"]
         if tier == "auto" or TIERS.index(tier) < TIERS.index(recorded["tier"]):
             tier = recorded["tier"]

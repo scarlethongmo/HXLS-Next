@@ -114,8 +114,10 @@ namespace Hxls.Player
                 string entry = T($"入口 {item.EntranceIndex + 1}", $"Entry {item.EntranceIndex + 1}");
                 string kind = route.IsAir ? T("空中", "Air") : T("地面", "Ground");
                 string speed = $"{enemy.Stats.MoveSpeed * 100m / UnitStats.NormalSpeed:0.##}%";
+                string block = enemy.BlockCost == 0 ? T("不可拦截", "Unblockable")
+                    : T($"阻挡占用 {enemy.BlockCost}", $"Block cost {enemy.BlockCost}");
                 string stats = T($"生命 {enemy.Stats.MaxHealth}    ·    移速 {speed}",
-                    $"HP {enemy.Stats.MaxHealth}    ·    Speed {speed}");
+                    $"HP {enemy.Stats.MaxHealth}    ·    Speed {speed}") + "    ·    " + block;
                 var label = new Label
                 {
                     name = "intel-group-" + item.GroupIndex,

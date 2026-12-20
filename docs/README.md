@@ -7,10 +7,13 @@
 | 任务或现象 | 先读 | 用什么复核 |
 | --- | --- | --- |
 | 改共享代码、引入依赖或切换工坊与战斗 | [架构决策 001–005](architecture.md) | [内容程序集](../src/Core/Content/Hxls.Content.asmdef) · [模拟程序集](../src/Core/Simulation/Hxls.Simulation.asmdef) · [开发检查](../AGENTS.md#日常维护) |
+| 规划存储、工坊、战斗界面与游戏入口的拆分 | [4.9 架构整理](roadmap.md#step49) · [目标依赖](plans/step49-architecture.md#boundaries) | [拆分顺序](plans/step49-architecture.md#sequence) · [验收](plans/step49-architecture.md#checks) · [留给 5.x 的决定](plans/step49-architecture.md#handoff) |
 | 旧图升级、保存后版本降低、导入失败 | [内容与版本](specs/content.md#formats) | [存档与诊断反例](pitfalls/README.md#storage) |
 | 道路相交、站位复用、地图能预览却不能开战 | [图的三层判断](specs/content.md#validation) | [地图对象与出兵](knowledge/cards.md#references) · [错绑与失效](pitfalls/README.md#rebind) |
 | 加敌种、改波次或排查空中单位 | [编排约定](specs/content.md#schedule) | [同图对照](knowledge/history.md#maps) |
 | 攻击差一帧、收入差一步、换防后误命中 | [战斗和交易](specs/battle.md#trade) | [找到首差](knowledge/cards.md#replay) |
+| 已被拦住却不交战、阵亡后仍能撤回，或要规划新的攻击判定 | [4.8 修复与优化](roadmap.md#step48) · [战斗逻辑清单](plans/step48-repairs.md#logic) | [两个反例](pitfalls/README.md#step48-combat) · [验收矩阵](plans/step48-repairs.md#checks) |
+| 多人如何占位、邻路是否拦得住、定点攻击落地打到谁 | [接敌与区域规则](specs/battle.md#contact) · [单位包 v2](specs/unit-packs.md#combat-v2) | [潮湾截击练习](creator-guide.md#inlet) · [双端回放](specs/verification.md#contact-replay) |
 | 敌情、按钮、暂停、重置或旧回调 | [操作来源](specs/battle.md#actions) | [界面与输入反例](pitfalls/README.md#input) |
 | 设置教学、定位待修项或重绑站位 | [配置步骤](creator-guide.md#author-tutorial) · [v9 约定](specs/content.md#tutorial-map) | [图内目标与当局进度](architecture.md#authored-tutorial) · [同名重建](pitfalls/README.md#rebind) |
 | 判断是教学卡住还是对局已结束 | [教学验收](specs/battle.md#tutorial) | [双暂停与收尾](knowledge/cards.md#clock) |

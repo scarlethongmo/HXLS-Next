@@ -1,8 +1,10 @@
 # HXLS Next
 
-一个面向玩家创作的 3D 策略塔防原型。使用 Unity 6.3 LTS 的独立工程，离线运行。工坊首页可直接试玩十一张地图，包括折光湾、双汐汇流、Tideway、灯塔湾、潮闸、钟楼港、叠浪堤、掠风港、弦月岬、码头演练和雾灯桥。
+一个面向玩家创作的 3D 策略塔防原型。使用 Unity 6.3 LTS 的独立工程，离线运行。工坊首页可直接试玩 11 张地图，包括折光湾、双汐汇流、Tideway、潮湾截击、潮闸、钟楼港、叠浪堤、掠风港、弦月岬、码头演练和雾灯桥。灯塔湾作为独立的导入练习提供。
 
-在 **关卡工坊 → 单位图鉴** 查看四种内置守方和四种内置敌人。用[两个原创内容包](docs/creator-guide.md#unit-packs)添加两名守方、两种浅滩艇，再导入[浅滩守桥](content/step47/maps/jetty-shoal.json)试玩。
+在 **关卡工坊 → 单位图鉴** 查看基础单位、潮湾截击配套单位及已安装的单位包。用[两个原创内容包](docs/creator-guide.md#unit-packs)添加两名守方、两种浅滩艇，再导入[浅滩守桥](content/step47/maps/jetty-shoal.json)试玩。
+
+在 **关卡工坊 → 示例关卡 → 潮湾截击** 直接试玩 4.8 的战斗规则。按[试玩步骤](docs/creator-guide.md#inlet)观察卫士如何同时拦住两艘船、重舟如何补位，以及穿行艇离开后炮击落到谁身上。
 
 要试战斗触发器，选 [雾灯桥](docs/creator-guide.md#author-triggers)，在桥上放决斗员，开战后确认提示，观察首次拦截的高亮。选 **编辑副本 → 触发器** 可修改条件、顺序和提示。
 
@@ -88,6 +90,19 @@
 试试把两座信标放在从上数第三排、从左数第四格和第七格。对应工坊的 D3 和 G3，索引 21 和 24，能无损过关。
 
 ## 本地验证
+
+单独检查地图或复查战斗，可以先在仓库根目录运行以下命令。
+
+```powershell
+dotnet run -c Release --project tools/Sim -- examples/tidegate.json --preflight
+dotnet run -c Release --project tools/Sim -- examples/tidegate.json --max-steps 1200 gate=base:guard tower=base:watch
+dotnet run -c Release --project tools/Sim -- content/step47/maps/jetty-shoal.json --packs content/step47/packs --trace --include-inputs platform1=jetty:lamp ground1=jetty:guard
+dotnet run -c Release --project tools/Sim -- content/step48/maps/inlet.json --packs content/step48/packs --trace gate=inlet:warden tower=inlet:burst
+```
+
+`--preflight` 按工坊的 UTF-8 和 64 KiB 限制检查文件，输出可读、可编辑与可开战状态。可编辑的半成品也返回 0。`--validate` 沿用完整关卡的语义校验。两者都不写入草稿目录，也不检查目标目录的文件冲突。
+
+模拟默认最多走 1,000,000 步，`--max-steps` 可设正整数上限。胜、败、输入错误、未完成的退出码依次为 0、1、2、3。最后一步刚好结束仍算胜败。未完成时在标准错误输出当前步、暂停来源、剩余敌人、占位和攻击阶段。`--trace` 保留原战斗轨迹，可在它后面加 `--include-inputs` 同时输出以 `HXLS_TRIGGER` 开头的[提示匹配和确认记录](docs/specs/verification.md#pack-replay)。
 
 集成时从[分级验收与并行核收](docs/specs/acceptance.md)选择组合链。`python -B tools/acceptance --help` 可查看计划、角色核收、执行与证据比对入口。以下单项命令可独立使用。
 

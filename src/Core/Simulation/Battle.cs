@@ -36,6 +36,10 @@ namespace Hxls.Simulation
             economy = new BattleEconomy(map.Rules, map.Catalog);
             ground = FilterRoster(SiteKind.Ground);
             platforms = FilterRoster(SiteKind.Platform);
+            // Choose the rule once. Buying or removing a distant guard cannot
+            // change how a contested point is resolved elsewhere on the map.
+            foreach (var unit in ground)
+                if (unit.BlockRange > 0) { spatialRules = true; break; }
             Health = map.Health;
             deployments = new Deployment[map.Network?.Sites.Count ?? map.Width * map.Height];
             if (map.Network != null)
@@ -100,6 +104,7 @@ namespace Hxls.Simulation
                     if (runner.Target != null) runner.EndAttack();
                 deploymentOrder.Clear();
                 runners.Clear();
+                contacts.Clear();
                 economy.Reset();
                 State = Phase.Planning;
                 playerPaused = false;
@@ -129,11 +134,12 @@ namespace Hxls.Simulation
                 else if (Spawned < Map.WaveSize && Tick % Map.SpawnInterval == 0)
                     Spawn(new Runner(++lastInstance, ++Spawned, EnemyCatalog.Raider, CellCenter(Map.Route[0])));
 
+                RefreshContacts();
                 foreach (int slot in deploymentOrder) Act(deployments[slot]);
                 foreach (var runner in runners)
                     if (runner.Life > 0) Act(runner);
                 ClearCasualties();
-                foreach (var runner in runners) Move(runner);
+                MoveRunners();
                 for (int i = runners.Count - 1; i >= 0; i--)
                     if (Finished(runners[i]))
                     {

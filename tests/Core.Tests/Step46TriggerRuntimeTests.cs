@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using Hxls.Content;
 using Hxls.Simulation;
+using Hxls.Verification;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
@@ -22,6 +23,65 @@ namespace Hxls.Tests
 
         private static TriggerRule Rule(string id, TriggerEvent kind, string site = null, bool pause = true) =>
             new TriggerRule(id, kind, site, "Notice " + id, pause, site != null);
+
+        [Test]
+        public void InputEvidenceDistinguishesThreeIdenticalNonPausingReplays()
+        {
+            var map = Map(Source(), Rule("hint", TriggerEvent.Started, pause: false));
+            (string frames, List<string> inputs) Run(int when)
+            {
+                var b = new Battle(map);
+                var frames = new StringWriter();
+                var inputs = new List<string>();
+                var trace = new MoonhookTrace(b, frames, inputs.Add);
+                b.Start();
+                trace.Frame();
+                for (int step = 0; step < 1000 && b.State == Phase.Running; step++)
+                {
+                    if (b.Tick == when) trace.Input(b.Actions.ConfirmTrigger(b.PendingTrigger));
+                    b.Step();
+                    trace.Frame();
+                }
+                Assert.That(b.State, Is.Not.EqualTo(Phase.Running));
+                Assert.That(b.PendingTriggerCount, Is.Zero);
+                Assert.That(b.TriggerHistory.Count, Is.EqualTo(1));
+                return (frames.ToString(), inputs);
+            }
+
+            var now = Run(0);
+            var later = Run(30);
+            var none = Run(-1);
+            Assert.That(now.frames, Is.EqualTo(later.frames));
+            Assert.That(now.frames, Is.EqualTo(none.frames));
+            Assert.That(none.inputs, Is.EqualTo(now.inputs.Take(1)));
+            Assert.That(later.inputs[0], Is.EqualTo(now.inputs[0]));
+            Assert.That(now.inputs[1], Does.Contain("confirm issue=None").And.Contain("tick=0 pending=0"));
+            Assert.That(later.inputs[1], Does.Contain("tick=30 pending=0"));
+        }
+
+        [Test]
+        public void TriggerInputsKeepTheRequestedOccurrenceAndPauseSourcesAcrossReset()
+        {
+            var b = new Battle(Map(Source(), Rule("stop", TriggerEvent.Started)));
+            var inputs = new List<string>();
+            var trace = new MoonhookTrace(b, new StringWriter(), inputs.Add);
+            var old = b.Actions;
+            b.Start();
+            trace.Frame();
+            var notice = b.PendingTrigger;
+            b.Reset();
+            b.Start();
+            trace.Frame();
+            b.SetPaused(true);
+            var stale = old.ConfirmTrigger(notice);
+            Assert.That(stale.ExpectedTrigger, Is.SameAs(notice));
+            trace.Input(stale);
+            trace.Input(b.Actions.ConfirmTrigger(notice));
+            trace.Input(b.Actions.ConfirmTrigger(b.PendingTrigger));
+            Assert.That(inputs[2], Does.Contain("run=2 confirm issue=StaleRun current=False rule=stop"));
+            Assert.That(inputs[3], Does.Contain("issue=WrongTarget current=True").And.Contain("player=True lesson=False stage=True"));
+            Assert.That(inputs[4], Does.Contain("issue=None").And.Contain("player=True lesson=False stage=False"));
+        }
 
         [Test]
         public void TradeWhilePausedCommitsOnceAndConfirmOnlyReleasesItsOwnPause()

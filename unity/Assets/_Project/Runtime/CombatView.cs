@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Hxls.Content;
 using Hxls.Simulation;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -68,6 +69,13 @@ namespace Hxls.Player
         private void PaintCombat(MeshGenerationContext context)
         {
             var pen = context.painter2D;
+            // Keep the translucent area behind impacts, health bars and charge indicators.
+            foreach (int slot in battle.DeploymentOrder)
+            {
+                var post = battle.DeploymentAt(slot);
+                if (post.Attack == AttackPhase.Windup && post.AimPoint is MapPosition point)
+                    PaintImpactArea(pen, AimCenter(point), post.Unit.AreaRadius);
+            }
             foreach (var hit in impacts)
             {
                 int age = battle.Tick - hit.Tick;
@@ -98,18 +106,65 @@ namespace Hxls.Player
             var color = ally ? StudioArt.Mint : StudioArt.Coral;
             float width = Mathf.Clamp(PixelsPerTile * .54f, 16, 36);
             float offset = Mathf.Max(12, PixelsPerTile * (ally ? .31f : .38f));
-            // Opposite edges keep both bars readable during a ground duel.
-            var start = center + new Vector2(-width / 2, actor is Runner r && r.HeldAt >= 0 ? offset : -offset);
+            // Stacked opponents keep their real world positions. Separate their
+            // bars in screen space and mark an opponent hidden by a guard.
+            float bar = -offset;
+            if (actor is Runner held && held.HeldAt >= 0)
+            {
+                bar = offset;
+                var guard = battle.DeploymentAt(held.HeldAt);
+                if (guard.Unit.BlockCapacity > 1 || guard.Unit.BlockRange > 0)
+                {
+                    if ((CenterOf(guard) - center).sqrMagnitude < width * width)
+                    {
+                        StudioArt.Dot(pen, Ink, center, 6);
+                        StudioArt.Dot(pen, color, center, 4);
+                    }
+                    for (int i = 0; i < guard.Occupants.Count && guard.Occupants[i] != held; i++)
+                    {
+                        Vector2 delta = CenterOf(guard.Occupants[i]) - center;
+                        if (Mathf.Abs(delta.x) < width && Mathf.Abs(delta.y) < 9) bar += 9;
+                    }
+                }
+            }
+            var start = center + new Vector2(-width / 2, bar);
             StudioArt.Line(pen, Ink, 7, start, start + Vector2.right * width);
             StudioArt.Line(pen, color, 3, start, start + Vector2.right * (width * actor.HealthRatio));
-            if (actor.Attack != AttackPhase.Windup || actor.Target == null) return;
-
-            var aim = CenterOf(actor.Target);
+            if (actor.Attack != AttackPhase.Windup) return;
+            Vector2 aim;
+            if (actor.AimPoint is MapPosition point) aim = Project(AimCenter(point));
+            else if (actor.Target != null) aim = CenterOf(actor.Target);
+            else return;
             var flash = ally ? StudioArt.Gold : StudioArt.Warning;
             float charge = 1 - (actor.ImpactTick - battle.Tick) / (float)actor.Stats.WindupTicks;
             StudioArt.Line(pen, flash, 1, center, aim);
             StudioArt.Dot(pen, flash, center, 3 + 5 * charge);
             StudioArt.Dot(pen, Color.white, center, 2 + 2 * charge);
+        }
+
+        private Vector3 AimCenter(MapPosition point) => World(point) + .11f * Vector3.up;
+
+        private void PaintImpactArea(Painter2D pen, Vector3 at, int radius)
+        {
+            // Project the fixed battle-plane disk, even if its original target is gone.
+            Vector2 center = Project(at);
+            float scale = radius / (float)MapPosition.Scale;
+            Vector2 x = Project(at + scale * Vector3.right) - center;
+            Vector2 z = Project(at + scale * Vector3.forward) - center;
+            pen.BeginPath();
+            pen.MoveTo(center + x);
+            for (int i = 1; i < 48; i++)
+            {
+                float angle = 2 * Mathf.PI * i / 48;
+                pen.LineTo(center + x * Mathf.Cos(angle) + z * Mathf.Sin(angle));
+            }
+            pen.ClosePath();
+            pen.fillColor = new Color32(255, 207, 116, 35);
+            pen.Fill();
+            pen.lineWidth = 1.5f;
+            pen.strokeColor = StudioArt.Gold;
+            pen.Stroke();
+            StudioArt.Dot(pen, StudioArt.Gold, center, 2);
         }
     }
 }

@@ -215,14 +215,16 @@ namespace Hxls.Player
         {
             highlight.gameObject.SetActive(slot >= 0);
             var unit = preview ?? battle.UnitAt(slot);
-            bool show = slot >= 0 && map.Network.Sites[slot].Kind == SiteKind.Platform &&
+            bool tower = slot >= 0 && map.Network.Sites[slot].Kind == SiteKind.Platform &&
                 unit?.Role == DefenderRole.Tower;
+            bool show = tower || (slot >= 0 && unit?.Role == DefenderRole.Duelist && unit.BlockRange > 0);
             reach.gameObject.SetActive(show);
             if (slot < 0) return;
             highlight.position = Placement(slot);
             if (!show) return;
             reach.position = World(map.Network.SitePosition(slot)) + Vector3.up * .11f;
-            float radius = unit.Range / (float)MapPosition.Scale;
+            // The ring shows the authored range. Each approaching enemy adds its own body radius.
+            float radius = (tower ? unit.Range : unit.BlockRange) / (float)MapPosition.Scale;
             reach.localScale = new Vector3(radius, 1, radius);
         }
     }

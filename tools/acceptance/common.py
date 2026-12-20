@@ -97,6 +97,6 @@ def unity_only(paths):
     # These files are also compiled into .NET projects.
     return bool(paths) and all(
         (p.startswith("unity/Assets/_Project/") or p == "tools/unity.ps1" or docs_only(p))
-        and not p.removesuffix(".meta").endswith(("/MoonhookTrace.cs", "/PackFiles.cs", "/InstalledPacks.cs",
+        and not p.removesuffix(".meta").endswith(("/MoonhookTrace.cs", "/PackFiles.cs", "/InstalledPacks.cs", "/DraftText.cs",
                                                    ".asmdef", ".asmref")) for p in paths
     )

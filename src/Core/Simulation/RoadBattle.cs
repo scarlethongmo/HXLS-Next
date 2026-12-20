@@ -43,14 +43,41 @@ namespace Hxls.Simulation
             }
         }
 
-        private static void Release(Deployment defender)
+        private void Release(Deployment defender)
         {
-            var held = defender.Occupant;
-            if (held == null) return;
-            held.HeldAt = -1;
-            defender.Occupant = null;
+            for (int i = defender.Occupants.Count - 1; i >= 0; i--) Release(defender, defender.Occupants[i]);
+        }
+
+        private void Release(Deployment defender, Runner held)
+        {
+            defender.Drop(held);
+            if (spatialRules && held.Life > 0)
+            {
+                held.Releases ??= new Runner.ReleaseBand[deployments.Length];
+                int range = defender.Unit.BlockRange;
+                held.Releases[defender.Slot] = new Runner.ReleaseBand
+                {
+                    FromPoint = range == 0,
+                    Center = defender.Position,
+                    Radius = range > 0 ? range + held.Stats.CollisionRadius : 0,
+                    FarthestSquared = held.Position.DistanceSquared(defender.Position),
+                    ExitAt = int.MaxValue
+                };
+            }
             if (held.Target == defender) held.EndAttack();
             if (defender.Target == held) defender.EndAttack();
+        }
+
+        private void Bind(Deployment defender, Runner unit)
+        {
+            bool first = defender.Occupants.Count == 0;
+            defender.Hold(unit);
+            bool duel = defender.Unit.Role == DefenderRole.Duelist;
+            unit.ReleaseTick = duel ? int.MaxValue : Tick + defender.Unit.HoldTicks + 1;
+            // Acquiring another opponent must never restart an existing windup.
+            if (duel && first) defender.PrepareDuel(Tick);
+            Blocks++;
+            RecordFact(BattleFactKind.Blocked, Tick + 1, defender, unit);
         }
 
         private int FinishProgress(Runner runner) =>
@@ -58,7 +85,7 @@ namespace Hxls.Simulation
 
         private bool Finished(Runner runner) => runner.ScaledProgress >= FinishProgress(runner);
 
-        private void Move(Runner unit)
+        private void Move(Runner unit, bool checkStops)
         {
             unit.PreviousPosition = unit.Position;
             unit.LastAdvance = 0;
@@ -66,7 +93,7 @@ namespace Hxls.Simulation
 
             int before = unit.ScaledProgress;
             unit.ScaledProgress = Math.Min(before + unit.Stats.MoveSpeed, FinishProgress(unit));
-            if (unit.Route != null && !unit.Airborne) Intercept(unit);
+            if (unit.Route != null && !unit.Airborne && checkStops) Intercept(unit);
             unit.LastAdvance = unit.ScaledProgress - before;
             int distance = unit.ScaledProgress / Map.TravelTicks;
             unit.Position = unit.Route?.PositionAt(distance, unit.Lateral) ?? GridPosition(distance);
@@ -81,16 +108,10 @@ namespace Hxls.Simulation
             {
                 var stop = unit.Stops[unit.NextStop++];
                 var defender = deployments[stop.Site];
-                if (defender == null || defender.Occupant != null) continue;
+                if (defender == null || !defender.CanBlock(unit)) continue;
                 // The authored stop pins the exact arc distance, consuming this move.
                 unit.ScaledProgress = stop.Distance * Map.TravelTicks;
-                defender.Occupant = unit;
-                unit.HeldAt = stop.Site;
-                unit.ReleaseTick = defender.Unit.Role == DefenderRole.Duelist
-                    ? int.MaxValue : Tick + defender.Unit.HoldTicks + 1;
-                if (defender.Unit.Role == DefenderRole.Duelist) defender.PrepareDuel(Tick);
-                Blocks++;
-                RecordFact(BattleFactKind.Blocked, Tick + 1, defender, unit);
+                Bind(defender, unit);
                 break;
             }
         }

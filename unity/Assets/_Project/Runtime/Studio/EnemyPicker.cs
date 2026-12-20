@@ -121,6 +121,9 @@ namespace Hxls.Player
                 $"HP {s.MaxHealth}     {attack}     Speed {speed}");
             geometry.text = (s.CanAttack ? T("射程 ", "Range ") + Tiles(s.AttackRange) + "   ·   " : "")
                 + T("半径 ", "Radius ") + radius;
+            if (external)
+                geometry.text += "\n" + (enemy.BlockCost == 0 ? T("不可拦截", "Unblockable")
+                    : T($"阻挡占用 {enemy.BlockCost}", $"Block cost {enemy.BlockCost}"));
             if (!s.CanAttack && !s.IsAir)
                 timing.text = T("地面单位，不发动攻击。", "Ground unit. Does not attack.");
             else if (!s.CanAttack)

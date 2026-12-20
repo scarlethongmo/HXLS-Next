@@ -23,7 +23,7 @@ namespace Hxls.Player
             File.Copy(sample, import);
             Click("home-refresh");
             Click("dir-all");
-            Click("map-card-0");
+            Click(CatalogCard(Path.GetFileName(import)));
             yield return null;
             yield return null;
             Require(root.Q("home-play").enabledSelf &&
@@ -37,7 +37,7 @@ namespace Hxls.Player
             File.Delete(import);
             Click("home-refresh");
             Click("dir-samples");
-            Click("map-card-0");
+            Click(CatalogCard("examples:prism-bay"));
             yield return null;
             Require(host.Studio.InCatalog && !files.Files().Any(), "authoring returns to examples");
             Debug.Log("HXLS_AUTHORED Passed income=30 block=163 victory=352");
@@ -45,7 +45,7 @@ namespace Hxls.Player
 
         private IEnumerator ConfigureDrill()
         {
-            Click("map-card-9");
+            Click(CatalogCard("examples:quay-drill"));
             Click("home-edit");
             yield return null;
             Require(Editor.Current.Tutorial == null, "unconfigured Quay copy");
@@ -69,7 +69,7 @@ namespace Hxls.Player
             Click("exit");
             Click("home-refresh");
             Click("dir-all");
-            Click("map-card-0");
+            Click(CatalogCard(copy));
             yield return null;
             Require(!root.Q("home-play").enabledSelf && root.Q<Label>("home-stats").text.Contains("tutorial.ground"),
                 "catalog blocks incomplete plan");
@@ -296,7 +296,7 @@ namespace Hxls.Player
             File.WriteAllText(path, enlarged.Current.ToJson());
             Click("home-refresh");
             Click("dir-all");
-            Click("map-card-0");
+            Click(CatalogCard(Path.GetFileName(path)));
             yield return null;
             Click("home-play");
             yield return null;

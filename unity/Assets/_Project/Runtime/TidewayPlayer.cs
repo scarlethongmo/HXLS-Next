@@ -16,7 +16,8 @@ namespace Hxls.Player
     {
         [SerializeField] private TextAsset stage;
         [SerializeField] private TextAsset twinwake;
-        [SerializeField] private TextAsset prism, lantern, tidegate, bellport, breakwater, skyreach, moonhook, quayDrill, triggerBridge;
+        [SerializeField] private TextAsset prism, tidegate, bellport, breakwater, skyreach, moonhook, quayDrill, triggerBridge;
+        [SerializeField] private TextAsset inlet, inletPack;
         [SerializeField] private Material surface;
         [SerializeField] private Camera view;
         private Battle battle, suspended;
@@ -76,13 +77,13 @@ namespace Hxls.Player
             if (english) PlayerText.Configure(root, true);
             string storage = studioSmoke || smoke ? Path.Combine(Application.temporaryCachePath,
                 "hx-studio-" + Guid.NewGuid().ToString("N")) : Application.persistentDataPath;
-            var library = new DraftLibrary(storage, Path.GetDirectoryName(Application.dataPath));
+            var library = new DraftLibrary(storage, Path.GetDirectoryName(Application.dataPath), inletPack.text);
             StageDraft Read(TextAsset asset) => StageDraft.Parse(asset.text, library.Packs.Catalog);
             var quay = Read(quayDrill);
             InitializeHud(root.Q("battle"), quay);
             var sample = Read(stage);
             Studio = new StageStudio(root.Q("studio"), sample, Read(twinwake), Read(prism), library, ResumeGame,
-                StartTrial, Read(lantern), Read(tidegate), Read(bellport), Read(breakwater), Read(skyreach),
+                StartTrial, Read(inlet), Read(tidegate), Read(bellport), Read(breakwater), Read(skyreach),
                 Read(moonhook), quay, Read(triggerBridge));
             Attach(new Battle(new Stage(sample)));
             if (studioSmoke)
@@ -481,12 +482,23 @@ namespace Hxls.Player
             {
                 int oldBalance = battle.Balance;
                 int? oldLife = battle.DeploymentAt(loadout.Selected)?.Life;
+                int? oldBlockUsed = battle.DeploymentAt(loadout.Selected)?.BlockUsed;
                 int oldHealth = battle.Health, oldKills = battle.Defeated, oldSpawned = battle.Spawned;
                 int oldBlocks = battle.Blocks, oldWave = battle.WaveIndex;
                 debt += ticks * multiplier;
                 while (debt >= 1 && battle.State == Phase.Running && !battle.IsPaused)
                 {
-                    battle.Step();
+                    int before = battle.Tick;
+                    try { battle.Step(); }
+                    catch when (battle.Tick > before)
+                    {
+                        // Observer errors are reported after commit. Consume that step
+                        // once, including any pause it raised, before reporting it.
+                        debt = battle.IsPaused || battle.State != Phase.Running ? 0 : debt - 1;
+                        if (battle.State != Phase.Running) buttons.CancelGestures();
+                        SyncTrade();
+                        throw;
+                    }
                     debt--;
                 }
                 if (battle.State != Phase.Running) buttons.CancelGestures();
@@ -495,6 +507,7 @@ namespace Hxls.Player
                     battle.State != Phase.Running || oldHealth != battle.Health ||
                     oldKills != battle.Defeated || oldSpawned != battle.Spawned || oldBalance != battle.Balance ||
                     oldLife != battle.DeploymentAt(loadout.Selected)?.Life || oldBlocks != battle.Blocks ||
+                    oldBlockUsed != battle.DeploymentAt(loadout.Selected)?.BlockUsed ||
                     oldWave != battle.WaveIndex)) Refresh();
                 else ShowIncome();
             }

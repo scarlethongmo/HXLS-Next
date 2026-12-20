@@ -101,7 +101,7 @@ namespace Hxls.Player
             {
                 foreach (var enemy in catalog.Enemies)
                     if (onGround == null || onGround == !enemy.Stats.IsAir)
-                        Entry(enemy.Id, T(enemy.NameZh, enemy.NameEn), enemy.Stats, null, enemy.GroupId);
+                        Entry(enemy.Id, T(enemy.NameZh, enemy.NameEn), enemy.Stats, null, enemy);
             }
             else
             {
@@ -119,7 +119,7 @@ namespace Hxls.Player
             count.text = T($"共 {total} 个单位", total == 1 ? "1 unit" : $"{total} units");
             if (total == 0) card.Add(Text("note", T("没有匹配的单位", "No matching units")));
 
-            void Entry(string id, string name, UnitStats stats, DefenderDefinition unit, string group = null)
+            void Entry(string id, string name, UnitStats stats, DefenderDefinition unit, EnemyDefinition enemy = null)
             {
                 var button = new Button { name = "ul46-entry-" + id, userData = id };
                 button.AddToClassList("ul46-entry");
@@ -142,17 +142,20 @@ namespace Hxls.Player
                     selected?.RemoveFromClassList("ul46-active");
                     selected = button;
                     selected.AddToClassList("ul46-active");
-                    Show(id, name, kind, stats, unit, group);
+                    Show(id, name, kind, stats, unit, enemy);
                 }
             }
         }
 
-        private static string Targets(UnitStats stats, DefenderDefinition unit)
+        private static string Targets(UnitStats stats, DefenderDefinition unit, EnemyDefinition enemy)
         {
             if (!stats.CanAttack) return T("无（不攻击）", "None (unarmed)");
             if (unit == null)
                 return stats.IsAir ? T("射程内最近的守方", "Nearest defender in range")
+                    : enemy.BlockCost == 0 ? T("无法被拦截，没有近战目标", "No blocker to engage")
                     : T("拦住自己的守方", "Own blocker");
+            if (unit.AreaRadius > 0) return T("生效时重选圈内全部地面与空中敌人", "All ground and air enemies inside at impact");
+            if (unit.BlockCapacity > 1) return T("每次攻击一名被拦截的敌人", "One blocked enemy per strike");
             return unit.Kind == DefenderKind.Tower ? T("地面和空中敌人", "Ground and air enemies")
                 : T("拦住的地面敌人", "Blocked ground enemy");
         }
@@ -161,7 +164,7 @@ namespace Hxls.Player
         private static string Tiles(int value) => (value / (decimal)MapPosition.Scale).ToString("0.##") +
             T(" 格", value == MapPosition.Scale ? " tile" : " tiles");
 
-        private void Show(string id, string name, string kind, UnitStats stats, DefenderDefinition unit, string group)
+        private void Show(string id, string name, string kind, UnitStats stats, DefenderDefinition unit, EnemyDefinition enemy)
         {
             card.Clear();
             card.scrollOffset = Vector2.zero;
@@ -172,8 +175,8 @@ namespace Hxls.Player
             header.Add(identity);
             identity.Add(Text("headline", name));
             identity.Add(Text("id", id));
-            if (group != null && !id.StartsWith("base:", StringComparison.Ordinal))
-                identity.Add(Text("group", T("展示组  ·  ", "Group  ·  ") + group));
+            if (enemy != null && !id.StartsWith("base:", StringComparison.Ordinal))
+                identity.Add(Text("group", T("展示组  ·  ", "Group  ·  ") + enemy.GroupId));
             var grid = Box("grid");
             card.Add(grid);
             string na = T("不适用", "N/A");
@@ -184,31 +187,46 @@ namespace Hxls.Player
                 + (stats.AttackRange == 0 ? T("（接触）", " (contact)") : ""));
             Field("interval", T("攻击间隔", "Interval"), stats.CanAttack ? Ticks(stats.AttackIntervalTicks) : na);
             Field("windup", T("攻击前摇", "Windup"), stats.CanAttack ? Ticks(stats.WindupTicks) : na);
+            string rule = null;
             if (unit != null)
             {
                 Field("terrain", T("部署位置", "Deployment"), kind);
                 Field("cost", T("部署费用", "Cost"), unit.Price + T(" 点", " funds"));
+                string capacity = T($"容量 {unit.BlockCapacity}", $"Capacity {unit.BlockCapacity}");
+                string limit = unit.BlockCapacity == 1 ? T("1 人", "1 foe") : capacity;
                 Field("block", T("拦截", "Blocking"), unit.Kind switch
                 {
-                    DefenderKind.Trap => T("1 人 · ", "1 foe · ") + Ticks(unit.HoldTicks),
-                    DefenderKind.Duelist => T("1 人 · 决斗", "1 foe · duel"),
+                    DefenderKind.Trap => limit + " · " + Ticks(unit.HoldTicks),
+                    DefenderKind.Duelist => limit + T(" · 决斗", " · duel"),
                     DefenderKind.Tower => T("不拦截", "None"),
                     _ => T("未知", "Unknown")
                 });
+                if (unit.BlockCapacity > 0)
+                    rule = capacity + "  ·  " + (unit.BlockRange == 0
+                        ? T("仅在道路拦截点接敌。", "Intercepts at the road stop only.")
+                        : T($"阻挡范围 {Tiles(unit.BlockRange)}，另加敌人半径。", $"Block range {Tiles(unit.BlockRange)} plus enemy radius."));
+                else if (unit.AreaRadius > 0)
+                    rule = T($"起手固定落点，半径 {Tiles(unit.AreaRadius)}。敌人中心在圈内或边界即命中。",
+                        $"Aim locks at windup. Radius {Tiles(unit.AreaRadius)}. Enemy centers on the edge count.");
             }
             else
             {
                 Field("movement", T("通行方式", "Movement"), kind);
                 Field("speed", T("相对移速", "Base speed"), $"{stats.MoveSpeed * 100m / UnitStats.NormalSpeed:0.##}%");
-                Field("blockable", T("可被拦截", "Blockable"), stats.IsAir ? T("否", "No") : T("是", "Yes"));
+                Field("blockable", T("可被拦截", "Blockable"), enemy.BlockCost == 0 ? T("否", "No") : T("是", "Yes"));
+                rule = enemy.BlockCost == 0 ? T("阻挡占用 0  ·  不可拦截。", "Block cost 0  ·  Cannot be stopped.")
+                    : T($"阻挡占用 {enemy.BlockCost}  ·  剩余容量不足时通过。", $"Block cost {enemy.BlockCost}  ·  Passes if too little capacity remains.");
             }
 
             var target = Box("target");
             card.Add(target);
             target.Add(Text("muted", T("攻击目标", "Targets")));
-            target.Add(Text("targets", Targets(stats, unit)));
-            card.Add(Text("note", T($"每秒 {UnitStats.TicksPerSecond} 帧。攻击间隔从起手算起，已包含前摇。",
-                $"{UnitStats.TicksPerSecond} ticks per second. The interval between attack starts includes windup.")));
+            target.Add(Text("targets", Targets(stats, unit, enemy)));
+            var timing = T($"每秒 {UnitStats.TicksPerSecond} 帧。攻击间隔从起手算起，已包含前摇。",
+                $"{UnitStats.TicksPerSecond} ticks per second. The interval between attack starts includes windup.");
+            var note = Text("note", rule == null ? timing : rule + "\n" + timing);
+            note.name = "ul48-rule";
+            card.Add(note);
 
             void Field(string key, string title, string value)
             {

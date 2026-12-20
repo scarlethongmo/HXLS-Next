@@ -8,9 +8,24 @@ namespace Hxls.Content
     {
         private const int MaxPacks = 16;
 
-        public static IReadOnlyList<PackDefinition> Resolve(IEnumerable<PackText> sources,
+        public static IReadOnlyList<PackDefinition> Resolve(IEnumerable<PackText> sources, PackText bundled,
             out IReadOnlyList<PackIssue> issues)
         {
+            PackDefinition release = null;
+            if (bundled != null)
+            {
+                try
+                {
+                    var root = PackJson.Read(bundled.Json, out var bytes);
+                    release = new PackDefinition(bundled, root, PackDefinition.PackageId(root), bytes);
+                    if (release.Dependencies.Count != 0)
+                        throw new ArgumentException("The bundled package must be self-contained.", nameof(bundled));
+                }
+                catch (PackError error)
+                {
+                    throw new ArgumentException($"Invalid bundled package at {error.FieldPath}.", nameof(bundled), error);
+                }
+            }
             var files = sources.Take(MaxPacks + 1).ToArray();
             if (files.Length > MaxPacks)
             {
@@ -18,18 +33,27 @@ namespace Hxls.Content
                 {
                     new PackIssue("", "PackLimit", "$", $"At most {MaxPacks} packages are allowed.")
                 });
-                return Array.Empty<PackDefinition>();
+                return release == null ? Array.Empty<PackDefinition>() : new[] { release };
             }
 
             var problems = new List<PackIssue>();
             var claims = new List<(string Id, string Label)>();
             var candidates = new List<PackDefinition>();
+            if (release != null) candidates.Add(release);
             foreach (var source in files)
             {
                 try
                 {
                     var root = PackJson.Read(source?.Json, out var bytes);
                     string id = PackDefinition.PackageId(root);
+                    if (release?.Reference.Id == id)
+                    {
+                        var copy = new PackDefinition(source, root, id, bytes);
+                        if (copy.Reference.Sha256 != release.Reference.Sha256)
+                            problems.Add(new PackIssue(source.Label, "BundledPackageConflict", "id",
+                                $"The client already includes {id}. This copy has different content."));
+                        continue;
+                    }
                     // A second provider cannot win a name by failing a later check.
                     claims.Add((id, source.Label));
                     candidates.Add(new PackDefinition(source, root, id, bytes));

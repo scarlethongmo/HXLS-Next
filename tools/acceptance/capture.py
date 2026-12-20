@@ -13,10 +13,10 @@ import sys
 import time
 
 from common import (LOCAL, ROOT, check_hash, digest, docs_only, git, local, read, rel, require)
-from evidence import failed_source, steps_for
+from evidence import CURRENT_SCHEMA, failed_source, steps_for
 from reporting import directory
 from results import core_output, inspection_summary, tests
-from traces import inspect_views, previews, same_rows
+from traces import contact_replay, inspect_views, previews, same_rows
 from workflow import registered
 from workspace import assert_state, build_hashes, preflight, unlinked
 
@@ -63,7 +63,7 @@ def prepare(proposal, branch, reuse=None, sha=None):
     tools = Path(__file__).parent
     inputs = sorted(tools.glob("*.py")) + [ROOT / "tools/check.ps1"]
     version = hashlib.sha256("".join(digest(p) for p in inputs).encode()).hexdigest().upper()
-    report = {"Schema": 3, "Tree": str(ROOT), "Branch": branch, "Head": proposal["head"],
+    report = {"Schema": CURRENT_SCHEMA, "Tree": str(ROOT), "Branch": branch, "Head": proposal["head"],
               "Main": git("rev-parse", "refs/heads/main"), "Base": proposal["base"],
               "Plan": proposal, "Level": proposal["level"], "Narrow": proposal["narrow"],
               "ExtraViews": proposal["extraViews"], "ScriptSHA256": digest(Path(__file__)),
@@ -79,6 +79,9 @@ def prepare(proposal, branch, reuse=None, sha=None):
         reference = local("moonhook-core.trace")
         if reference.exists():
             check_hash(reference, digest(trace))
+        contact = local("contact-core.trace")
+        if contact.exists():
+            check_hash(contact, old["ContactTraceSHA256"])
         report.update(OriginalFailedRun=rel(reuse.parent), OriginalHead=old["Head"],
                       OriginalReportSHA256=sha, ChangedSinceOriginal=touched,
                       ReusedCore=rel(log), CoreLogSHA256=digest(log))
@@ -108,7 +111,7 @@ def capture_core(folder, report, reuse):
     if reuse:
         check_hash(reuse, report["OriginalReportSHA256"])
         failed_source(reuse, report, live=True)
-        for name in ("Core.txt", "Core.trace", "core-tests.trx", "PacksCore.trace"):
+        for name in ("Core.txt", "Core.trace", "core-tests.trx", "PacksCore.trace", "ContactCore.trace"):
             shutil.copyfile(reuse.parent / name, folder / name)
     else:
         started = time.time_ns()
@@ -116,6 +119,7 @@ def capture_core(folder, report, reuse):
         archive(folder, "TestResults/core-tests.trx", "core-tests.trx", started, not status)
         archive(folder, "moonhook-core.trace", "Core.trace", started, not status)
         archive(folder, "packs-core.trace", "PacksCore.trace", started, not status)
+        archive(folder, "contact-core.trace", "ContactCore.trace", started, not status)
         require(not status, f"Core 失败，退出码 {status}")
     report["Core"] = core_output(folder / "Core.txt")
     require(len(tests(folder / "core-tests.trx")) == report["Core"]["Tests"], "TRX 与 Core 数量不符")
@@ -125,6 +129,9 @@ def capture_core(folder, report, reuse):
     report["PackTraceSHA256"] = digest(folder / "PacksCore.trace")
     require("Unit packs .NET trace SHA256 " + report["PackTraceSHA256"] in read(folder / "Core.txt"),
             "Core 日志没有绑定内容包轨迹")
+    report["ContactTraceSHA256"] = digest(folder / "ContactCore.trace")
+    require(("Contact .NET trace SHA256 " + report["ContactTraceSHA256"]) in read(folder / "Core.txt").splitlines(),
+            "Core 日志没有绑定接敌轨迹")
 
 
 def capture_unity(folder, name, report):
@@ -136,6 +143,7 @@ def capture_unity(folder, name, report):
         archive(folder, "EditMode.xml", "EditMode.xml", started, not status)
     if options[0] == "Studio":
         archive(folder, "moonhook-unity.trace", name + ".trace", started, not status)
+        archive(folder, "contact-unity.trace", "Contact" + name + ".trace", started, not status)
     if name == "Headless":
         archive(folder, "packs-unity.trace", "PacksPlayer.trace", started, not status)
     if name in ("Preview", "Studio", "English", "zh960", "en1440") and (folder / (name + ".log")).exists():
@@ -151,6 +159,8 @@ def capture_unity(folder, name, report):
     if name == "Build":
         report["BuildHashes"] = build_hashes(ROOT)
     if options[0] == "Studio":
+        contact_replay(name, read(folder / (name + ".log")).splitlines(),
+                       folder / "ContactCore.trace", folder / ("Contact" + name + ".trace"))
         path = folder / (name + ".trace")
         report["TraceSHA256"][name] = digest(path)
         if report["TraceSHA256"][name] != report["TraceSHA256"]["Core"]:
