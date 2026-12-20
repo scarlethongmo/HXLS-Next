@@ -13,16 +13,17 @@ namespace Hxls.Player
         public readonly string Name, Source;
         public readonly StageDraft Draft;
         public readonly bool LegacySites;
-        internal readonly bool PreviewOnly;
+        // Previews cannot authorize a write. Opened revisions belong to their original directory.
+        internal readonly string RevisionFolder;
         public bool Owned => DraftLibrary.FileName(Draft.Id) == Name;
 
-        internal DraftFile(string name, string source, StageDraft draft, bool legacySites = false, bool previewOnly = false)
+        internal DraftFile(string name, string source, StageDraft draft, string revisionFolder, bool legacySites = false)
         {
             Name = name;
             Source = source;
             Draft = draft;
             LegacySites = legacySites;
-            PreviewOnly = previewOnly;
+            RevisionFolder = revisionFolder;
         }
     }
 
@@ -105,14 +106,14 @@ namespace Hxls.Player
         {
             file = null;
             if (!StageDraft.TryParse(source, Packs.Catalog, out var draft, out int version, out problem)) return false;
-            file = new DraftFile(name, source, draft, version == 2, previewOnly);
+            file = new DraftFile(name, source, draft, previewOnly ? null : Folder, version == 2);
             return true;
         }
 
         public DraftFile Save(StageDraft draft, DraftFile previous)
         {
-            if (previous?.PreviewOnly == true)
-                throw new InvalidDataException("Open a draft before saving over it.");
+            if (previous != null && previous.RevisionFolder != Folder)
+                throw new InvalidDataException("Open the draft in this directory before saving over it.");
             string name = FileName(draft.Id);
             if (name == null || (previous != null && (!previous.Owned || previous.Name != name)))
                 throw new InvalidDataException("Use a new local id for imported content.");
@@ -146,7 +147,7 @@ namespace Hxls.Player
             {
                 if (File.Exists(temp)) File.Delete(temp);
             }
-            return new DraftFile(name, json, draft);
+            return new DraftFile(name, json, draft, Folder);
         }
     }
 }

@@ -58,6 +58,25 @@ namespace Hxls.Tests
         }
 
         [Test]
+        public void IdenticalCopiesInDifferentProfilesCannotExchangeRevisionHandles()
+        {
+            var a = Open();
+            var b = new DraftLibrary(Path.Combine(profile, "another"), Path.Combine(profile, "game"));
+            var saved = a.Save(new StageDraft(DraftLibrary.NewId(), "Harbor", 9, 6), null);
+            var copy = b.Save(saved.Draft, null);
+            Assert.That(copy.Source, Is.EqualTo(saved.Source));
+            var editor = new DraftEditor(saved.Draft);
+            editor.BeginStroke(0);
+            editor.DragTo(1);
+            editor.EndStroke();
+            Assert.Throws<InvalidDataException>(() => b.Save(editor.Current, saved));
+            Assert.Throws<InvalidDataException>(() => b.Save(editor.Current, a.Read(saved.Name)));
+            Assert.That(b.Read(copy.Name).Source, Is.EqualTo(copy.Source));
+            var updated = Open().Save(editor.Current, saved);
+            Assert.That(updated.Draft.IsPlayable, Is.True);
+        }
+
+        [Test]
         public void FolderConflictKeepsTheOriginalIndexAndTheLosingView()
         {
             var library = Open();
