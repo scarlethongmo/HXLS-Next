@@ -110,6 +110,9 @@ namespace Hxls.Player
             return x >= 0 && y >= 0 && x < map.Width && y < map.Height ? y*map.Width + x : -1;
         }
 
+        // Keep the board fixed across steps, even when the authored note is empty.
+        public const int LessonTop = 184, Footer = 82;
+
         public void FrameCamera()
         {
             // Reserve the deployment dock in screen pixels. Project and pick
@@ -119,10 +122,11 @@ namespace Hxls.Player
             float dock = map.Network != null ? 288 : 0;
             float across = .96f * map.Width + .31f * map.Height + 1;
             float down = .96f * map.Height + .31f * map.Width + 1;
-            camera.orthographicSize = Mathf.Max(down * .46f * height / Mathf.Max(1, height - 164),
+            float top = battle.Tutorial?.Plan != null ? LessonTop : Footer;
+            camera.orthographicSize = Mathf.Max(down * .46f * height / Mathf.Max(1, height - top - Footer),
                 across * .54f * height / Mathf.Max(1, width - dock));
             camera.transform.position = -camera.transform.forward * 25 +
-                camera.transform.right * (dock * camera.orthographicSize / height);
+                (camera.transform.right * dock + camera.transform.up * (top - Footer)) * (camera.orthographicSize / height);
         }
 
         public void Draw(int hover, float alpha, Defender preview = null)

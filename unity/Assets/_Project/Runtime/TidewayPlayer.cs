@@ -70,7 +70,10 @@ namespace Hxls.Player
             }
 
             var root = document.rootVisualElement;
-            interfaceFont = PlayerText.Configure(root, args.Contains("-hxlsEnglish"));
+            // Author notes can still be Chinese when system instructions are forced to English.
+            bool english = args.Contains("-hxlsEnglish");
+            interfaceFont = PlayerText.Configure(english ? root.Q("lesson-task") : root, false);
+            if (english) PlayerText.Configure(root, true);
             var quay = StageDraft.Parse(quayDrill.text);
             InitializeHud(root.Q("battle"), quay);
 
@@ -125,7 +128,7 @@ namespace Hxls.Player
             buttons.IgnoreMultiClick = battle.Tutorial != null;
             beginLesson = buttons.Replace(hud, "lesson-begin", () =>
             {
-                if (CanOffer) Attach(Battle.CreateTutorial(battle.Map, "post", "gate"));
+                if (CanOffer) Attach(NewTutorial());
             });
             beginLesson.text = T("开始教学", "Start tutorial");
             needsIntel = false;
@@ -152,9 +155,14 @@ namespace Hxls.Player
             });
         }
 
-        private bool CanOffer => InTrial && Studio?.InCatalog == true && quayNetwork != null &&
-            ReferenceEquals(battle.Map.Network, quayNetwork) && !actions.RequiresOpeningIntel &&
-            battle.State == Phase.Planning && !traded && !intel.Visible;
+        private bool CanOffer => InTrial && Studio?.Visible != true && battle.Tutorial == null &&
+            battle.State == Phase.Planning && !actions.RequiresOpeningIntel && !traded && !intel.Visible &&
+            (battle.Map.Tutorial != null || (Studio?.InCatalog == true && quayNetwork != null &&
+                ReferenceEquals(battle.Map.Network, quayNetwork)));
+
+        private Battle NewTutorial() => battle.Map.Tutorial != null
+            ? Battle.CreateTutorial(battle.Map)
+            : Battle.CreateTutorial(battle.Map, "post", "gate");
 
         private void RefreshOffer()
         {
@@ -229,9 +237,8 @@ namespace Hxls.Player
 
         private void ResetStage()
         {
-            var guide = battle.Tutorial;
-            Attach(guide == null ? new Battle(battle.Map, battle.Actions.RequiresOpeningIntel)
-                : Battle.CreateTutorial(battle.Map, guide.PlatformSiteId, guide.GroundSiteId));
+            Attach(battle.Tutorial == null ? new Battle(battle.Map, battle.Actions.RequiresOpeningIntel)
+                : NewTutorial());
         }
 
         internal void Attach(Battle game, double remainder = 0)
@@ -502,7 +509,7 @@ namespace Hxls.Player
             int target = !Trading || intel.Visible ? -1 : loadout.Visible && hover < 0 ? loadout.Selected : hover;
             board.Draw(target, (float)Math.Min(1, debt), target == loadout.Selected ? loadout.Preview : null);
             loadout.ProjectSites(board);
-            lesson.Project(battle, board);
+            lesson.Project(battle, board, loadout);
         }
 
         internal IEnumerator CapturePreview(string name)
