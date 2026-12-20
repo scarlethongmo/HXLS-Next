@@ -7,6 +7,7 @@ namespace Hxls.Player
     internal sealed class BattleDriver : IDisposable
     {
         private readonly Action<int> lost;
+        private bool disposed;
         public Battle Game { get; }
         public PlayerActions Input { get; private set; }
         public double Remainder { get; private set; }
@@ -23,7 +24,10 @@ namespace Hxls.Player
             game.DeploymentChanged += OnDeploymentChanged;
         }
 
-        public void Bind() => Input = Game.Actions;
+        public void Bind()
+        {
+            if (!disposed) Input = Game.Actions;
+        }
         public void Unbind() => Input = null;
         public void DiscardTime() => Remainder = 0;
         public void MarkSynced() => DeploymentsChanged = false;
@@ -37,20 +41,24 @@ namespace Hxls.Player
 
         public void Advance(double ticks, Action onCommittedFailure)
         {
-            if (Game.State != Phase.Running || Game.IsPaused) return;
+            if (disposed || Game.State != Phase.Running || Game.IsPaused) return;
             Remainder += ticks;
-            while (Remainder >= 1 && Game.State == Phase.Running && !Game.IsPaused)
+            while (!disposed && Remainder >= 1 && Game.State == Phase.Running && !Game.IsPaused)
             {
                 int before = Game.Tick;
+                // A commit observer may suspend this run. Snapshot the unconsumed time only.
+                Remainder--;
                 try { Game.Step(); }
-                catch when (Game.Tick > before)
+                catch
                 {
-                    // A failed observer cannot roll back a step or have it consumed twice.
-                    Remainder = Game.IsPaused || Game.State != Phase.Running ? 0 : Remainder - 1;
-                    onCommittedFailure();
+                    if (Game.Tick == before) Remainder++;
+                    else if (!disposed)
+                    {
+                        if (Game.IsPaused || Game.State != Phase.Running) DiscardTime();
+                        onCommittedFailure();
+                    }
                     throw;
                 }
-                Remainder--;
             }
             if (Game.TriggerPaused ||
                 (Game.Tutorial != null && (Game.State != Phase.Running || Game.IsPaused)))
@@ -59,6 +67,7 @@ namespace Hxls.Player
 
         public void Dispose()
         {
+            disposed = true;
             Unbind();
             Game.DeploymentChanged -= OnDeploymentChanged;
         }

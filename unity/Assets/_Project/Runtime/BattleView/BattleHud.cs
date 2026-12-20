@@ -173,15 +173,17 @@ namespace Hxls.Player
 
         public Vector2 ScreenPoint(int cell) => board.ScreenPoint(cell);
 
-        public int Pick(Vector2 cursor)
+        public bool TryPick(Vector2 cursor, out int cell)
         {
-            if (board == null) return -1;
+            cell = -1;
+            if (board == null) return false;
             var point = board.PanelPoint(hud.panel, cursor);
-            if (loadout.HoverPanel(point)) return -1;
+            if (loadout.HoverPanel(point)) return false;
             var hit = hud.panel.Pick(point);
-            if (hit != null && hud.Contains(hit)) return -1;
+            if (hit != null && hud.Contains(hit)) return false;
             board.FrameCamera();
-            return board.Pick(cursor);
+            cell = board.Pick(cursor);
+            return true;
         }
 
         public void Draw(int hover, double debt)

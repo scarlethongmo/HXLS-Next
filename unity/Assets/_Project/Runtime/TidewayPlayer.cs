@@ -106,7 +106,13 @@ namespace Hxls.Player
         {
             bool returning = session.InTrial;
             session.ReturnToStudio(Loadout.Lost);
-            if (returning) hud.Attach(battle, surface, view);
+            if (returning)
+            {
+                hud.Attach(battle, surface, view);
+                // Replace tutorial, intel and deployment bindings before hiding the retired trial.
+                Refresh();
+                driver.Unbind();
+            }
             hud.SetVisible(false);
             Studio.Show();
         }
@@ -233,7 +239,7 @@ namespace Hxls.Player
         {
             if (!CanPick || hud.IntelVisible || closedFrame == Time.frameCount ||
                 Studio?.Visible == true || !driver.Bound) return -1;
-            int cell = hud.Pick(cursor);
+            if (!hud.TryPick(cursor, out int cell)) return -1;
             if (deploy) ClickCell(cell);
             return cell;
         }
@@ -263,7 +269,9 @@ namespace Hxls.Player
             if (battle.State == Phase.Running && !battle.IsPaused)
             {
                 var before = hud.Readout();
-                driver.Advance(ticks * session.Speed, SyncCommittedStep);
+                var advancing = driver;
+                advancing.Advance(ticks * session.Speed, SyncCommittedStep);
+                if (driver != advancing || Studio?.Visible == true) return;
                 if (battle.State != Phase.Running) hud.CancelGestures();
                 if (!driver.DeploymentsChanged && (hud.GuidanceChanged ||
                     battle.State != Phase.Running || before != hud.Readout())) Refresh();

@@ -67,6 +67,32 @@ namespace Hxls.Tests
         }
 
         [Test]
+        public void ACommitObserverCanSuspendWithoutSteppingOrRebindingTheRetiredRun()
+        {
+            using var session = new PlaySession();
+            var original = new Battle(Map());
+            session.Replace(original, null);
+            original.Start();
+            var old = session.Active;
+            old.Bind();
+            void Suspend(BattleFact fact)
+            {
+                original.FactCommitted -= Suspend;
+                session.BeginTrial(Map(), false, null);
+            }
+            original.FactCommitted += Suspend;
+            old.Advance(3.25, () => Assert.Fail());
+            old.Bind();
+            old.Advance(1, () => Assert.Fail());
+            Assert.IsFalse(old.Bound);
+            Assert.AreEqual(1, original.Tick);
+            Assert.AreEqual(0, session.Active.Game.Tick);
+            session.ReturnToStudio(null);
+            session.Active.Advance(.75, () => Assert.Fail());
+            Assert.AreEqual(4, original.Tick);
+        }
+
+        [Test]
         public void CommittedFaultConsumesOnlyFinishedStep()
         {
             var game = new Battle(Map());
