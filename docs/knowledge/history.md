@@ -2,7 +2,7 @@
 
 [知识入口](../README.md) · [路线图](../roadmap.md) · [如何复用验收](../specs/verification.md#reuse)
 
-按问题选一个最小样本。下列短提交号用于在迁移后的 Git 历史中定位变更。交接和派工另查完整 SHA、父关系与当前分支。示例结果按 **4.4 集成版** 的默认输入描述，历史提交中的格式或数值可能不同。`tick` 指已推进的逻辑步数。
+按问题选一个最小样本。下列短提交号用于在迁移后的 Git 历史中定位变更。交接和派工另查完整 SHA、父关系与当前分支。示例结果按 **4.5 集成版** 的默认输入描述，历史提交中的格式或数值可能不同。`tick` 指已推进的逻辑步数。
 
 <a id="maps"></a>
 ## 从方格到编队
@@ -31,3 +31,4 @@
 | 4.3 `ef652d9`、`c1caeb4` | 码头演练用同组部署分别跑教学与普通局。比较收入、指定实例、首次拦截和结算，再核对战后放行 | [教学步骤](../creator-guide.md#在码头演练体验教学) · [时钟卡](cards.md#clock) · [异常路径](../../tests/Core.Tests/Step43C2RecoveryTests.cs) |
 | 4.4 `67e91ef`、`3bbb956`、`0fbb3aa` | [岔口哨所](../../examples/forkwatch.json)指定第二入口、共用坡道中的地面位。另用码头副本保存缺项、定位修正、试玩、关闭教学再保存 | [作者步骤](../creator-guide.md#author-tutorial) · [教学对照](../specs/battle.md#tutorial) · [同名重建](../pitfalls/README.md#rebind) · [窄屏回归](../pitfalls/README.md#input) |
 | 4.4.1 `102c8b9` | 大图先分路测能否起手，再同时出兵看是否来得及。漏敌按出发减击败减仍在场计算，核心生命封底时只看扣血会少算 | [尺度与选点](../scale-calibration.md) · [独立复算](../../tools/Calibration/Program.cs) |
+| 4.5 `8a46182` | [双溪桥](../creator-guide.md#twinbrook)重开后临时改名并撤销。战后返回，重做应恢复临时标题，再撤销应恢复已保存状态。这样能区分返回原会话与重新载入同一文件 | [工坊旅程](../../unity/Assets/_Project/Tests/EditMode/Step45WorkshopTests.cs) · [教学与空场](../specs/battle.md#tutorial) · [两路覆盖](../scale-calibration.md#twinbrook) |

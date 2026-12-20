@@ -2,7 +2,7 @@
 
 [知识入口](../README.md) · [战斗与经济决策](../architecture.md#combat-replays) · [P01–P10 操作表](../architecture.md#player-actions)
 
-适用基线为 Step 4.1–4.4 的路网局。方格图继续走 `ToggleTower` 等原入口。这里列宿主和核心之间可验证的约定。价格、属性和时间常量分别由[经济](../../src/Core/Simulation/BattleEconomy.cs)、[守方名册](../../src/Core/Simulation/Defender.cs)和[敌种目录](../../src/Core/Content/EnemyCatalog.cs)维护。
+适用基线为 Step 4.1–4.5 的路网局。方格图继续走 `ToggleTower` 等原入口。这里列宿主和核心之间可验证的约定。价格、属性和时间常量分别由[经济](../../src/Core/Simulation/BattleEconomy.cs)、[守方名册](../../src/Core/Simulation/Defender.cs)和[敌种目录](../../src/Core/Content/EnemyCatalog.cs)维护。
 
 <a id="actions"></a>
 ## 操作来源和过期请求
@@ -57,3 +57,5 @@
 | 220 | 0 | 163 | 352 | 3 / 6 |
 
 用[同输入差分](../../tests/Core.Tests/Step44C2BattleTests.cs)核对普通局、显式工厂和图内计划的状态与事件。用[玩家组件](../../unity/Assets/_Project/Tests/EditMode/Step44PlayerTests.cs)核对 1×、2×、4×、提前胜利、失守与重试。CLI 只预放一塔时第 354 步胜利，和表中部署不同。
+
+[双溪桥](../creator-guide.md#twinbrook)由工坊从零创建。[核心对照](../../tests/Core.Tests/Step45BridgeTests.cs)用同一组实际购买时刻，逐步核对普通局与教学局的状态和事件。另跑空场，核对前三次抵达引起的失血。[工坊旅程](../../unity/Assets/_Project/Tests/EditMode/Step45WorkshopTests.cs)从独立重开的草稿进入试玩，查目标、成交、首次拦截和战后实例。用[逐路度量](../scale-calibration.md#twinbrook)解释不同地图的接敌时间。
