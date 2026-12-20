@@ -206,7 +206,7 @@ namespace Hxls.Player
             if (draft.Sketch != null)
             {
                 int paths = draft.Sketch.Preview?.Routes.Count ?? 0;
-                state = draft.IsPlayable ? T($"自由路网 · {paths} 路", $"Free roads · {paths} paths")
+                state = draft.Sketch.Preview != null ? T($"自由路网 · {paths} 路", $"Free roads · {paths} paths")
                     : T("自由路网 · 未完成", "Free roads · Incomplete");
                 count = T($"{draft.Sketch.Roads.Count} 段", $"{draft.Sketch.Roads.Count} links");
             }
@@ -214,6 +214,9 @@ namespace Hxls.Player
                 { pickingMode = PickingMode.Ignore };
             info.AddToClassList("caption");
             details.Add(info);
+            var status = new Label(ProblemText.TutorialState(draft)) { pickingMode = PickingMode.Ignore };
+            status.AddToClassList("caption");
+            details.Add(status);
             button.Add(details);
             var time = new Label(note) { pickingMode = PickingMode.Ignore };
             time.AddToClassList("caption");

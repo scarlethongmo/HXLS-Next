@@ -41,7 +41,8 @@
 #catalog .card.chosen { border-color: #64eace; border-left-width: 4px; background-color: #193447; }
 #catalog .card .mini { width: 72px; height: 54px; margin-right: 10px; }
 #catalog .card .caption { color: #aecada; font-size: 14px; }
-#catalog .card .name { font-size: 16px; }
+#catalog .card .name { font-size: 16px; margin-bottom: 1px; }
+#catalog .card .tutorial-state { color: #86f1d8; font-size: 13px; }
 #catalog .sheet { margin: 12px 12px 0; min-width: 0; }
 #catalog #home-map { flex-grow: 1; flex-basis: 0; background-color: #0f2030; overflow: hidden; }
 #catalog #map-key { background-color: #0f2030; flex-direction: row; height: 38px; align-items: center; justify-content: center; padding-bottom: 8px; }

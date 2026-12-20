@@ -210,6 +210,24 @@
 .studio #settings { flex-shrink: 0; }
 .studio.network #title-divider, .studio.sketch #title-divider { display: none; }
 .studio #stage-rules { margin: 7px 0; height: 32px; color: #86f1d8; }
+.studio #stage-tutorial { margin: 0 0 7px; height: 32px; color: #86f1d8; }
+.studio #stage-tutorial.blocked { color: #ffce9a; border-color: #ad674f; }
+.studio .tutorial-window { height: 88%; padding: 20px; }
+.studio .tutorial-window .heading { margin-bottom: 8px; }
+.studio #tutorial-enable { color: #86f1d8; font-size: 17px; margin-bottom: 10px; }
+.studio #tutorial-columns { flex-direction: row; flex-grow: 1; min-height: 0; flex-basis: 0; }
+.studio #tutorial-preview { width: 250px; margin-right: 20px; flex-shrink: 0; }
+.studio #tutorial-map { background-color: #0b1928; border-radius: 9px; height: 46%; }
+.studio #tutorial-location, .studio #tutorial-help { white-space: normal; font-size: 15px; margin-top: 10px; }
+.studio #tutorial-location { color: #ffda9a; }
+.studio #tutorial-help { color: #ffbda1; }
+.studio #tutorial-fields { flex-grow: 1; min-width: 0; flex-basis: 0; }
+.studio #tutorial-fields Label { white-space: normal; font-size: 15px; margin: 3px 6px; }
+.studio #tutorial-fields .tutorial-step { color: #86f1d8; margin-top: 15px; -unity-font-style: bold; }
+.studio #tutorial-fields Button, .studio #tutorial-fields TextField { margin: 4px 6px; }
+.studio #tutorial-fields Button.invalid { color: #ffbda1; }
+.studio .window .repair-target, .studio #rule-options Toggle.repair-target,
+.studio .repair-target .unity-base-text-field__input { border-width: 2px; border-color: #ffce9a; }
 .studio #initial-balance { width: 110px; }
 .studio #rule-options { margin: 14px 0 8px; }
 .studio #rule-options .terrain { flex-grow: 1; flex-basis: 0; margin: 0 4px; }

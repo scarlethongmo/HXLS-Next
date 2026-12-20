@@ -197,6 +197,11 @@ namespace Hxls.Player
             var draft = Editor.Current;
             if (!draft.IsPlayable)
             {
+                if (draft.Sketch?.Preview != null || draft.Network?.Sites.Count > 0)
+                {
+                    Hint(ProblemText.First(draft), true);
+                    return;
+                }
                 if (draft.Sketch != null && draft.Sketch.Issue == SketchIssue.DeadEnd &&
                     draft.Sketch.Entrances.Contains(draft.Sketch.ProblemPoint))
                     Hint(T("入口可以连接地面道路，也可点「+ 空中路线」直接起飞。", "Draw a road or add an air route from the unconnected entry."));
