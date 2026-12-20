@@ -1,0 +1,158 @@
+{
+  "formatVersion": 9,
+  "id": "examples:forkwatch",
+  "title": "岔口哨所 · Forkwatch",
+  "width": 11,
+  "height": 7,
+  "health": 3,
+  "travelTicks": 16,
+  "rules": {
+    "initialBalance": 210,
+    "defenders": [
+      "base:guard",
+      "base:beacon"
+    ]
+  },
+  "draftType": "sketch",
+  "entrances": [
+    "bluff",
+    "jetty"
+  ],
+  "core": "vault",
+  "points": [
+    {
+      "id": "bluff",
+      "x": 50,
+      "y": 50
+    },
+    {
+      "id": "jetty",
+      "x": 50,
+      "y": 550
+    },
+    {
+      "id": "fork",
+      "x": 350,
+      "y": 450
+    },
+    {
+      "id": "arch",
+      "x": 650,
+      "y": 250
+    },
+    {
+      "id": "vault",
+      "x": 1050,
+      "y": 250
+    },
+    {
+      "id": "lookout",
+      "x": 250,
+      "y": 150
+    },
+    {
+      "id": "crane",
+      "x": 650,
+      "y": 400
+    }
+  ],
+  "roads": [
+    {
+      "id": "ridge",
+      "from": "bluff",
+      "to": "fork"
+    },
+    {
+      "id": "pier",
+      "from": "jetty",
+      "to": "fork"
+    },
+    {
+      "id": "rise",
+      "from": "fork",
+      "to": "arch"
+    },
+    {
+      "id": "yard",
+      "from": "arch",
+      "to": "vault"
+    }
+  ],
+  "sites": [
+    {
+      "id": "spare",
+      "kind": "platform",
+      "point": "lookout"
+    },
+    {
+      "id": "ramp",
+      "kind": "ground",
+      "point": "fork"
+    },
+    {
+      "id": "platform1",
+      "kind": "platform",
+      "point": "crane"
+    },
+    {
+      "id": "ground1",
+      "kind": "ground",
+      "road": "rise",
+      "along": 9000
+    }
+  ],
+  "routes": [
+    {
+      "id": "north",
+      "name": "Ridge road",
+      "roads": [
+        "ridge",
+        "rise",
+        "yard"
+      ]
+    },
+    {
+      "id": "south",
+      "name": "Dock road",
+      "roads": [
+        "pier",
+        "rise",
+        "yard"
+      ]
+    }
+  ],
+  "waves": [
+    {
+      "delay": 0,
+      "groups": [
+        {
+          "route": "south",
+          "enemy": "base:raider",
+          "count": 3,
+          "interval": 48,
+          "delay": 60,
+          "pattern": "single"
+        },
+        {
+          "route": "north",
+          "enemy": "base:raider",
+          "count": 1,
+          "interval": 48,
+          "delay": 196,
+          "pattern": "single"
+        }
+      ]
+    }
+  ],
+  "tutorial": {
+    "entry": "jetty",
+    "core": "vault",
+    "platform": "platform1",
+    "ground": "ground1",
+    "briefing": "留意南面的栈桥，敌人会在岔口汇合。",
+    "beacon": "在吊机旁架塔，照看两队共用的上坡路。",
+    "guard": "把决斗员部署在坡顶前。",
+    "block": "盯住被拦下的第一个敌人。",
+    "summary": "对照战后耐久，看看守住岔口的代价。"
+  }
+}

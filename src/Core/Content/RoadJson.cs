@@ -135,13 +135,30 @@ namespace Hxls.Content
             return rules;
         }
 
+        public static TutorialPlan ReadTutorial(JObject obj)
+        {
+            if (!obj.ContainsKey("tutorial")) throw DraftProblem.Invalid("tutorial", "Missing tutorial");
+            var row = Fields(obj["tutorial"], "entry", "core", "platform", "ground",
+                "briefing", "beacon", "guard", "block", "summary");
+            string Anchor(string key) => row[key].Type == JTokenType.Null ? null : Text(row, key);
+            var issue = TutorialPlan.TryCreate(Anchor("entry"), Anchor("core"), Anchor("platform"), Anchor("ground"),
+                Text(row, "briefing"), Text(row, "beacon"), Text(row, "guard"), Text(row, "block"),
+                Text(row, "summary"), out var plan, out var path);
+            if (issue == TutorialEditIssue.InvalidId) throw DraftProblem.Invalid(path, $"Invalid local id at {path}");
+            if (issue == TutorialEditIssue.InvalidNote)
+                throw DraftProblem.Invalid(path, $"Expected up to {TutorialPlan.MaxNoteLength} Unicode scalars at {path} " +
+                    "without controls, line separators, unpaired surrogates or U+FFFD");
+            return plan;
+        }
+
         public static RoadSketch ReadSketch(JObject obj, int width, int height)
         {
             var keys = new[] { "formatVersion", "draftType", "id", "title", "width", "height", "travelTicks",
                 "health", "points", "roads", "entrances", "core" };
             int version = Int(obj, "formatVersion");
-            bool custom = version == 8 ? obj.ContainsKey("routes") || obj.ContainsKey("waves") : version >= 4;
-            if (version == 8) keys = keys.Append("rules").ToArray();
+            bool custom = version >= 8 ? obj.ContainsKey("routes") || obj.ContainsKey("waves") : version >= 4;
+            if (version >= 8) keys = keys.Append("rules").ToArray();
+            if (version == 9) keys = keys.Append("tutorial").ToArray();
             if (custom) keys = keys.Concat(new[] { "routes", "waves" }).ToArray();
             bool manual = obj.ContainsKey("sites");
             Fields(obj, manual ? keys.Append("sites").ToArray() : keys);
@@ -197,8 +214,9 @@ namespace Hxls.Content
             var keys = new[] { "formatVersion", "id", "title", "width", "height", "travelTicks", "health",
                 "points", "roads", "routes", "core", "sites", "waves" };
             int version = Int(obj, "formatVersion");
-            bool custom = version == 8 ? obj.ContainsKey("entrances") : version >= 4;
-            if (version == 8) keys = keys.Append("rules").ToArray();
+            bool custom = version >= 8 ? obj.ContainsKey("entrances") : version >= 4;
+            if (version >= 8) keys = keys.Append("rules").ToArray();
+            if (version == 9) keys = keys.Append("tutorial").ToArray();
             Fields(obj, custom ? keys.Append("entrances").ToArray() : keys);
             var pointIds = new Ids();
             var roadIds = new Ids();
@@ -268,7 +286,7 @@ namespace Hxls.Content
             Ids pointIds, Ids roadIds, int core, List<int> entrances, int width, int height)
         {
             bool custom = entrances != null;
-            // A fixed network with inferred entrances keeps the v3 plan even inside v8.
+            // A fixed network with inferred entrances keeps the v3 plan even inside v8 and v9.
             int version = custom ? Int(obj, "formatVersion") : 3;
             if (custom && (core < 0 || entrances.Contains(core) || entrances.Distinct().Count() != entrances.Count))
                 throw DraftProblem.Invalid(core < 0 ? "core" : "entrances", "Invalid route entrances");
@@ -403,7 +421,9 @@ namespace Hxls.Content
             bool custom = plan?.IsCustom == true;
             // Older versions imply raider on roads and glider on flights. If any group
             // needs v7, write an explicit id on every group, including those defaults.
-            int planVersion = !custom ? 3 : !draft.Rules.IsDefault || plan.UsesNonDefaultEnemies ? 7 :
+            var tutorial = draft.Tutorial;
+            bool writeRules = tutorial != null || !draft.Rules.IsDefault;
+            int planVersion = !custom ? 3 : writeRules || plan.UsesNonDefaultEnemies ? 7 :
                 plan.HasAir ? 6 : plan.UsesFormations ? 5 : 4;
             var points = n?.Points ?? sketch.Points;
             var roads = n?.Roads ?? sketch.Roads;
@@ -425,7 +445,8 @@ namespace Hxls.Content
             int core = n?.Core ?? sketch.Core;
             var doc = new JObject
             {
-                ["formatVersion"] = draft.Rules.IsDefault ? planVersion : 8, ["id"] = draft.Id, ["title"] = draft.Title,
+                ["formatVersion"] = tutorial != null ? 9 : writeRules ? 8 : planVersion,
+                ["id"] = draft.Id, ["title"] = draft.Title,
                 ["width"] = draft.Width, ["height"] = draft.Height, ["health"] = draft.Health,
                 ["travelTicks"] = draft.TravelTicks, ["core"] = core < 0 ? null : Point(core),
                 ["points"] = new JArray(points.Select(p => new JObject
@@ -433,12 +454,22 @@ namespace Hxls.Content
                 ["roads"] = new JArray(roads.Select(r => new JObject
                     { ["id"] = r.Id, ["from"] = Point(r.From), ["to"] = Point(r.To) }))
             };
-            if (!draft.Rules.IsDefault)
+            if (writeRules)
             {
                 doc["rules"] = new JObject
                 {
                     ["initialBalance"] = draft.Rules.InitialBalance,
                     ["defenders"] = new JArray(draft.Rules.DefenderIds)
+                };
+            }
+            if (tutorial != null)
+            {
+                doc["tutorial"] = new JObject
+                {
+                    ["entry"] = tutorial.EntryId, ["core"] = tutorial.CoreId,
+                    ["platform"] = tutorial.PlatformSiteId, ["ground"] = tutorial.GroundSiteId,
+                    ["briefing"] = tutorial.Briefing, ["beacon"] = tutorial.Beacon, ["guard"] = tutorial.Guard,
+                    ["block"] = tutorial.Block, ["summary"] = tutorial.Summary
                 };
             }
             if (sketch != null)

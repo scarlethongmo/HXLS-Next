@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HXLS Next · playable roads with a defense tutorial",
+  "description": "The runtime resolves roles, terrain, first-wave entry and ground traffic on the compiled network.",
+  "$ref": "draft.v9.schema.json",
+  "required": ["sites"],
+  "properties": {
+    "core": { "type": "string" },
+    "points": { "minItems": 2 },
+    "entrances": { "minItems": 1 },
+    "sites": { "minItems": 2 },
+    "rules": {
+      "properties": {
+        "initialBalance": { "minimum": 120 },
+        "defenders": {
+          "allOf": [
+            { "contains": { "const": "base:beacon" } },
+            { "contains": { "const": "base:guard" } }
+          ]
+        }
+      }
+    },
+    "tutorial": {
+      "properties": {
+        "entry": { "type": "string" },
+        "core": { "type": "string" },
+        "platform": { "type": "string" },
+        "ground": { "type": "string" }
+      }
+    }
+  },
+  "if": { "not": { "required": ["routes"] } },
+  "then": { "properties": { "roads": { "minItems": 1 } } }
+}

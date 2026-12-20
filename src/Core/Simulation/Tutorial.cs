@@ -16,7 +16,17 @@ namespace Hxls.Simulation
         private TutorialStatus tutorial;
         public TutorialStatus Tutorial => tutorial;
 
-        public static Battle CreateTutorial(Stage map, string platformSiteId, string groundSiteId)
+        public static Battle CreateTutorial(Stage map)
+        {
+            if (map == null) throw new ArgumentNullException(nameof(map));
+            var plan = map.Tutorial ?? throw new ArgumentException("Map has no tutorial.", nameof(map));
+            return CreateTutorial(map, plan.PlatformSiteId, plan.GroundSiteId, plan);
+        }
+
+        public static Battle CreateTutorial(Stage map, string platformSiteId, string groundSiteId) =>
+            CreateTutorial(map, platformSiteId, groundSiteId, null);
+
+        private static Battle CreateTutorial(Stage map, string platformSiteId, string groundSiteId, TutorialPlan plan)
         {
             if (map == null) throw new ArgumentNullException(nameof(map));
             if (map.Network == null || !map.Rules.Allows(Roster.Beacon.Id) || !map.Rules.Allows(Roster.Guard.Id))
@@ -34,7 +44,7 @@ namespace Hxls.Simulation
             int platform = Resolve(platformSiteId, SiteKind.Platform, nameof(platformSiteId));
             int ground = Resolve(groundSiteId, SiteKind.Ground, nameof(groundSiteId));
             var battle = new Battle(map, requireOpeningIntel: true);
-            battle.tutorial = new TutorialStatus(battle, platform, ground);
+            battle.tutorial = new TutorialStatus(battle, platform, ground, plan);
             return battle;
         }
     }
@@ -69,6 +79,7 @@ namespace Hxls.Simulation
         private TutorialFailure failure;
         private long? beaconInstanceId, guardInstanceId;
 
+        public TutorialPlan Plan { get; }
         public TutorialStep Step => step;
         public TutorialFailure Failure => failure;
         public bool PausesClock => battle.State == Phase.Running &&
@@ -92,14 +103,15 @@ namespace Hxls.Simulation
             }
         }
 
-        internal TutorialStatus(Battle battle, int platform, int ground)
+        internal TutorialStatus(Battle battle, int platform, int ground, TutorialPlan plan)
         {
+            Plan = plan;
             this.battle = battle;
             this.platform = platform;
             this.ground = ground;
         }
 
-        internal TutorialStatus NewRun() => new TutorialStatus(battle, platform, ground);
+        internal TutorialStatus NewRun() => new TutorialStatus(battle, platform, ground, Plan);
 
         internal bool Advance(TutorialStep expected)
         {
