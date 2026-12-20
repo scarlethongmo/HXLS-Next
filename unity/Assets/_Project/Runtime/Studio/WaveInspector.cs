@@ -20,7 +20,9 @@ namespace Hxls.Player
             Label("waves-title", T("波次", "Wave"));
             BindPatterns();
             enemyPicker = new EnemyPicker(root.Q("enemy-picker"), id =>
-                PlanEdit(Editor.SetGroupEnemy(waveIndex, groupIndex, id)));
+            {
+                if (canvas.EditingPlan && wavePage) PlanEdit(Editor.SetGroupEnemy(waveIndex, groupIndex, id));
+            });
             for (int i = 0; i < waveTabs.Length; i++)
             {
                 int index = i;
@@ -74,6 +76,8 @@ namespace Hxls.Player
                 var g = CurrentGroup;
                 PlanEdit(Editor.SetGroup(waveIndex, groupIndex, g.Route, g.Count, g.Interval, delayTicks));
             });
+            root.Q("spawn-lanes").Query<Label>(className: "time-name").ForEach(label => label.parseEscapeSequences = false);
+            root.Q<Label>("group-label").parseEscapeSequences = hint.parseEscapeSequences = false;
         }
 
         private void BindOrder(string id, bool up, string caption, System.Action action)
@@ -226,7 +230,7 @@ namespace Hxls.Player
                 $"Wave {waveIndex + 1}   ·   {wave.Count} units   ·   Wait {Seconds(wave.Delay)}"));
             Label("wave-wait-caption", waveIndex == 0 ? T("开场等待 (帧)", "Initial wait") : T("清场后等待 (帧)", "After clear"));
             waveWait.Set(wave.Delay, Seconds(wave.Delay));
-            enemyPicker.Bind(g, plan.Routes[g.Route]);
+            enemyPicker.Bind(g, plan.Routes[g.Route], Editor.Current.Catalog);
             RefreshPatterns(g);
             ShowGroupValues(g, "squad-", squadCount, squadGap, squadDelay);
             lanes.Bind(plan, wave, groupIndex);
