@@ -15,6 +15,7 @@
     <None Include="../../examples/moonhook.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- Only the passive trace format is shared. Each host drives its own inputs. -->
     <Compile Include="../../unity/Assets/_Project/Runtime/MoonhookTrace.cs" Link="MoonhookTrace.cs" />
+    <Compile Include="../../unity/Assets/_Project/Runtime/PackFiles.cs" Link="PackFiles.cs" />
     <None Include="../../examples/skyreach.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/breakwater.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/bellport.json" CopyToOutputDirectory="PreserveNewest" />
