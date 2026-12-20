@@ -19,7 +19,7 @@
 | 查询各类资源收纳情况、接入新的单位或资源 | [资源收纳清单](knowledge/resource-inventory.md) · [分批接入计划](plans/asset-adaptation.md) · [实测与推断](knowledge/cards.md#research) | [内容与实例](architecture.md#combat-replays) · [换算与拒绝条件](plans/asset-adaptation.md#换算与拒绝条件) |
 | 定验收范围、并行核收候选、失败后补验 | [分级与分工](specs/acceptance.md#tiers) | [执行入口](specs/acceptance.md#commands) · [补验条件](specs/acceptance.md#retry) |
 | 比较宿主、确认输入、验证 Windows 包 | [证据与验证层次](specs/verification.md) | [验收反例](pitfalls/README.md#verification) |
-| 准备下一阶段、研究射程与大地图 | [计划状态](roadmap.md#pre-step5-research) · [研究方案](plans/pre-step5-research.md) | [尺度校准](scale-calibration.md) · [研究证据如何分级](knowledge/cards.md#research) |
+| 调查角色与敌人数据、规划迁移、核实战场尺度 | [Step 5.x](roadmap.md#step5) · [调查方案](plans/pre-step5-research.md) · [分批迁移](plans/asset-adaptation.md#unit-migration) | [尺度校准](scale-calibration.md) · [研究证据如何分级](knowledge/cards.md#research) |
 
 ## 这条结论归哪里
 

@@ -219,7 +219,7 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 
 ## 决策 017 · Windows 包的内容边界
 
-场景显式引用十一张工坊示例，其中两张来自基础包（启动用的 Tideway 和双汐汇流），九张来自示例包。[打包入口](../tools/package.ps1)只收录指定的 Windows 运行文件、[说明](play.txt)和十份带 `examples:` 公共 ID 的 JSON。当前清单含横风渡与岔口哨所，雾灯桥随场景内置，独立 JSON 留待 4.Z 核对。遇到链接、未审核的运行文件或自研程序集里的本机绝对符号路径会停止。个人草稿、开发资料和验收产物不作为打包输入。
+场景显式引用十一张工坊示例，其中两张来自基础包（启动用的 Tideway 和双汐汇流），九张来自示例包。[打包入口](../tools/package.ps1)只收录指定的 Windows 运行文件、[说明](play.txt)和十份带 `examples:` 公共 ID 的 JSON。清单包含横风渡与岔口哨所。雾灯桥随场景内置，未单列 JSON。遇到链接、未审核的运行文件或自研程序集里的本机绝对符号路径会停止。个人草稿、开发资料和验收产物不作为打包输入。
 
 即使不分发 PDB，编译器仍会把符号文件的位置写入 DLL。[Windows 构建](../unity/Assets/_Project/Editor/ProjectBuild.cs)只在编译 Player 时把当前项目目录映射到相对路径，结束时恢复原编译参数。升级 Unity、增加插件或示例时需重新审核允许的路径，并通过 `-PlayerDirectory` 在独立解压目录复测。
 
