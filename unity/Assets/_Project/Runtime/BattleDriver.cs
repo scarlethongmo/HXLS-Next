@@ -7,7 +7,7 @@ namespace Hxls.Player
     internal sealed class BattleDriver : IDisposable
     {
         private readonly Action<int> lost;
-        private bool disposed;
+        private bool disposed, stepping;
         public Battle Game { get; }
         public PlayerActions Input { get; private set; }
         public double Remainder { get; private set; }
@@ -36,16 +36,17 @@ namespace Hxls.Player
         {
             DeploymentsChanged = true;
             Traded = change != DeploymentChange.Reset;
-            if (change == DeploymentChange.Destroyed) lost(previous.Slot);
+            if (change == DeploymentChange.Destroyed) lost?.Invoke(previous.Slot);
         }
 
         public void Advance(double ticks, Action onCommittedFailure)
         {
-            if (disposed || Game.State != Phase.Running || Game.IsPaused) return;
+            if (disposed || stepping || Game.State != Phase.Running || Game.IsPaused) return;
             Remainder += ticks;
             while (!disposed && Remainder >= 1 && Game.State == Phase.Running && !Game.IsPaused)
             {
                 int before = Game.Tick;
+                stepping = true;
                 // A commit observer may suspend this run. Snapshot the unconsumed time only.
                 Remainder--;
                 try { Game.Step(); }
@@ -59,6 +60,7 @@ namespace Hxls.Player
                     }
                     throw;
                 }
+                finally { stepping = false; }
             }
             if (Game.TriggerPaused ||
                 (Game.Tutorial != null && (Game.State != Phase.Running || Game.IsPaused)))

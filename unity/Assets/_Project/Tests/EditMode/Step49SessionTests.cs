@@ -93,6 +93,24 @@ namespace Hxls.Tests
         }
 
         [Test]
+        public void AReentrantObserverCannotConsumeTheOuterFramesRemainingTime()
+        {
+            var game = new Battle(Map());
+            using var driver = new BattleDriver(game, 0, null);
+            game.Start();
+            int calls = 0;
+            game.FactCommitted += _ =>
+            {
+                calls++;
+                driver.Advance(1, () => Assert.Fail());
+            };
+            driver.Advance(3.25, () => Assert.Fail());
+            Assert.Greater(calls, 0);
+            Assert.AreEqual(3, game.Tick);
+            Assert.AreEqual(.25, driver.Remainder);
+        }
+
+        [Test]
         public void CommittedFaultConsumesOnlyFinishedStep()
         {
             var game = new Battle(Map());
