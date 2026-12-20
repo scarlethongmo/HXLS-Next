@@ -5,7 +5,7 @@ using static Hxls.Player.PlayerText;
 
 namespace Hxls.Player
 {
-    public static class BattlePrompts
+    internal static class BattlePrompts
     {
         public static string Road(Battle battle)
         {

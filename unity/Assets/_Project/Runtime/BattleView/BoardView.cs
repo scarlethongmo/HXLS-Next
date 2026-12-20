@@ -10,7 +10,7 @@ using Object = UnityEngine.Object;
 namespace Hxls.Player
 {
     // The Unity adapter converts both row-major cells and road coordinates into world space.
-    public sealed partial class BoardView : IDisposable
+    internal sealed partial class BoardView : IDisposable
     {
         private readonly Battle battle;
         private readonly Stage map;

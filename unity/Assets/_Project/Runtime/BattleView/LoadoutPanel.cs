@@ -61,7 +61,7 @@ namespace Hxls.Player
             return true;
         }
 
-        public LoadoutPanel(VisualElement hud, Action onChange, BattleButtons buttons = null,
+        internal LoadoutPanel(VisualElement hud, Action onChange, BattleButtons buttons = null,
             Action<PlayerActionResult> processed = null)
         {
             this.hud = hud.Q("battle-controls");
@@ -280,7 +280,7 @@ namespace Hxls.Player
 
         // The camera stays fixed throughout the trial unless the window changes size.
         // Keep the numbered buttons on the near rim of their respective sockets.
-        public void ProjectSites(BoardView board)
+        internal void ProjectSites(BoardView board)
         {
             if (!Visible) return;
             var size = board.ViewSize;

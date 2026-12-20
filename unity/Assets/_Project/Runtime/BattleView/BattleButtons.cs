@@ -5,7 +5,7 @@ namespace Hxls.Player
 {
     // A held pointer belongs to the controls and selection it pressed. Navigation
     // submit is a fresh gesture even when the previous pointer never came up.
-    public sealed class BattleButtons
+    internal sealed class BattleButtons
     {
         public Func<bool> IsCurrent { private get; set; }
         public bool IgnoreMultiClick { private get; set; }

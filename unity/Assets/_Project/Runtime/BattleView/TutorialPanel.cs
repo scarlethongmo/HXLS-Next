@@ -9,7 +9,7 @@ namespace Hxls.Player
     // Both kinds of guidance use the same strip. Cache the rendered identity
     // to invalidate presses across a transition.
     // The battle owns progress, target identities and the clock.
-    public sealed class TutorialPanel
+    internal sealed class TutorialPanel
     {
         private readonly VisualElement strip;
         private readonly Label task, entry, core, site;

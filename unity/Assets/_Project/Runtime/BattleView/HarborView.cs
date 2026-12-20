@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Hxls.Player
 {
-    public sealed partial class BoardView
+    internal sealed partial class BoardView
     {
         private const string Sky = "72CAFF", Slate = "254459", Rim = "618399";
         private Transform[] vacant;
