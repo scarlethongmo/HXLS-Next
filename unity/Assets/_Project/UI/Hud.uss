@@ -186,3 +186,73 @@ Button.pace { width: 104px; color: #7ce7d6; }
 .screen Button.site-pin.filled { border-color: #8afadd; color: #b6fff1; background-color: #174448; }
 .screen Button.site-pin.current { background-color: #ffd180; color: #152839; border-color: #ffe5b6; }
 .screen Button.site-pin:hover { border-color: #ffffff; background-color: #efffff; color: #143044; }
+
+#battle { flex-grow: 1; color: #eef8fa; }
+#intel-open {
+    flex-shrink: 0;
+    width: 122px;
+    margin: 0 14px 0 6px;
+    color: #ffda92;
+    border-width: 1px;
+    border-color: #866c47;
+}
+.screen.compact #mode { font-size: 12px; letter-spacing: 0; }
+.screen.compact .counter { padding: 10px 8px; font-size: 13px; letter-spacing: 0; }
+.screen.compact #wallet { margin-left: 8px; }
+.screen.compact #intel-open { width: 106px; margin-right: 8px; font-size: 14px; }
+#loadout #cancel-selection {
+    width: auto;
+    margin: 0;
+    height: 26px;
+    padding: 0 7px;
+    font-size: 13px;
+    color: #b7d7e8;
+}
+#intel-panel {
+    position: absolute;
+    left: 0; right: 0; top: 0; bottom: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(5, 14, 25, 0.78);
+}
+#intel-sheet {
+    width: 88%;
+    max-width: 740px;
+    max-height: 88%;
+    padding: 18px 22px;
+    background-color: #122638;
+    border-width: 1px;
+    border-color: #42637a;
+    border-radius: 16px;
+}
+#intel-sheet .row, #intel-summary, #intel-filters, #intel-groups { flex-shrink: 0; }
+#intel-heading { font-size: 22px; -unity-font-style: bold; color: #eef8fa; }
+#intel-summary { font-size: 16px; color: #ffda92; margin: 0 0 10px; }
+#intel-close { width: 124px; height: 36px; font-size: 14px; }
+#intel-scroll { min-height: 0; flex-shrink: 1; }
+#intel-filters { flex-direction: row; flex-wrap: wrap; }
+#intel-filters Button {
+    width: auto;
+    height: auto;
+    min-height: 34px;
+    max-width: 96%;
+    white-space: normal;
+    margin: 0 7px 8px 0;
+    padding: 5px 12px;
+    font-size: 15px;
+}
+#intel-filters Button.current { background-color: #74ead3; color: #10293c; }
+#intel-groups Label {
+    flex-shrink: 0;
+    white-space: normal;
+    margin: 4px 0;
+    padding: 10px 14px;
+    border-radius: 8px;
+    border-left-width: 4px;
+    border-left-color: #ffcc78;
+    background-color: #1c364b;
+    font-size: 16px;
+    color: #ecf7ff;
+}
+#intel-groups Label.air { border-left-color: #70ceff; background-color: #173c56; }
+#intel-sheet Button:focus, #intel-open:focus { border-width: 2px; border-color: #fff3cc; }

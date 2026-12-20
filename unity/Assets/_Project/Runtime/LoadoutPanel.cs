@@ -23,7 +23,11 @@ namespace Hxls.Player
         private readonly Button[] slots = new Button[RoadNetwork.MaxSites];
         private readonly Dictionary<Defender, Button> cards = new Dictionary<Defender, Button>();
         private readonly Action changed;
-        private readonly Button withdraw;
+        private readonly VisualElement hud;
+        private readonly BattleButtons buttons;
+        private readonly Action<PlayerActionResult> processed;
+        private Button withdraw, cancel;
+        private PlayerActions actions;
         private Battle game;
         public int Selected { get; private set; } = -1;
         public bool Visible => game?.Map.Network != null;
@@ -54,18 +58,29 @@ namespace Hxls.Player
             return true;
         }
 
-        public LoadoutPanel(VisualElement hud, Action onChange)
+        public LoadoutPanel(VisualElement hud, Action onChange, BattleButtons buttons = null,
+            Action<PlayerActionResult> processed = null)
         {
+            this.hud = hud.Q("battle-controls");
+            this.buttons = buttons ?? new BattleButtons();
+            this.processed = processed;
             panel = hud.Q<ScrollView>("loadout");
             balance = hud.Q<Label>("balance");
             options = panel.Q("unit-options");
             changed = onChange;
             panel.Q<Label>("loadout-title").text = T("部署", "Deployment");
+        }
+
+        private void BindSites()
+        {
             var list = panel.Q("slot-list");
+            list.Clear();
+            foreach (var old in pins) old?.RemoveFromHierarchy();
             for (int i = 0; i < slots.Length; i++)
             {
                 int slot = i;
-                var button = slots[i] = new Button(() => Select(slot)) { name = "slot-" + i };
+                var button = slots[i] = new Button { name = "slot-" + i };
+                buttons.Bind(button, () => Select(slot));
                 button.AddToClassList("slot");
                 var mark = new VisualElement { pickingMode = PickingMode.Ignore };
                 mark.AddToClassList("slot-mark");
@@ -79,23 +94,40 @@ namespace Hxls.Player
                 button.Add(new Label((i + 1).ToString()) { pickingMode = PickingMode.Ignore });
                 list.Add(button);
 
-                var pin = pins[i] = new Button(() => Select(slot))
+                var pin = pins[i] = new Button
                 {
                     name = "pin-" + i,
                     text = (i + 1).ToString(),
                     focusable = false
                 };
+                buttons.Bind(pin, () => Select(slot));
                 pin.AddToClassList("site-pin");
                 pin.style.display = DisplayStyle.None;
                 hud.Add(pin);
             }
-            withdraw = panel.Q<Button>("withdraw");
-            withdraw.clicked += () =>
+            withdraw = buttons.Replace(panel, "withdraw", () =>
             {
-                if (!Trading || !withdraw.enabledSelf) return;
-                if (game.Withdraw(Selected)) changed();
-                else Refresh(game);
-            };
+                if (Trading && Selected >= 0 && actions == game.Actions) Trade(actions.Withdraw(Selected));
+            });
+            cancel = buttons.Replace(panel, "cancel-selection", CancelSelection);
+            cancel.text = T("取消选位", "Deselect");
+        }
+
+        private void Trade(PlayerActionResult result)
+        {
+            if (result.Source != game.Actions) return;
+            if (result.Accepted)
+            {
+                buttons.CancelGestures();
+                changed();
+            }
+            else
+            {
+                Refresh(game);
+                panel.Q<Label>("choice-help").text = result.Quote is DeploymentQuote quote && !quote.Allowed
+                    ? Reason(quote) : T("交易未完成，请重试。", "Trade failed. Try again.");
+            }
+            processed?.Invoke(result);
         }
 
         public static string Reason(DeploymentQuote quote)
@@ -151,12 +183,10 @@ namespace Hxls.Player
         private void AddCard(Defender unit)
         {
             var card = new Button { name = "unit-" + unit.Id.Substring(unit.Id.IndexOf(':') + 1) };
-            card.clicked += () =>
+            buttons.Bind(card, () =>
             {
-                if (!Trading || !card.enabledSelf || Selected < 0) return;
-                if (game.Deploy(Selected, unit)) changed();
-                else Refresh(game);
-            };
+                if (Trading && Selected >= 0 && actions == game.Actions) Trade(actions.Deploy(Selected, unit));
+            });
             card.AddToClassList("unit-card");
             var head = new VisualElement { pickingMode = PickingMode.Ignore };
             head.AddToClassList("row");
@@ -175,16 +205,36 @@ namespace Hxls.Player
         public void Select(int slot)
         {
             if (!Trading || slot < 0 || slot >= game.Map.Network.Sites.Count) return;
-            Selected = slot;
-            lost = false;
-            Preview = null;
-            Refresh(game);
+            if (actions == game.Actions && panel.enabledInHierarchy) Choose(actions.SelectSite(slot), slot);
         }
+
+        internal void CancelSelection()
+        {
+            if (Trading && Selected >= 0 && actions == game.Actions && panel.enabledInHierarchy)
+                Choose(actions.CancelSelection(Selected), -1);
+        }
+
+        private void Choose(PlayerActionResult result, int slot)
+        {
+            if (result.Source != game.Actions) return;
+            if (result.Accepted)
+            {
+                buttons.CancelGestures();
+                Selected = slot;
+                lost = false;
+                Preview = null;
+                Refresh(game);
+            }
+            processed?.Invoke(result);
+        }
+
+        public void ClearPreview() => Preview = null;
 
         // Never let a pending card release buy a replacement for a casualty.
         public void Lost(int slot)
         {
             if (slot != Selected) return;
+            buttons.CancelGestures();
             lost = true;
             Selected = -1;
             Preview = null;
@@ -221,13 +271,16 @@ namespace Hxls.Player
             }
         }
 
-        public void Refresh(Battle battle)
+        public void Refresh(Battle battle, bool rebind = false)
         {
             balance.text = T("现款", "Funds") + $"  {battle.Balance} / {BattleEconomy.BalanceCap}";
-            if (game == battle && !Visible) return;
-            if (game != battle || (phase != Phase.Planning && battle.State == Phase.Planning))
+            if (!rebind && actions == battle.Actions && !Visible) return;
+            if (rebind || actions != battle.Actions)
             {
                 game = battle;
+                actions = battle.Actions;
+                buttons.CancelGestures();
+                BindSites();
                 lost = false;
                 // Retire old click targets before binding the new battle's immutable roster.
                 foreach (var card in cards.Values) card.SetEnabled(false);
@@ -247,6 +300,8 @@ namespace Hxls.Player
             phase = game.State;
             if (!Trading) Selected = -1;
             panel.style.display = Visible ? DisplayStyle.Flex : DisplayStyle.None;
+            cancel.SetEnabled(Trading && Selected >= 0);
+            cancel.style.display = Visible ? DisplayStyle.Flex : DisplayStyle.None;
             var sites = game.Map.Network?.Sites;
             int count = sites?.Count ?? 0;
             panel.Q<Label>("loadout-count").text = Visible ? $"{game.DeploymentOrder.Count} / {count}" : "";
