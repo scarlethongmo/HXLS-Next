@@ -64,10 +64,17 @@ namespace Hxls.Simulation
             if (issue != PlayerActionIssue.None) return issue;
             if (State != Phase.Planning) return PlayerActionIssue.WrongPhase;
             if (source.RequiresOpeningIntel && !source.OpeningIntelViewed) return PlayerActionIssue.IntelRequired;
-            State = Phase.Running;
-            economy.Sync(State, Tick);
-            Tutorial?.Started();
-            return PlayerActionIssue.None;
+            busy = true;
+            try
+            {
+                State = Phase.Running;
+                economy.Sync(State, Tick);
+                Tutorial?.Started();
+                RecordFact(BattleFactKind.Started, Tick);
+                PublishFacts();
+                return PlayerActionIssue.None;
+            }
+            finally { EndOperation(); }
         }
 
         // Pause only suspends the clock. Trading still uses the running refund schedule.
@@ -101,9 +108,12 @@ namespace Hxls.Simulation
                 WaveStartTick = Map.Network?.Waves[0].Delay ?? 0;
                 Actions = new PlayerActions(this, Actions.RequiresOpeningIntel);
                 tutorial = Tutorial?.NewRun();
+                factSequence = 0;
                 DeploymentChanged?.Invoke(DeploymentChange.Reset, null, null);
+                RecordFact(BattleFactKind.Reset, Tick);
+                PublishFacts();
             }
-            finally { busy = false; }
+            finally { EndOperation(); }
         }
 
         // Inputs have already committed at this boundary. Departures use the old Tick.
@@ -118,7 +128,7 @@ namespace Hxls.Simulation
             {
                 if (Map.Network != null) SpawnWave(Map.Network);
                 else if (Spawned < Map.WaveSize && Tick % Map.SpawnInterval == 0)
-                    runners.Add(new Runner(++lastInstance, ++Spawned, EnemyCatalog.Raider, CellCenter(Map.Route[0])));
+                    Spawn(new Runner(++lastInstance, ++Spawned, EnemyCatalog.Raider, CellCenter(Map.Route[0])));
 
                 foreach (int slot in deploymentOrder) Act(deployments[slot]);
                 foreach (var runner in runners)
@@ -128,9 +138,12 @@ namespace Hxls.Simulation
                 for (int i = runners.Count - 1; i >= 0; i--)
                     if (Finished(runners[i]))
                     {
-                        RemoveRunner(runners[i]);
+                        var leaked = runners[i];
+                        RemoveRunner(leaked);
                         runners.RemoveAt(i);
+                        int beforeLeak = Health;
                         if (Health > 0) Health--;
+                        RecordFact(BattleFactKind.Leaked, Tick + 1, leaked, amount: beforeLeak - Health);
                     }
 
                 Tick++;
@@ -138,10 +151,22 @@ namespace Hxls.Simulation
                 foreach (var runner in runners) runner.UpdateClock(Tick);
                 if (Health == 0) State = Phase.Defeat;
                 else if (runners.Count == 0) CheckWave();
+                if (State == Phase.Defeat) RecordFact(BattleFactKind.Defeat, Tick);
+                else if (State == Phase.Victory) RecordFact(BattleFactKind.Victory, Tick);
+
+                int beforeIncome = Balance;
                 economy.Sync(State, Tick);
+                if (Balance > beforeIncome) RecordFact(BattleFactKind.Income, Tick, amount: Balance - beforeIncome);
                 Tutorial?.AfterStep();
+                PublishFacts();
             }
-            finally { busy = false; }
+            finally { EndOperation(); }
+        }
+
+        private void Spawn(Runner runner)
+        {
+            runners.Add(runner);
+            RecordFact(BattleFactKind.Spawned, Tick + 1, runner);
         }
 
         private MapPosition CellCenter(int cell) => new MapPosition(
