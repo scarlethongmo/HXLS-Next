@@ -14,7 +14,8 @@
 | 敌情、按钮、暂停、重置或旧回调 | [操作来源](specs/battle.md#actions) | [界面与输入反例](pitfalls/README.md#input) |
 | 设置教学、定位待修项或重绑站位 | [配置步骤](creator-guide.md#author-tutorial) · [v9 约定](specs/content.md#tutorial-map) | [图内目标与当局进度](architecture.md#authored-tutorial) · [同名重建](pitfalls/README.md#rebind) |
 | 判断是教学卡住还是对局已结束 | [教学验收](specs/battle.md#tutorial) | [双暂停与收尾](knowledge/cards.md#clock) |
-| 评审候选、比较宿主、验证 Windows 包 | [证据与验证层次](specs/verification.md) | [验收反例](pitfalls/README.md#verification) |
+| 定验收范围、并行核收候选、失败后补验 | [分级与分工](specs/acceptance.md#tiers) | [执行入口](specs/acceptance.md#commands) · [补验条件](specs/acceptance.md#retry) |
+| 比较宿主、确认输入、验证 Windows 包 | [证据与验证层次](specs/verification.md) | [验收反例](pitfalls/README.md#verification) |
 | 准备下一阶段、研究射程与大地图 | [计划状态](roadmap.md#pre-step5-research) · [研究方案](plans/pre-step5-research.md) | [尺度校准](scale-calibration.md) · [研究证据如何分级](knowledge/cards.md#research) |
 
 ## 这条结论归哪里

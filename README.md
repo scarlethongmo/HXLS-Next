@@ -83,6 +83,8 @@
 
 ## 本地验证
 
+集成时从[分级验收与并行核收](docs/specs/acceptance.md)选择组合链。`python -B tools/acceptance --help` 可查看计划、角色核收、执行与证据比对入口。以下单项命令可独立使用。
+
 在仓库根目录执行，命令行 Unity 任务运行时先关闭此工程的编辑器窗口。可用 `-Editor` 或环境变量 `UNITY_EDITOR` 指定 Unity.exe。
 
 ```powershell

@@ -1,0 +1,310 @@
+"""Fast offline tests. All written fixtures are disposable and live under this tree's local/."""
+from contextlib import nullcontext
+from copy import deepcopy
+import json
+import os
+from pathlib import Path
+import struct
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+import xml.etree.ElementTree as ET
+import zlib
+
+import capture
+from common import Invalid, digest, git, load, local, rel, unity_only
+from evidence import failed_source, read_run, steps_for
+from gallery import select, window
+from results import case_delta, cli_delta, core_output, editmode, first_diff, trx
+from review import compare_names
+from traces import markers, same_rows
+from workflow import classify, in_scope, workers
+from workspace import BUILD_FILES, check_build
+
+TRX = """<TestRun xmlns="urn:tests"><Results>
+<UnitTestResult testId="a" executionId="x" outcome="Passed" testName="one"/>
+</Results><TestDefinitions><UnitTest id="a"><Execution id="x"/>
+<TestMethod className="Demo.Tests.Count" name="Value(1)"/></UnitTest></TestDefinitions>
+<ResultSummary outcome="Completed"><Counters total="1" executed="1" passed="1" failed="0"/>
+</ResultSummary></TestRun>"""
+XML = """<test-run result="Passed" passed="1" total="1"><test-case fullname="Demo.Check(1)" result="Passed"/></test-run>"""
+OUTPUT = """Passed!  - Failed: 0, Passed: 1, Skipped: 0, Total: 1
+example:test  9x6  sites=a,b
+  a = base:toy
+wave=1 spawned=3
+Victory  tick=42  health=3
+"""
+EVENTS = """HXLS_ACTIONS Passed sites=3
+HXLS_LESSON Briefing Planning 0
+HXLS_LESSON Completed Victory 70
+HXLS_TUTORIAL Passed victory=70
+HXLS_AUTHOR_EDIT Edit
+HXLS_AUTHORED demo Briefing Planning 0
+HXLS_AUTHORED demo Completed Victory 90
+HXLS_AUTHORED Passed victory=90
+"""
+
+
+class Scratch(unittest.TestCase):
+    def setUp(self):
+        parent = local("acceptance")
+        parent.mkdir(parents=True, exist_ok=True)
+        self.temp = tempfile.TemporaryDirectory(dir=parent, prefix="self-test-")
+        self.addCleanup(self.temp.cleanup)
+        self.folder = Path(self.temp.name)
+
+    def put(self, name, data):
+        path = self.folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data if isinstance(data, bytes) else data.encode())
+        # Filesystem timestamps can be coarser than the monotonic launch interval.
+        modified = time.time() + 1
+        os.utime(path, (modified, modified))
+        return path
+
+
+class InputTests(Scratch):
+    def test_trx_identity_and_parameters(self):
+        self.assertEqual(trx(ET.fromstring(TRX)), ["Demo.Tests.Count.Value(1)"])
+        for old, new in [('executionId="x"', 'executionId="z"'), ('outcome="Passed"', 'outcome="Failed"'),
+                         ('testId="a"', 'testId="missing"'), ('total="1"', 'total="2"'),
+                         ('<Results>', '<Results><UnitTestResult testId="a" executionId="x" outcome="Passed"/>')]:
+            with self.subTest(old=old), self.assertRaises(Invalid):
+                trx(ET.fromstring(TRX.replace(old, new)))
+
+    def test_editmode_rejects_bad_leaf_even_with_good_total(self):
+        self.assertEqual(editmode(ET.fromstring(XML)), ["Demo.Check(1)"])
+        for value in (XML.replace('1)" result="Passed"', '1)" result="Skipped"'),
+                      XML.replace('total="1"', 'total="2"'), XML.replace("<test-run ", '<test-run failed="1" ')):
+            with self.assertRaises(Invalid):
+                editmode(ET.fromstring(value))
+
+    def test_cli_uses_loadout_and_terminal_state(self):
+        p = self.put("Core.txt", OUTPUT)
+        self.assertEqual(core_output(p)["Replays"], {"example:test a=base:toy": "wave=1 spawned=3  Victory  tick=42  health=3"})
+        for value in (OUTPUT + OUTPUT, OUTPUT.replace("Skipped: 0", "Skipped: 1"),
+                      OUTPUT.replace("Victory", "Aborted"), OUTPUT + "Test Run Failed"):
+            with self.assertRaises(Invalid):
+                core_output(self.put("Core.txt", value))
+        diff = cli_delta({"A": "Victory", "B": "Defeat"}, {"A": "Defeat", "C": "Victory"})
+        self.assertEqual(diff, {"added": ["C"], "removed": ["B"], "changed": {"A": ["Victory", "Defeat"]}})
+
+    def test_traces_do_not_hide_missing_tail(self):
+        self.assertEqual(first_diff(["one", "two"], ["one"]), {"line": 2, "before": "two", "after": None})
+        with self.assertRaisesRegex(Invalid, "第 2 行"):
+            same_rows("events", ["a", "b"], ["a", "c"])
+        with self.assertRaises(Invalid):
+            markers(["HXLS_TUTORIAL Passed"], ["HXLS_LESSON"])
+
+    def test_name_multiplicity_and_explicit_mapping(self):
+        self.assertEqual(case_delta(["A", "A"], ["A", "B"]), {"added": ["B"], "removed": ["A"]})
+        a, b = [dict(qualified=[], display=[name], count=1) for name in ("X(9)", "X(10)")]
+        review = []
+        compare_names(a, b, [], review)
+        self.assertTrue(review)
+        pair = dict(before="X(9)", after="X(10)", reason="schema moved")
+        mapped = compare_names(a, b, [pair], [])
+        self.assertEqual(mapped["removed"], [])
+        self.assertEqual(mapped["raw"]["removed"], ["X(9)"])
+        with self.assertRaises(Invalid):
+            compare_names(a, b, [pair, pair], [])
+
+    def test_no_escape_or_ambiguous_pin(self):
+        with self.assertRaises(Invalid):
+            local("../AGENTS.md")
+        with self.assertRaises(Invalid):
+            load(self.put("invalid.json", '{"id":1,"id":2}'))
+
+    def test_window_pins_and_provenance(self):
+        image = self.put("shots/a.jpg", b"sample")
+        index = {"product": "one", "frames": [{"id": "a", "src": "a.jpg", "sha256": digest(image),
+                                               "source": "desktop-synthetic-key"}]}
+        spec = {"window": rel(self.put("shots/index.json", json.dumps(index)))}
+        self.assertEqual(window(spec, {"Head": "one"}, 8)["sources"], {"desktop-synthetic-key": 1})
+        with self.assertRaises(Invalid):
+            window(spec, {"Head": "two"}, 8)
+        self.put("shots/a.jpg", b"changed")
+        with self.assertRaises(Invalid):
+            window(spec, {"Head": "one"}, 8)
+
+    def test_gallery_keeps_failures_and_bookmarks(self):
+        frames = [dict(id=str(n), failure=n == 2, key=n == 4, source="window") for n in range(10)]
+        self.assertEqual(select(frames, 2, []), ["0", "2", "4", "9"])
+        self.assertEqual(select(frames, 1, ["8"]), ["2", "4", "8"])
+        with self.assertRaises(Invalid):
+            select(frames, 1, ["unknown"])
+
+
+class PlanningTests(unittest.TestCase):
+    def test_level_floor(self):
+        matrix = [("docs/play.txt", "Inspect"), ("tools/acceptance/review.py", "Inspect"),
+                  ("tests/Core.Tests/X.cs", "Core"), ("src/Core/Content/X.cs", "Unity"),
+                  ("unity/Assets/_Project/Tests/EditMode/X.cs", "Unity"),
+                  ("src/Core/Simulation/Clock.cs", "Player"),
+                  ("tools/package.ps1", "Player"), ("unity/Assets/X.unity", "Studio"),
+                  ("examples/new.json", "Studio"), ("unknown/file", "Studio")]
+        for path, level in matrix:
+            with self.subTest(path=path):
+                self.assertEqual(classify([path], "light")["level"], level)
+        self.assertTrue(classify(["README.md"], release=True)["extraViews"])
+
+    def test_cross_module_and_downgrade(self):
+        paths = ["unity/Assets/_Project/Runtime/Studio/Page.cs", "unity/Assets/_Project/Runtime/Hud.cs"]
+        self.assertEqual(classify(paths[:1], "light")["tier"], "standard")
+        self.assertEqual(classify(paths, "light")["tier"], "full")
+        self.assertEqual(steps_for("Unity", False, False, False), ["Inspect", "Core", "Test"])
+
+    def test_retry_rejects_unknown_and_shared_inputs(self):
+        good = ["unity/Assets/_Project/UI/Hud.uss", "tools/unity.ps1"]
+        self.assertTrue(unity_only(good))
+        for value in ("tools/check.ps1", "unity/Packages/manifest.json", "tests/X.cs", "content/foo",
+                      "unity/Assets/_Project/Runtime/MoonhookTrace.cs", "src/Core/X.cs", "global.json",
+                      "unity/Assets/_Project/Foo.asmdef", "unity/Assets/_Project/Foo.asmdef.meta",
+                      "tools/acceptance/capture.py"):
+            with self.subTest(path=value):
+                self.assertFalse(unity_only(good + [value]))
+
+    def test_scopes_and_cross_role_conflicts(self):
+        self.assertTrue(in_scope("src/Core/C.cs", ["src/Core/"]))
+        self.assertFalse(in_scope("src/CoreOther/C.cs", ["src/Core/"]))
+        config = {"base": "fixture", "workers": [{"id": name, "branch": name} for name in ("C", "D")]}
+        def row(item, **_):
+            return dict(id=item["id"], files=["overlap.cs"], guids={"same": "asset.meta"})
+        with patch("workflow.revision", return_value="fixture"), patch("workflow.registered", return_value={}), \
+                patch("workflow.inspect_worker", side_effect=row):
+            self.assertEqual(len(workers(config, 2)["conflicts"]), 2)
+            config["workers"][1]["id"] = "C"
+            with self.assertRaises(Invalid):
+                workers(config, 2)
+
+
+def png(width, height):
+    def chunk(name, value):
+        return struct.pack(">I", len(value)) + name + value + struct.pack(">I", zlib.crc32(name + value))
+    header = struct.pack(">IIBBBBB", width, height, 1, 0, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) +
+            chunk(b"IDAT", zlib.compress(bytes(((width + 7) // 8 + 1) * height))) + chunk(b"IEND", b""))
+
+
+class CaptureTests(Scratch):
+    """Use real parsers, archive code and receipts, with no external build or desktop."""
+    def setUp(self):
+        super().setUp()
+        self.head = git("rev-parse", "HEAD")
+        self.branch = git("branch", "--show-current") or "detached-test"
+        self.proposal = dict(classify([], release=True), head=self.head, base=self.head, touched=[])
+        self.calls = []
+        self.failure = None
+
+    def fake_host(self, folder, name, args):
+        from traces import SIZES
+        self.calls.append(name)
+        (folder / (name + ".txt")).write_text("fixture", encoding="utf-8")
+        if name == "Core":
+            self.put("live/TestResults/core-tests.trx", TRX)
+            trace = self.put("live/moonhook-core.trace", "clock\n")
+            (folder / "Core.txt").write_text(OUTPUT + "Moonhook .NET trace SHA256 " + digest(trace), encoding="utf-8")
+        else:
+            task = capture.TASKS[name][0]
+            text = name + "\n"
+            if name == "Test":
+                self.put("live/EditMode.xml", XML)
+            if name == "Build":
+                text += "HXLS_BUILT fixture\n"
+                for file in BUILD_FILES:
+                    self.put("builds/Windows/" + file, "fixture")
+            if name == "Smoke":
+                text += "HXLS_SMOKE Victory tick=42\n"
+            if task == "Studio":
+                text += "HXLS_STUDIO Passed\nHXLS_MOONHOOK Passed fixture\n"
+                self.put("live/moonhook-unity.trace", "clock\n")
+            if task in ("Studio", "Actions"):
+                text += EVENTS
+            if name in SIZES:
+                text += "HXLS_PREVIEW screen\n"
+                self.put("live/screen.png", png(*SIZES[name]))
+            self.put("live/" + task + ".log", text)
+        return int(name == self.failure)
+
+    def prepare(self, reuse=None, sha=None):
+        with patch("capture.preflight", return_value=1), patch("capture.registered", return_value={}), \
+                patch("capture.local", side_effect=lambda name: self.folder / "live" / name):
+            return capture.prepare(self.proposal, self.branch, reuse, sha)
+
+    def simulate(self, name, reuse=None):
+        report, sequence = self.prepare(reuse, digest(reuse) if reuse else None)
+        out = self.folder / name
+        out.mkdir()
+        with patch("capture.launch", side_effect=self.fake_host), patch("capture.ROOT", self.folder), \
+                patch("capture.LOCAL", self.folder / "live"), patch("capture.idle"), \
+                patch("capture.unity_lock", return_value=nullcontext()), patch("capture.assert_state"), \
+                patch("capture.directory", return_value=out):
+            return capture.execute(report, sequence, reuse)
+
+    def test_failure_fresh_retry_and_review(self):
+        self.failure = "English"
+        first = self.simulate("initial")
+        receipt = digest(first)
+        self.assertEqual(load(first)["FailedAt"], "English")
+        self.assertTrue((first.parent / "English/screen.png").is_file())
+        with self.assertRaises(Invalid):
+            read_run(dict(report=rel(first)))
+        with self.assertRaises(Invalid):
+            self.prepare(first, "bad-pin")
+        with patch.dict(self.proposal, tier="standard", release=False), self.assertRaises(Invalid):
+            self.prepare(first, receipt)
+        self.failure = None
+        self.calls.clear()
+        retry = self.simulate("follow-up", first)
+        self.assertEqual(load(retry)["Result"], "PASS", load(retry)["Error"])
+        self.assertEqual(self.calls, list(capture.TASKS))
+        self.assertEqual(digest(first), receipt)
+        result = read_run(dict(report=rel(retry)))
+        self.assertEqual([x["result"] for x in result["history"]], ["FAIL", "PASS"])
+        self.assertEqual(result["net"]["count"], 1)
+        self.assertEqual(result["views"], ["Headless", "Studio", "English", "zh960", "en1440"])
+        self.put("initial/Core.txt", "modified")
+        with self.assertRaises(Invalid):
+            read_run(dict(report=rel(retry)))
+
+    def test_failed_or_dirty_core_cannot_be_reused(self):
+        self.failure = "Core"
+        failed = self.simulate("core-fail")
+        with self.assertRaises(Invalid):
+            self.prepare(failed, digest(failed))
+        self.failure = "Test"
+        dirty = self.simulate("dirty")
+        original = load(dirty)
+        for key, value in [("CleanAfter", False), ("ChecksSHA256", "different"), ("Base", "bad")]:
+            altered = self.put("dirty/report.json", json.dumps(dict(original, **{key: value})))
+            with self.subTest(field=key), self.assertRaises(Invalid):
+                self.prepare(altered, digest(altered))
+
+    def test_freshness_and_failed_source_scope(self):
+        self.put("live/stale.xml", XML)
+        with patch("capture.LOCAL", self.folder / "live"), self.assertRaises(Invalid):
+            capture.archive(self.folder, "stale.xml", "old.xml", time.time_ns() + 10**10)
+        self.failure = "Studio"
+        failed = self.simulate("studio")
+        target = deepcopy(load(failed))
+        with patch("evidence.same_lineage", return_value=["tests/reverted.cs"]), self.assertRaises(Invalid):
+            failed_source(failed, target, live=True)
+
+    def test_fresh_complete_record_and_tampered_result(self):
+        report = self.simulate("complete")
+        self.assertEqual(load(report)["Result"], "PASS", load(report)["Error"])
+        self.assertEqual(self.calls, ["Core", *capture.TASKS])
+        self.assertEqual(len(read_run(dict(report=rel(report)))["history"]), 1)
+        from review import review_run
+        replay = review_run(dict(report=rel(report)), None, 1, tier="light")
+        self.assertTrue(replay["plan"]["release"])
+        self.assertEqual(replay["plan"]["tier"], "full")
+        with patch("workspace.ROOT", self.folder):
+            self.assertEqual(len(check_build(load(report))), len(BUILD_FILES))
+            self.put("builds/Windows/HxlsNext.exe", "replaced")
+            with self.assertRaises(Invalid):
+                check_build(load(report))
+        self.put("complete/EditMode.xml", XML.replace("Demo.Check", "Other.Check"))
+        with self.assertRaises(Invalid):
+            read_run(dict(report=rel(report)))
