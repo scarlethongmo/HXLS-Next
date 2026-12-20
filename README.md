@@ -15,7 +15,9 @@
 
 ## 用码头演练试试两种守方
 
-选 **关卡工坊 → 示例关卡 → 码头演练（Quay Drill）→ 直接试玩**。空场有 210 点。战前在 2 号高台买信标塔，剩 90。点 **取消选位**，塔还在，现款不变。切回 1 号地面位，决斗员还差 10。开始波次，等第一笔收入到账就能买。按 Esc 回首页，选 **编辑副本**，在关卡名称下方点 **初始余额 · 守方名册**，改完按 F5 试玩。[从空白图设置名册](docs/creator-guide.md#初始余额与守方名册)也可以练习同一套规则。
+选 **关卡工坊 → 示例关卡 → 码头演练（Quay Drill）→ 直接试玩**。在准备画面点 **开始教学**，先辨认入口和核心，再查看敌情、开战。跟着提示放置信标塔和决斗员，观察首次拦截。战后重新点选 1 号位，读完状态再点 **完成教学**。[完整操作与重试](docs/creator-guide.md#在码头演练体验教学)
+
+想自己试，可以跳过教学。空场有 210 点。战前在 2 号高台买信标塔，剩 90。点 **取消选位**，塔还在，现款不变。切回 1 号地面位，决斗员还差 10。开始波次，等第一笔收入到账就能买。按 Esc 回首页，选 **编辑副本**，在关卡名称下方点 **初始余额 · 守方名册**，改完按 F5 试玩。[从空白图设置名册](docs/creator-guide.md#初始余额与守方名册)也可以练习同一套规则。
 
 ## 从空白图画出自由路网
 
@@ -114,6 +116,8 @@ Expand-Archive -LiteralPath builds/HXLS-Next-Windows.zip -DestinationPath $isola
 也可在 Unity 菜单 **HXLS** 中检查工程、构建 Windows x64。工坊回归使用临时草稿目录，覆盖新建、画线、部署点、路线与波次、四种波形、敌种、保存重载、导入、归档、窗口缩放、3D 选位、战中交易、暂停、阵亡、倍速与返回原关卡。`HXLS_KEYS` 检查 Unity Input System 内的 F5 试玩、R 重置和 Esc 返回，实体键盘及窗口焦点仍需手动检查。
 
 `Studio` 要求 `HXLS_DIAGNOSTICS Passed`、`HXLS_ACTIONS Passed`、`HXLS_INTEL_KEYS Passed` 和 `HXLS_STUDIO Passed` 等标记。虚拟键盘验证 F5 只进入准备、R 清除敌情与购买、两次 Esc 依次关闭敌情和返回编辑。有画面时还会检查诊断、定位、引用、走法和读取错误的截图。可对照 `studio-missing-core.png` 核对空白图选中「缺少核心」时的工具与侧栏。
+
+`Studio` 和 `Actions` 都检查 `HXLS_TUTORIAL Passed`。`HXLS_LESSON` 各行依次记录教学步骤、战斗阶段、逻辑步、玩家暂停、教学停时、余额、信标塔和决斗员的实例编号（0 表示尚未绑定）、结果是否放行。有画面时可对照 `lesson-briefing.png` 至 `lesson-summary.png` 等五张图。
 
 `Actions` 复用 `Studio` 的玩家操作段，单独记录 `Actions.log`，验证投影选位、取消、开战、入口与跨波刷新。可查看 `intel-moonhook-last.png` 的末组、`intel-long.png` 的长标识和 `actions-short.png` 的余额提示。这个子集不运行后续工坊流程、虚拟键盘和跨端轨迹对照。双击测试显式传入连续点击计数，另需在普通窗口验证。
 
