@@ -69,7 +69,13 @@ namespace Hxls.Player
 
         private void Tap(string name, int clickCount = 1)
         {
+            // A capture can resume at end of frame. Reset then replaces the HUD
+            // buttons before the next layout pass. Picking resolves the current
+            // layout without dispatching input or advancing the simulation.
+            root.panel.Pick(Vector2.zero);
             var button = root.Q<Button>(name);
+            Require(button != null && button.worldBound.width > 0 && button.worldBound.height > 0,
+                "button has no layout: " + name);
             var point = button.worldBound.center;
             var hit = root.panel.Pick(point);
             Require(hit == button || hit?.GetFirstAncestorOfType<Button>() == button,
