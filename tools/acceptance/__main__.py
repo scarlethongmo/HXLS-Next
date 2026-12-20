@@ -12,7 +12,7 @@ from common import ROOT, digest, git, load, local, rel, require
 from evidence import specification
 from reporting import write_draft
 from review import review_run
-from workflow import TIERS, plan, workers
+from workflow import TIERS, plan, task_cards, workers
 
 
 def arguments():
@@ -32,6 +32,8 @@ def arguments():
         else:
             arg.add_argument("input", type=Path, help="本树 local/ 下的原始报告或清单")
             arg.add_argument("--jobs", type=int, choices=range(1, 9), default=4)
+        if name == "workers":
+            arg.add_argument("--cards", action="store_true", help="核对起点并打印短卡，不写文件或派发")
         if name == "run":
             arg.add_argument("--branch", required=True)
             arg.add_argument("--reuse", type=Path, help="失败轮次的 report.json")
@@ -65,10 +67,12 @@ def run_command(args):
                     "reusedCore": report.get("ReusedCore"), "changed": report.get("ChangedSinceOriginal")}
         path = execute(report, sequence, reuse)
         return {"report": path.relative_to(ROOT).as_posix(), "sha256": digest(path), "steps": report["Steps"],
+                "stepSeconds": report["StepSeconds"],
                 "errors": [report["Error"]] if report["ExitCode"] else []}
     path = cli_path(args.input)
     if args.command == "workers":
-        return workers(load(path), args.jobs)
+        config = load(path)
+        return task_cards(config) if args.cards else workers(config, args.jobs)
     spec = specification(path)
     if args.check_build:
         spec["checkBuild"] = True
@@ -99,7 +103,12 @@ def main():
     code = 1 if result.get("errors") else 2 if result.get("review") else 0
     result.update(state=("OK", "FAIL", "REVIEW")[code], command=args.command,
                   seconds=round(time.perf_counter() - start, 3), arguments=sys.argv[1:])
-    if args.command == "run" or args.stdout:
+    if args.command == "workers" and args.cards and not args.stdout:
+        if code:
+            print("\n".join(result["errors"]), file=sys.stderr)
+        else:
+            print("\n\n".join(result["cards"].values()))
+    elif args.command == "run" or args.stdout:
         print(json.dumps(result, indent=2, ensure_ascii=False))
     else:
         folder = write_draft(result)

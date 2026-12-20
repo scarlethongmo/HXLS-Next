@@ -20,7 +20,7 @@ from gallery import select, window
 from results import case_delta, cli_delta, core_output, editmode, first_diff, inspection_summary, trx
 from review import compare_names
 from traces import markers, same_rows
-from workflow import classify, in_scope, workers
+from workflow import classify, in_scope, task_cards, workers
 from workspace import BUILD_FILES, check_build
 
 TRX = """<TestRun xmlns="urn:tests"><Results>
@@ -147,7 +147,8 @@ class InputTests(Scratch):
 class PlanningTests(unittest.TestCase):
     def test_level_floor(self):
         matrix = [("docs/play.txt", "Inspect"), ("tools/acceptance/review.py", "Inspect"),
-                  ("tests/Core.Tests/X.cs", "Core"), ("src/Core/Content/X.cs", "Unity"),
+                  ("tests/Core.Tests/X.cs", "Core"), ("tools/Calibration/Program.cs", "Core"),
+                  ("src/Core/Content/X.cs", "Unity"),
                   ("unity/Assets/_Project/Tests/EditMode/X.cs", "Unity"),
                   ("src/Core/Simulation/Clock.cs", "Player"),
                   ("tools/package.ps1", "Player"), ("unity/Assets/X.unity", "Studio"),
@@ -185,6 +186,44 @@ class PlanningTests(unittest.TestCase):
             config["workers"][1]["id"] = "C"
             with self.assertRaises(Invalid):
                 workers(config, 2)
+
+    def test_short_cards_bind_one_base_and_disjoint_scopes(self):
+        rows = [dict(id=r, branch="codex/" + r, task="校验 " + r, verify="对照反例",
+                     allow=["src/" + r + "/"]) for r in ("C", "D")]
+        cfg = {"base": "fixture", "goal": "共享约定", "workers": rows}
+        roots = {item["branch"]: (Path(item["id"]), "fixture") for item in rows}
+
+        def tree_git(cmd, *args, root):
+            return {"rev-parse": "fixture", "branch": "codex/" + root.name, "status": ""}[cmd]
+
+        with patch("workflow.revision", return_value="fixture"), patch("workflow.registered", return_value=roots), \
+                patch("workflow.git", side_effect=tree_git):
+            cards = task_cards(cfg)["cards"]
+            self.assertEqual(list(cards), ["C", "D"])
+            for value in ("codex/C", "fixture", "校验 C", "对照反例", "共享约定", "src/C/"):
+                self.assertIn(value, cards["C"])
+            self.assertNotIn("src/D/", cards["C"])
+            for bad in ("src/c/nested.cs", "src/C", "src/", "../other", "/abs", "C:/file",
+                        "x//file", ".Git/config", "x\\tool", "", "x/*"):
+                rows[1]["allow"] = [bad]
+                with self.subTest(path=bad), self.assertRaises(Invalid):
+                    task_cards(cfg)
+            rows[1]["allow"] = ["src/Distinct.cs"]
+            roots["codex/D"] = (Path("D"), "advanced")
+            with self.assertRaises(Invalid):
+                task_cards(cfg)
+
+    def test_short_card_rejects_unregistered_or_modified_tree(self):
+        cfg = {"base": "fixture", "workers": [dict(id="D", branch="D", task="实战", verify="控制组",
+                                                  allow=["files/"])]}
+        roots = {}
+        with patch("workflow.revision", return_value="fixture"), patch("workflow.registered", return_value=roots), \
+                patch("workflow.git", side_effect=["D", "fixture", " M uncommitted"]):
+            with self.assertRaisesRegex(Invalid, "未登记"):
+                task_cards(cfg)
+            roots["D"] = (Path("D"), "fixture")
+            with self.assertRaisesRegex(Invalid, "本地改动"):
+                task_cards(cfg)
 
 
 def png(width, height):
@@ -273,6 +312,10 @@ class CaptureTests(Scratch):
         self.assertEqual(digest(first), receipt)
         result = read_run(dict(report=rel(retry)))
         self.assertEqual([x["result"] for x in result["history"]], ["FAIL", "PASS"])
+        self.assertIn("English", result["history"][0]["stepSeconds"])
+        self.assertNotIn("English", result["history"][0]["steps"])
+        self.assertIn("ReusedCore", result["history"][1]["stepSeconds"])
+        self.assertNotIn("Core", result["history"][1]["stepSeconds"])
         self.assertEqual(result["net"]["count"], 1)
         self.assertEqual(result["views"], ["Headless", "Studio", "English", "zh960", "en1440"])
         self.put("initial/Core.txt", "modified")
@@ -306,6 +349,8 @@ class CaptureTests(Scratch):
         report = self.simulate("complete")
         self.assertEqual(load(report)["Result"], "PASS", load(report)["Error"])
         self.assertEqual(self.calls, ["Core", *capture.TASKS])
+        self.assertEqual(list(load(report)["StepSeconds"]), ["Inspect", "Core", *capture.TASKS, "Checks"])
+        self.assertTrue(all(v >= 0 for v in load(report)["StepSeconds"].values()))
         self.assertEqual(len(read_run(dict(report=rel(report)))["history"]), 1)
         from review import review_run
         replay = review_run(dict(report=rel(report)), None, 1, tier="light")

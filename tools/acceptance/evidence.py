@@ -138,6 +138,8 @@ def history(spec, path, origin):
         rows.append({"path": rel(attempt), "sha256": digest(attempt), "head": item["Head"],
                      "result": item["Result"], "error": item.get("Error"),
                      "seconds": item.get("DurationSeconds"), "steps": item["Steps"]})
+        if "StepSeconds" in item:
+            rows[-1]["stepSeconds"] = item["StepSeconds"]
     return rows
 
 

@@ -33,7 +33,7 @@ def classify(paths, tier="auto", release=False):
                 or p in ("tools/unity.ps1", "tools/package.ps1") for p in product)
     editor = any(p.startswith("unity/") for p in product)
     unknown = [p for p in product if not p.startswith(("unity/", "src/Core/", "content/", "examples/",
-               "schemas/", "tests/", "dotnet/", "tools/Sim/")) and p not in (
+               "schemas/", "tests/", "dotnet/", "tools/Sim/", "tools/Calibration/")) and p not in (
                    "tools/check.ps1", "tools/check-docs.ps1", "tools/package.ps1", "tools/unity.ps1",
                    "HxlsNext.sln", "global.json", "NuGet.config")]
     runtime = [p for p in product if p.startswith("unity/Assets/_Project/Runtime/") and p.endswith(".cs")]
@@ -60,6 +60,8 @@ def classify(paths, tier="auto", release=False):
         notes.append("运行文档自检并核对所改事实")
     if any(p.startswith("tools/acceptance/") for p in paths):
         notes.append("另跑工具自测及封存证据回放")
+    if any(p.startswith("tools/Calibration/") for p in paths):
+        notes.append("另按 docs/scale-calibration.md 复算独立校准工具，核对输入版本和限制")
     if release:
         notes.append("发行需另行授权、检查样例清单和解压目录，脚本不会打包或发布")
     return {"tier": chosen, "requiredTier": required, "level": level, "manual": MANUAL[chosen], "notes": notes,
@@ -174,16 +176,58 @@ def inspect_worker(item, *, roots, base, approval):
             "reportSHA256": digest(doc), "attempts": attempts, "review": review, "status": status}
 
 
-def workers(config, jobs):
+def worker_scope(config):
     base = revision(config["base"])
     approval = config.get("approval")
     if approval:
         require(read(local(approval)).strip() == base, "集成树核准 SHA 不符")
     items, roots = config["workers"], registered()
     ids = [w["id"] for w in items]
-    require(ids and len(ids) == len(set(ids)) and all(re.fullmatch(r"[A-Za-z0-9_-]+", i) for i in ids),
+    require(ids and all(re.fullmatch(r"[A-Za-z0-9_-]+", i) for i in ids)
+            and len(ids) == len({i.casefold() for i in ids}),
             "角色编号缺失、无效或重复")
     require(len({x["branch"] for x in items}) == len(items), "候选分支重复")
+    return base, approval, items, roots
+
+
+def task_cards(config):
+    """Build copyable prompts from the same scope later used for intake. Never dispatch."""
+    base, approval, items, roots = worker_scope(config)
+    cards, owners = {}, {}
+    for item in items:
+        role, branch, allowed = item["id"], item["branch"], item["allow"]
+        require(branch in roots, f"{role} 未登记分支 {branch}")
+        tree, tip = roots[branch]
+        require(tree != ROOT and tip == base and git("branch", "--show-current", root=tree) == branch
+                and git("rev-parse", "HEAD", root=tree) == base, f"{role} 工作树或起点不匹配")
+        require(not git("status", "--porcelain=v1", "-uall", root=tree), f"{role} 有本地改动，先核实原状态")
+        if approval:
+            require(read(local(approval, tree / "local")).strip() == base, f"{role} 核准 SHA 不符")
+        require(isinstance(allowed, list) and allowed, f"{role} 缺少写入范围")
+        for path in allowed:
+            require(isinstance(path, str) and not re.search(r'[\\:*?"<>|\x00-\x1f]', path)
+                    and all(s and s.casefold() != ".git" and not s.endswith((" ", "."))
+                            for s in path.removesuffix("/").split("/")),
+                    f"{role} 无效的仓库相对路径 {path}")
+            key = path.casefold().rstrip("/") + "/"
+            for other, owner in owners.items():
+                require(owner == role or not (key.startswith(other) or other.startswith(key)),
+                        f"{owner} 与 {role} 写入范围重叠 {path}")
+            owners[key] = role
+        require(all(isinstance(item.get(k), str) and item[k].strip() for k in ("task", "verify")),
+                f"{role} 缺少目标或验证动作")
+        lines = [f"## {role} · {branch}", f"工作树 {tree}", f"唯一父提交 {base}",
+                 "先核 git status -sb、根目录、登记分支和 HEAD，读本树 AGENTS.md。发现漂移就报告。",
+                 config.get("goal"), item["task"], "只写 " + "、".join(allowed) + " 及本树 local/。",
+                 item["verify"], "请区分行为约束与本版观测。未约定固定的平衡数值不要扩散到各层。",
+                 "保留失败轮与原件。回传一笔本地提交的完整 SHA、报告路径、定向结果路径、"
+                 "SHA-256、通过数、套件前缀和未测项。交回总控后停止，不合并、不推送。"]
+        cards[role] = "\n\n".join(s for s in lines if s)
+    return {"base": base, "cards": cards}
+
+
+def workers(config, jobs):
+    base, approval, items, roots = worker_scope(config)
 
     def inspect(w):
         try:

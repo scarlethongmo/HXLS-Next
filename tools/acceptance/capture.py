@@ -161,11 +161,14 @@ def execute(report, sequence, reuse=None):
     folder = directory("executions")
     print("原始记录", folder, file=sys.stderr, flush=True)
     start = time.monotonic()
+    report["StepSeconds"] = {}
     report["StartedUtc"] = datetime.now(timezone.utc).isoformat()
     stage = "Inspect"
+    step_start = None
     try:
         with unity_lock() if "Test" in sequence or "Core" in sequence else nullcontext():
             for stage in sequence:
+                step_start = time.monotonic()
                 assert_state(report)
                 if stage == "Inspect":
                     paths = report["Plan"]["touched"]
@@ -186,12 +189,17 @@ def execute(report, sequence, reuse=None):
                         idle()
                     capture_unity(folder, stage, report)
                 report["Steps"].append(stage)
+                report["StepSeconds"][stage] = round(time.monotonic() - step_start, 3)
             stage = "Checks"
+            step_start = time.monotonic()
             report["Artifacts"] = hashes(folder)
             if "Studio" in sequence:
                 inspect_views({}, folder, report)
+            report["StepSeconds"][stage] = round(time.monotonic() - step_start, 3)
         report.update(Result="PASS", ExitCode=0)
     except Exception as exc:
+        if step_start is not None and stage not in report["StepSeconds"]:
+            report["StepSeconds"][stage] = round(time.monotonic() - step_start, 3)
         report.update(FailedAt=stage, Error=f"{stage} {exc}")
     finally:
         try:

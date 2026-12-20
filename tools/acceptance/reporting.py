@@ -58,8 +58,13 @@ def sections(result):
             rows.extend(f"{k} 各环境一致，{len(v)} 步" for k, v in run["markers"].items())
         if rows:
             yield "V · 原始结果", rows
-        yield "运行与补验", [f"{i['head'][:12]}　{i['result']}　{i['seconds']} 秒　"
-                           + (i["error"] or "记录完成") for i in run["history"]]
+        rounds = []
+        for item in run["history"]:
+            rounds.append(f"{item['head'][:12]}　{item['result']}　{item['seconds']} 秒　"
+                          + (item["error"] or "记录完成"))
+            if item.get("stepSeconds"):
+                rounds.append("分段秒数　" + "　".join(f"{k} {v}" for k, v in item["stepSeconds"].items()))
+        yield "运行与补验", rounds
         diff = result.get("comparison")
         if diff:
             lines = ["比较对象 " + diff["head"]]

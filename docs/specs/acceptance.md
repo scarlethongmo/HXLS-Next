@@ -39,6 +39,27 @@
 
 默认由工具并行做只读工作。`workers` 按候选并行，`review` 可并行核对两版原件、截图、候选及文档影响，最终由单个写入者出稿。默认 4 个工作线程，`--jobs 1` 可做串行复查。任务卡供确有需要时分派，工具不启动分会话。V、K 只读冻结的输入，用 `--stdout` 把结论交回总控。Unity 角色沿用同一把 `Local\HXLS-Next-Acceptance-Unity` 互斥锁。验证中不要另开会覆盖同一工作树输出的检查。
 
+<a id="cards"></a>
+## 普通轮怎样缩短准备
+
+单人任务可直接交代范围和反例。需要并行且各树已从同一基线建好时，总控只维护一份本地清单。写明谁拥有哪条路径，引用已有的规格和测试入口。跨角色共享的规则写一次。能由公开操作直接验证时，省去另造探针、重复标准和专用分工页。
+
+~~~json
+{
+  "base": "<40 位父提交>",
+  "goal": "暂停后不得越过首次拦截。",
+  "workers": [{
+    "id": "C1", "branch": "codex/example-clock", "allow": ["tests/Core.Tests/ExampleTests.cs"],
+    "task": "验证首次真实占用与暂停的关系。",
+    "verify": "定向运行 ExampleTests，检查占用前、发生当步和继续请求后的状态。记录时间。"
+  }]
+}
+~~~
+
+`python -B tools/acceptance workers local/round/workers.json --cards` 检查登记、起点、干净状态、可选核准文件和范围重叠，向终端打印可复制的 Markdown。追加 `--stdout` 得到 JSON。命令不会写入工作树、开会话或派发。已有本地修改时保留现场，先核实能否隔离。候选返回后在同一清单补[交付字段](#manifest)，去掉 `--cards` 再核收。不同直接父按批次分开。
+
+对新功能，核心层用受控反例验证前后边界。界面层核实选中的实例和实际发生的事，等待事件要有上限并确认确实到达。普通窗口补发现性、可读性、真实返回等风险。只记录本版的击退数、首次接敌时间等不要再抄成多处固定预期。已有精确回放和整关验收约定仍生效，改动时追溯首差。
+
 <a id="commands"></a>
 ## 常用流程
 
@@ -63,7 +84,9 @@ python -B tools/acceptance review $report --before $previous --workers local/rou
 
 `run` 在 `local/acceptance/executions/` 下逐次归档，进度写入标准错误流，标准输出是含仓库相对路径和摘要的 JSON。命令行路径从仓库根传入，如 `$report = 'local/acceptance/executions/某轮/report.json'`。`$previous` 和 `$report` 都可用原始报告或下文的清单。`--check-build` 在普通窗口前比对本机六项构建摘要，适用于有构建指纹的报告。`--final` 只接受实测后逐提交仅有文档变化的后代。缺少比较对象、窗口或定稿时省略相应参数，报告会写明范围。
 
-`plan`、`workers`、`review` 每次在 `local/acceptance/results/` 下新建一份 `index.html`、`handoff.md`、`result.json`。指定 `--stdout` 只输出 JSON。退出码 0 表示所请求的机器核对完成，1 表示证据错误或执行失败，2 表示需要复核或命令参数错误。以输出中的 `OK`、`FAIL`、`REVIEW` 和错误说明为准。草稿不自动签收或更改工作流状态。发现未暂存的移动端渲染资产迁移时单列复核，保留差异。参见[常见误判](../pitfalls/README.md#verification)。
+新报告用 `StepSeconds` 记录每段实际秒数，失败段也记时，只有成功段进入 `Steps`。复用 Core 时单列 `ReusedCore` 的核验与归档时间。分段耗时不作通过标准，旧报告无数据时不补猜。[核心检查](../../tools/check.ps1)在 Release 构建后只解析一次 Sim 输出路径，再用独立进程逐一校验地图和回放。CLI 参数、退出码和结果断言照旧。
+
+除短卡模式外，`plan`、`workers`、`review` 每次在 `local/acceptance/results/` 下新建一份 `index.html`、`handoff.md`、`result.json`。指定 `--stdout` 只输出 JSON。退出码 0 表示所请求的机器核对完成，1 表示证据错误或执行失败，2 表示需要复核或命令参数错误。以输出中的 `OK`、`FAIL`、`REVIEW` 和错误说明为准。草稿不自动签收或更改工作流状态。发现未暂存的移动端渲染资产迁移时单列复核，保留差异。参见[常见误判](../pitfalls/README.md#verification)。
 
 <a id="manifest"></a>
 ## 只在本地维护输入
