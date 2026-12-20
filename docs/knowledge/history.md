@@ -30,3 +30,4 @@
 | 4.2 收尾与 4.3 启动 `3290a54` | 射程、地图单位与吸附精度分开测量。缩放镜头不能改变命中 | [尺度校准](../scale-calibration.md) · [研究卡](cards.md#research) |
 | 4.3 `ef652d9`、`c1caeb4` | 码头演练用同组部署分别跑教学与普通局。比较收入、指定实例、首次拦截和结算，再核对战后放行 | [教学步骤](../creator-guide.md#在码头演练体验教学) · [时钟卡](cards.md#clock) · [异常路径](../../tests/Core.Tests/Step43C2RecoveryTests.cs) |
 | 4.4 `67e91ef`、`3bbb956`、`0fbb3aa` | [岔口哨所](../../examples/forkwatch.json)指定第二入口、共用坡道中的地面位。另用码头副本保存缺项、定位修正、试玩、关闭教学再保存 | [作者步骤](../creator-guide.md#author-tutorial) · [教学对照](../specs/battle.md#tutorial) · [同名重建](../pitfalls/README.md#rebind) · [窄屏回归](../pitfalls/README.md#input) |
+| 4.4.1 `102c8b9` | 大图先分路测能否起手，再同时出兵看是否来得及。漏敌按出发减击败减仍在场计算，核心生命封底时只看扣血会少算 | [尺度与选点](../scale-calibration.md) · [独立复算](../../tools/Calibration/Program.cs) |
