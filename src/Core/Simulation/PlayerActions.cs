@@ -2,11 +2,14 @@ using Hxls.Content;
 
 namespace Hxls.Simulation
 {
-    public enum PlayerActionKind { ViewIntel, ConfirmStart, SelectSite, CancelSelection, Deploy, Withdraw }
+    public enum PlayerActionKind
+    {
+        ViewIntel, ConfirmStart, SelectSite, CancelSelection, Deploy, Withdraw, AdvanceTutorial, InspectGuard
+    }
     public enum PlayerActionIssue
     {
         None, StaleRun, Busy, WrongMap, WrongPhase, StaleWave, UnknownEntrance,
-        NoGroups, IntelRequired, InvalidSite, TradeRejected, CommitFailed
+        NoGroups, IntelRequired, InvalidSite, TradeRejected, CommitFailed, TutorialLocked, WrongTarget
     }
 
     public sealed class PlayerActionResult
@@ -79,8 +82,38 @@ namespace Hxls.Simulation
             var intel = WaveIntel.Query(Network, waveIndex, entranceId);
             if (intel == null) issue = PlayerActionIssue.UnknownEntrance;
             else if (intel.Groups.Count == 0) issue = PlayerActionIssue.NoGroups;
-            else if (battle.State == Phase.Planning) OpeningIntelViewed = true;
+            else if (battle.Tutorial?.Step == TutorialStep.Briefing)
+                return new PlayerActionResult(this, kind, PlayerActionIssue.TutorialLocked);
+            else if (battle.State == Phase.Planning)
+            {
+                OpeningIntelViewed = true;
+                battle.Tutorial?.ViewedIntel();
+            }
             return new PlayerActionResult(this, kind, issue, intel);
+        }
+
+        public PlayerActionResult AdvanceTutorial(TutorialStep expected)
+        {
+            var issue = battle.CheckAction(this, requiresNetwork: false);
+            if (issue == PlayerActionIssue.None && battle.Tutorial?.Advance(expected) != true)
+                issue = PlayerActionIssue.TutorialLocked;
+            return new PlayerActionResult(this, PlayerActionKind.AdvanceTutorial, issue);
+        }
+
+        public PlayerActionResult InspectGuard(int slot, long expectedInstanceId)
+        {
+            const PlayerActionKind kind = PlayerActionKind.InspectGuard;
+            var issue = battle.CheckAction(this, requiresNetwork: false);
+            if (issue != PlayerActionIssue.None) return new PlayerActionResult(this, kind, issue);
+            if (battle.Tutorial?.Step != TutorialStep.InspectGuard)
+                return new PlayerActionResult(this, kind, PlayerActionIssue.TutorialLocked);
+            if (slot < 0 || slot >= Network.Sites.Count)
+                return new PlayerActionResult(this, kind, PlayerActionIssue.InvalidSite);
+
+            var guard = battle.Tutorial.Inspect(slot, expectedInstanceId);
+            if (guard == null) return new PlayerActionResult(this, kind, PlayerActionIssue.WrongTarget);
+            return new PlayerActionResult(this, kind, PlayerActionIssue.None,
+                siteId: Network.Sites[slot].Id, deployment: guard);
         }
 
         public PlayerActionResult ConfirmStart() =>
