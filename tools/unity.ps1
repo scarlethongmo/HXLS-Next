@@ -84,6 +84,9 @@ if ($Task -eq 'Test') {
     $actionsMarker = 'HXLS_ACTIONS Passed sites=3 direct=1 intel=1 groups=4 north=3,4 south=0,4'
     $marker = @{Validate='HXLS_VALID'; Build='HXLS_BUILT'; Smoke='HXLS_SMOKE Victory tick=395 defeated=8 health=3'; Preview='HXLS_PREVIEW'; Studio='HXLS_STUDIO Passed'; Actions=$actionsMarker}[$Task]
     if (!(Select-String -Path $log -Pattern $marker -SimpleMatch -Quiet)) { throw "Missing $marker in $log" }
+    if ($studio -and !(Select-String -Path $log -Pattern 'HXLS_TUTORIAL Passed income=30 block=154 victory=322' -SimpleMatch -Quiet)) {
+        throw "Tutorial regression did not pass. See $log"
+    }
     if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_CATALOG Passed' -SimpleMatch -Quiet)) {
         throw "Map library regression did not pass. See $log"
     }
@@ -159,7 +162,8 @@ if ($Task -eq 'Test') {
     }
     if ($studio -and !$Headless) {
         $pictures += @('actions-deselected', 'actions-short', 'intel-moonhook', 'intel-moonhook-last', 'intel-long', 'intel-long-last',
-            'intel-north', 'intel-north-next', 'intel-empty', 'intel-south-next')
+            'intel-north', 'intel-north-next', 'intel-empty', 'intel-south-next',
+            'lesson-briefing', 'lesson-paused', 'lesson-block', 'lesson-inspect', 'lesson-summary')
     }
     foreach ($picture in $pictures) {
         if (!(Select-String -LiteralPath $log -Pattern "^HXLS_PREVIEW $picture$" -Quiet)) { throw "Missing preview marker: $picture" }

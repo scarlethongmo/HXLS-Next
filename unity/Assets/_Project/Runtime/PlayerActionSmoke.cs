@@ -39,12 +39,105 @@ namespace Hxls.Player
                 yield return null;
                 Tap("workshop");
                 yield return null;
+                yield return CheckTutorial();
                 Click("map-card-0");
                 yield return null;
                 Require(host.Studio.InCatalog && !files.Files().Any(), "action checks leave the catalog intact");
                 Debug.Log("HXLS_ACTIONS Passed sites=3 direct=1 intel=1 groups=4 north=3,4 south=0,4");
             }
             finally { host.ActionProcessed -= Record; }
+        }
+
+        private IEnumerator CheckTutorial()
+        {
+            yield return DirectTrial(9, "examples:quay-drill");
+            Tap("lesson-begin");
+            yield return null;
+            host.Advance(0);
+            yield return null;
+            var game = host.ActiveBattle;
+            var guide = game.Tutorial;
+            void Check(TutorialStep expected, int tick, int balance)
+            {
+                Require(guide.Step == expected && game.Tick == tick && game.Balance == balance,
+                    $"tutorial {expected}: got {guide.Step} at {game.Tick} with {game.Balance}");
+                Debug.Log($"HXLS_LESSON {guide.Step} {game.State} {game.Tick} {game.PlayerPaused} " +
+                    $"{guide.PausesClock} {game.Balance} {guide.BeaconInstanceId ?? 0} " +
+                    $"{guide.GuardInstanceId ?? 0} {guide.ResultReleased}");
+            }
+
+            Check(TutorialStep.Briefing, 0, 210);
+            if (preview) yield return host.CapturePreview("lesson-briefing");
+            Tap("lesson-confirm");
+            Check(TutorialStep.Intel, 0, 210);
+            yield return null;
+            Tap("intel-open");
+            yield return null;
+            Tap("intel-close");
+            Check(TutorialStep.Start, 0, 210);
+            yield return null;
+            Tap("start");
+            Tap("start", 2);
+            host.Advance(1000);
+            Check(TutorialStep.PlaceBeacon, 0, 210);
+            Require(!game.PlayerPaused && guide.PausesClock, "double press did not add a player pause");
+            yield return null;
+            Tap("slot-0");
+            Tap("cancel-selection");
+            Tap("slot-1");
+            yield return null;
+            Tap("unit-beacon");
+            Check(TutorialStep.WaitForFunds, 0, 90);
+            host.Advance(1000);
+            Check(TutorialStep.PlaceGuard, 30, 100);
+            yield return null;
+            Tap("start");
+            Tap("slot-0");
+            host.Advance(0);
+            yield return null;
+            Check(TutorialStep.PlaceGuard, 30, 100);
+            Require(game.PlayerPaused && guide.PausesClock, "two independent pauses");
+            if (preview) yield return host.CapturePreview("lesson-paused");
+            Tap("unit-guard");
+            host.Advance(1000);
+            Check(TutorialStep.WaitForBlock, 30, 0);
+            Require(game.PlayerPaused && !guide.PausesClock, "player pause survived deployment");
+            Tap("start");
+            Check(TutorialStep.WaitForBlock, 30, 0);
+            host.Advance(1000);
+            Check(TutorialStep.ExplainBlock, 154, 40);
+            Require(guide.Guard.Occupied == 1, "actual first block");
+            yield return null;
+            if (preview) yield return host.CapturePreview("lesson-block");
+            Tap("lesson-confirm");
+            Check(TutorialStep.Observe, 154, 40);
+            host.Advance(1000);
+            Check(TutorialStep.InspectGuard, 322, 90);
+            Require(game.State == Phase.Victory && !guide.ResultReleased, "victory before inspection");
+            yield return null;
+            Tap("slot-1");
+            Require(guide.Step == TutorialStep.InspectGuard, "wrong target cannot release the result");
+            yield return null;
+            if (preview) yield return host.CapturePreview("lesson-inspect");
+            Tap("slot-0");
+            Check(TutorialStep.Summary, 322, 90);
+            yield return null;
+            string details = root.Q<Label>("choice-help").text;
+            Require(guide.Guard.Life == 6 && details.Contains("0/1") && details.Contains("50"), "guard receipt");
+            if (preview) yield return host.CapturePreview("lesson-summary");
+            Tap("lesson-confirm");
+            Check(TutorialStep.Completed, 322, 90);
+            Require(guide.ResultReleased, "read-only release");
+            yield return null;
+            Tap("reset");
+            yield return null;
+            host.Advance(0);
+            yield return null;
+            Require(host.ActiveBattle != game && host.ActiveBattle.Tutorial.Step == TutorialStep.Briefing,
+                "retry creates a fresh tutorial");
+            Tap("workshop");
+            yield return null;
+            Debug.Log("HXLS_TUTORIAL Passed income=30 block=154 victory=322");
         }
 
         private IEnumerator DirectTrial(int card, string id)
