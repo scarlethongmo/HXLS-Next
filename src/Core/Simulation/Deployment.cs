@@ -70,10 +70,16 @@ namespace Hxls.Simulation
         public DeploymentQuote QuoteWithdraw(int site) => Quote(site, null, true, false);
         public DeploymentQuote QuoteToggleTower(int cell) => Quote(cell, Roster.Beacon, DeploymentAt(cell) != null, true);
 
-        public bool Deploy(int site, Defender unit) => Execute(site, unit, QuoteDeploy(site, unit));
-        public bool Withdraw(int site) => Execute(site, null, QuoteWithdraw(site));
+        public bool Deploy(int site, Defender unit) => ExecuteRoadTrade(site, unit, false, out _).HasValue;
+        public bool Withdraw(int site) => ExecuteRoadTrade(site, null, true, out _).HasValue;
         public bool ToggleTower(int cell) =>
-            Execute(cell, DeploymentAt(cell) == null ? Roster.Beacon : null, QuoteToggleTower(cell));
+            Execute(cell, DeploymentAt(cell) == null ? Roster.Beacon : null, QuoteToggleTower(cell)).HasValue;
+
+        internal DeploymentChange? ExecuteRoadTrade(int slot, Defender unit, bool withdraw, out DeploymentQuote quote)
+        {
+            quote = withdraw ? QuoteWithdraw(slot) : QuoteDeploy(slot, unit);
+            return Execute(slot, withdraw ? null : unit, quote);
+        }
 
         private DeploymentQuote Quote(int slot, Defender unit, bool withdraw, bool grid)
         {
@@ -106,19 +112,19 @@ namespace Hxls.Simulation
 
         // Calls between steps commit synchronously in call order, including during pause.
         // Observer callbacks may inspect the battle but cannot interrupt a step or another trade.
-        private bool Execute(int slot, Defender unit, DeploymentQuote quote)
+        private DeploymentChange? Execute(int slot, Defender unit, DeploymentQuote quote)
         {
-            if (!quote.Allowed) return false;
+            if (!quote.Allowed) return null;
             busy = true;
             try
             {
                 var old = deployments[slot];
                 if (economy.Commit(quote.Trade.Value, receipt => Install(slot, unit, receipt)) != TradeIssue.None)
-                    return false;
+                    return null;
                 var change = old == null ? DeploymentChange.Placed :
                     unit == null ? DeploymentChange.Withdrawn : DeploymentChange.Replaced;
                 DeploymentChanged?.Invoke(change, old, deployments[slot]);
-                return true;
+                return change;
             }
             finally { busy = false; }
         }

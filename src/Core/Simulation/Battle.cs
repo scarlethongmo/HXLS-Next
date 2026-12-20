@@ -15,6 +15,7 @@ namespace Hxls.Simulation
         private bool busy;
         private long lastInstance;
         public Stage Map { get; }
+        public PlayerActions Actions { get; private set; }
         public Phase State { get; private set; }
         public bool IsPaused { get; private set; }
         public int Tick { get; private set; }
@@ -23,9 +24,14 @@ namespace Hxls.Simulation
         public int Defeated { get; private set; }
         public IReadOnlyList<Runner> Runners { get; }
 
-        public Battle(Stage map)
+        public Battle(Stage map) : this(map, requireOpeningIntel: false) { }
+
+        public Battle(Stage map, bool requireOpeningIntel)
         {
             Map = map ?? throw new ArgumentNullException(nameof(map));
+            if (requireOpeningIntel && map.Network == null)
+                throw new ArgumentException("Opening intel requires a road network.", nameof(requireOpeningIntel));
+            Actions = new PlayerActions(this, requireOpeningIntel);
             economy = new BattleEconomy(map.Rules);
             ground = FilterRoster(SiteKind.Ground);
             platforms = FilterRoster(SiteKind.Platform);
@@ -41,11 +47,25 @@ namespace Hxls.Simulation
             Runners = runners.AsReadOnly();
         }
 
-        public void Start()
+        internal PlayerActionIssue CheckAction(PlayerActions source, bool requiresNetwork = true)
         {
-            if (busy || State != Phase.Planning) return;
+            if (source != Actions) return PlayerActionIssue.StaleRun;
+            if (busy) return PlayerActionIssue.Busy;
+            if (requiresNetwork && Map.Network == null) return PlayerActionIssue.WrongMap;
+            return PlayerActionIssue.None;
+        }
+
+        public void Start() => TryStart(Actions);
+
+        internal PlayerActionIssue TryStart(PlayerActions source)
+        {
+            var issue = CheckAction(source, requiresNetwork: false);
+            if (issue != PlayerActionIssue.None) return issue;
+            if (State != Phase.Planning) return PlayerActionIssue.WrongPhase;
+            if (source.RequiresOpeningIntel && !source.OpeningIntelViewed) return PlayerActionIssue.IntelRequired;
             State = Phase.Running;
             economy.Sync(State, Tick);
+            return PlayerActionIssue.None;
         }
 
         // Pause only suspends the clock. Trading still uses the running refund schedule.
@@ -77,6 +97,7 @@ namespace Hxls.Simulation
                 Health = Map.Health;
                 Tick = Spawned = Defeated = WaveIndex = Blocks = waveSpawned = 0;
                 WaveStartTick = Map.Network?.Waves[0].Delay ?? 0;
+                Actions = new PlayerActions(this, Actions.RequiresOpeningIntel);
                 DeploymentChanged?.Invoke(DeploymentChange.Reset, null, null);
             }
             finally { busy = false; }
