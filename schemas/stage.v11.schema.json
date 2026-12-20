@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HXLS Next · playable roads with unit packages",
+  "description": "As in v10, play requires a complete network and valid trigger and tutorial targets. The runtime also resolves the exact package closure, definitions and terrain.",
+  "$ref": "draft.v11.schema.json",
+  "properties": {
+    "core": { "type": "string" },
+    "points": { "minItems": 2 },
+    "entrances": { "minItems": 1 },
+    "sites": { "minItems": 1 }
+  },
+  "allOf": [
+    { "$ref": "stage.v10.schema.json#/allOf/0" },
+    { "$ref": "stage.v10.schema.json#/allOf/1" },
+    { "$ref": "stage.v10.schema.json#/allOf/2" }
+  ]
+}
