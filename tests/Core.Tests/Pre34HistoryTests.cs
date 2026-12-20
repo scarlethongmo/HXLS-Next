@@ -9,7 +9,7 @@ namespace Hxls.Tests
 {
     public class Pre34HistoryTests
     {
-        // Shot ticks and gate arrivals from public S0 (1897be0) replays.
+        // Shot ticks and gate arrivals from public S0 (189298a) replays.
         // Ticks here label the step about to execute. The final counter is one higher.
         [TestCase("skyreach", 37, 983, 64, 6, 5)]
         [TestCase("bellport", 141, 800, 43, 8, 3)]
