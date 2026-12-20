@@ -169,6 +169,7 @@ class PlanningTests(unittest.TestCase):
         self.assertTrue(unity_only(good))
         for value in ("tools/check.ps1", "unity/Packages/manifest.json", "tests/X.cs", "content/foo",
                       "unity/Assets/_Project/Runtime/MoonhookTrace.cs", "src/Core/X.cs", "global.json",
+                      "unity/Assets/_Project/Runtime/PackFiles.cs", "unity/Assets/_Project/Runtime/InstalledPacks.cs.meta",
                       "unity/Assets/_Project/Foo.asmdef", "unity/Assets/_Project/Foo.asmdef.meta",
                       "tools/acceptance/capture.py"):
             with self.subTest(path=value):

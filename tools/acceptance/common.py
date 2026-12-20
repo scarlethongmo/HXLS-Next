@@ -94,8 +94,9 @@ def docs_only(path):
 
 
 def unity_only(paths):
-    # The replay collector is a shared contract even though it lives in the Unity tree.
+    # These files are also compiled into .NET projects.
     return bool(paths) and all(
         (p.startswith("unity/Assets/_Project/") or p == "tools/unity.ps1" or docs_only(p))
-        and not p.removesuffix(".meta").endswith(("/MoonhookTrace.cs", ".asmdef", ".asmref")) for p in paths
+        and not p.removesuffix(".meta").endswith(("/MoonhookTrace.cs", "/PackFiles.cs", "/InstalledPacks.cs",
+                                                   ".asmdef", ".asmref")) for p in paths
     )

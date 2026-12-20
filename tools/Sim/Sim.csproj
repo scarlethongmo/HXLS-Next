@@ -6,5 +6,6 @@
   <ItemGroup>
     <ProjectReference Include="../../dotnet/Simulation/Hxls.Simulation.csproj" />
     <Compile Include="../../unity/Assets/_Project/Runtime/PackFiles.cs" Link="PackFiles.cs" />
+    <Compile Include="../../unity/Assets/_Project/Runtime/InstalledPacks.cs" Link="InstalledPacks.cs" />
   </ItemGroup>
 </Project>

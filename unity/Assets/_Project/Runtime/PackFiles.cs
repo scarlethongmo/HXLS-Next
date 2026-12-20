@@ -26,12 +26,14 @@ namespace Hxls.Packs
         public string Label { get; }
         public string Code { get; }
         public string Message { get; }
+        public string FieldPath { get; }
 
-        internal PackReadIssue(string label, string code, string message)
+        internal PackReadIssue(string label, string code, string message, string fieldPath = "")
         {
             Label = label;
             Code = code;
             Message = message;
+            FieldPath = fieldPath;
         }
     }
 
