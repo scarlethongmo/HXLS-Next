@@ -17,7 +17,9 @@ namespace Hxls.Player
             bool expanded = catalog.Defenders.Count > UnitCatalog.BuiltIn.Defenders.Count;
             Show(T("初始余额与守方名册", "Starting balance and roster"), expanded);
             restoreFocus = workspace.Q<Button>("stage-rules");
-            var rules = editor.Current.Rules;
+            var form = window;
+            var draft = editor.Current;
+            var rules = draft.Rules;
             var row = new VisualElement();
             row.AddToClassList("section-head");
             var caption = new Label(T($"初始余额  (0–{StageRules.MaxInitialBalance})",
@@ -83,6 +85,7 @@ namespace Hxls.Player
 
             void Submit(int amount, IEnumerable<string> ids)
             {
+                if (!CanSubmit(form, editor, draft)) return;
                 var issue = editor.SetRules(amount, ids);
                 if (issue != StageRuleIssue.None)
                 {

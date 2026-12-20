@@ -16,13 +16,10 @@ namespace Hxls.Player
         private readonly MapCatalog catalog;
         private readonly Action<Stage> trial;
         private readonly StudioDialogs dialogs;
-        private readonly TextField title;
-        private readonly NumberControl count, gap, speed, health, delay;
+        private readonly StudioFields fields;
+        private readonly StudioTools tools;
         private readonly Label hint;
         private readonly RouteCanvas canvas;
-        private DraftFile file;
-        private StageDraft initial;
-        private bool erasing;
 
         public bool Visible { get; private set; }
         // Keep the return page while the studio itself is hidden during a trial.
@@ -46,17 +43,7 @@ namespace Hxls.Player
             var frame = root.Q("canvas-frame");
             frame.RegisterCallback<GeometryChangedEvent>(e =>
                 frame.EnableInClassList("stacked", e.newRect.width < 700));
-            title = root.Q<TextField>("map-title");
-            title.maxLength = StageDraft.MaxTitle;
-            title.isDelayed = true;
-            title.RegisterValueChangedCallback(_ => Settings());
-            var values = root.Q("settings");
-            count = new NumberControl(values, "count", T("目标数量", "Units"), 1, StageDraft.MaxWave, Settings);
-            gap = new NumberControl(values, "gap", T("出发间隔 (帧)", "Gap (ticks)"), 1, StageDraft.MaxInterval, Settings);
-            delay = new NumberControl(values, "delay", T("编队延迟 (帧)", "Delay (ticks)"), 0, RoadNetwork.MaxDelay, Settings);
-            root.Q("delay-row").AddToClassList("network-only");
-            speed = new NumberControl(values, "speed", T("每格耗时 (帧)", "Tile time (ticks)"), 1, StageDraft.MaxTravel, Settings);
-            health = new NumberControl(values, "health", T("核心生命", "Core health"), 1, StageDraft.MaxHealth, Settings);
+            fields = new StudioFields(root, () => Edit(() => fields.Apply(Document, waveIndex, groupIndex)));
 
             Label("heading", T("关卡工坊", "Studio"));
             Label("properties", T("关卡名称", "Stage name"));
@@ -82,6 +69,7 @@ namespace Hxls.Player
             BindSiteTools();
             BindPlanTools();
             BindInspection();
+            tools = new StudioTools(canvas, lanes, fields);
             ButtonAction("stage-rules", "", () =>
             {
                 lanes.Cancel();
@@ -104,7 +92,7 @@ namespace Hxls.Player
             catalog = new MapCatalog(root.Q("catalog"), library, dialogs,
                 new[] { prism, twinwake, sample }.Concat(moreExamples).ToArray(),
                 NewMap, OpenSample, OpenFile, StartTrial, () => { Hide(); exit?.Invoke(); });
-            Load(sample.CopyAs(DraftLibrary.NewId()), null);
+            Load(StudioDocument.Copy(sample));
             InCatalog = true;
         }
 
@@ -151,7 +139,7 @@ namespace Hxls.Player
 
         private void Leave() => Guard(() =>
         {
-            if (Editor.Dirty) Load(initial, file);
+            if (Document.Dirty) Load(Document.Discard());
             ShowCatalog();
         });
 
@@ -160,8 +148,8 @@ namespace Hxls.Player
         {
             if (InCatalog) return true;
             if (canvas.Tracing) CancelTrace();
-            if (Visible && !dialogs.Visible) CommitFields();
-            if (!Editor.Dirty) return true;
+            if (Visible && !dialogs.Visible) tools.Commit();
+            if (!Document.Dirty) return true;
             if (!Visible) returnToStudio();
             Guard(finishQuit);
             return false;
@@ -169,23 +157,24 @@ namespace Hxls.Player
 
         private void Guard(Action replace)
         {
-            if (!Editor.Dirty) { replace(); return; }
+            if (!Document.Dirty) { replace(); return; }
             dialogs.ConfirmChanges(replace, () => { if (Save()) replace(); });
         }
 
-        private void Load(StageDraft draft, DraftFile saved)
+        private void Load(StudioDocument next)
         {
             catalog.Hide();
             InCatalog = false;
             root.Q("workspace").style.display = DisplayStyle.Flex;
-            initial = draft;
-            file = saved;
+            canvas.Finish();
+            lanes.Cancel();
+            dialogs.Bind(next);
+            Document = next;
+            var draft = next.Current;
             waveIndex = groupIndex = routeIndex = 0;
             wavePage = false;
             root.EnableInClassList("network", draft.Network != null);
             root.EnableInClassList("sketch", draft.Sketch != null);
-            Document = new StudioDocument(draft);
-            lanes.Cancel();
             canvas.Bind(Editor);
             root.Q<ScrollView>("inspector").scrollOffset = Vector2.zero;
             Tool(false);
@@ -197,11 +186,11 @@ namespace Hxls.Player
             string name = T("我的地图", "My map");
             var draft = roads ? StageDraft.BlankRoads(id, name, width, height)
                 : new StageDraft(id, name, width, height);
-            Load(draft.WithCatalog(library.Packs.Catalog), null);
+            Load(new StudioDocument(draft.WithCatalog(library.Packs.Catalog)));
         });
 
         private void OpenSample(StageDraft sample) => Guard(() =>
-            Load(sample.CopyAs(DraftLibrary.NewId()), null));
+            Load(StudioDocument.Copy(sample)));
 
         private void OpenFile(string name) => Guard(() =>
         {
@@ -212,8 +201,7 @@ namespace Hxls.Player
                 return;
             }
             if (!InCatalog) catalog.SelectFile(name);
-            if (opened.Owned) Load(opened.Draft, opened);
-            else Load(opened.Draft.CopyAs(DraftLibrary.NewId()), null);
+            Load(StudioDocument.Open(opened));
         });
 
         private bool Save(bool copy = false)
@@ -221,20 +209,12 @@ namespace Hxls.Player
             if (canvas.Tracing) { PlanGuide(); return false; }
             try
             {
-                var draft = Editor.Current;
-                bool upgrading = !copy && file?.LegacySites == true;
-                var saved = copy
-                    ? library.Save(draft.CopyAs(DraftLibrary.NewId()), null)
-                    : library.Save(draft, file);
-                bool filed = catalog.FileSaved(saved.Name, copy || file == null);
-                if (copy) Load(saved.Draft, saved);
-                else
-                {
-                    initial = draft;
-                    file = saved;
-                    Editor.MarkSaved();
-                    Refresh();
-                }
+                bool upgrading = !copy && Document.LegacySites;
+                bool created = copy || Document.FileName == null;
+                var saved = Document.Save(library, copy);
+                bool filed = catalog.FileSaved(saved.FileName, created);
+                if (copy) Load(saved);
+                else Refresh();
                 if (!filed)
                 {
                     Hint(T("地图已保存，目录已变化，请刷新后检查归属。", "Map saved. Refresh to check its folder."), true);
@@ -265,32 +245,17 @@ namespace Hxls.Player
             trial(stage);
         }
 
-        private void Settings()
-        {
-            string text = title.value.Trim();
-            if (text.Length == 0) text = Editor.Current.Title;
-            if (Editor.Current.Sketch != null)
-                Edit(() => Editor.SketchSettings(text, speed.Value, health.Value));
-            else if (Editor.Current.IsGrid)
-                Edit(() => Editor.Settings(text, count.Value, gap.Value, speed.Value, health.Value));
-            else
-                Edit(() => Editor.GroupSettings(text, waveIndex, groupIndex,
-                    CurrentGroup.CountForRows(count.Value), gap.Value, delay.Value,
-                    speed.Value, health.Value));
-        }
-
         private void Edit(Action action)
         {
             var before = Editor.Current;
             action();
             FollowHistory(before.Plan, Editor.Current.Plan);
             if (before.Sketch != Editor.Current.Sketch) canvas.EndLink();
-            Tool(erasing);
+            Tool(canvas.Erasing);
         }
 
         private void Tool(bool erase)
         {
-            erasing = erase;
             canvas.SetEraser(erase);
             root.Q("draw").EnableInClassList("selected", !erase);
             root.Q("erase").EnableInClassList("selected", erase);
@@ -350,7 +315,7 @@ namespace Hxls.Player
                 return;
             }
             int length = Editor.Current.Route.Count;
-            if (erasing)
+            if (canvas.Erasing)
                 Hint(T("点击路线上的格子，移除它和后面的路径。", "Select a route tile to remove it and everything after it."));
             else if (length == 0)
                 Hint(T("点击入口位置，按住拖动绘制路线。至少连接两格就能试玩。", "Click to place the entrance. Drag across at least two tiles to playtest."));
@@ -362,7 +327,7 @@ namespace Hxls.Player
                 Hint(T("点击 + 延伸路线，或从末端拖动绘制。右键截断路线。", "Click + or drag from the core to extend the route. Right-click to trim."));
         }
 
-        private static string Seconds(int ticks) => $"{ticks / (float)UnitStats.TicksPerSecond:0.##} s";
+        private static string Seconds(int ticks) => StudioFields.Seconds(ticks);
 
         private void RefreshConfiguration()
         {
@@ -376,7 +341,7 @@ namespace Hxls.Player
             ClampPlanSelection(d.Plan);
             RefreshInspection(d);
             canvas.Refresh();
-            title.SetValueWithoutNotify(d.Title);
+            fields.Refresh(Document);
             var rules = root.Q<Button>("stage-rules");
             rules.style.display = d.IsGrid ? DisplayStyle.None : DisplayStyle.Flex;
             rules.SetEnabled(!d.IsGrid && !canvas.Tracing);
@@ -397,11 +362,7 @@ namespace Hxls.Player
             triggers.EnableInClassList("blocked", ProblemText.NeedsTriggerRepair(d));
             int balance = d.Rules.InitialBalance, size = d.Rules.DefenderIds.Count;
             rules.text = T($"初始余额 {balance}   ·   守方名册 {size}   ›", $"Balance {balance}   ·   Roster {size}   ›");
-            speed.Set(d.TravelTicks, Seconds(d.TravelTicks) + T(" / 格", " / tile"));
-            Label("speed-caption", !d.IsGrid ? T("单位耗时 (帧)", "Travel (ticks)") : T("每格耗时 (帧)", "Tile time (ticks)"));
-            Label("wave-heading", d.Sketch != null ? T("试玩设置", "Playtest") : T("波次设置", "Wave settings"));
-            health.Set(d.Health);
-            bool pending = Editor.Dirty || file == null;
+            bool pending = Document.Pending;
             Label("saved", pending ? T("未保存", "Unsaved") : T("已保存", "Saved"));
             root.Q("saved").EnableInClassList("pending", pending);
             Label("dimensions", $"{d.Width} × {d.Height}");
@@ -409,10 +370,6 @@ namespace Hxls.Player
             else if (d.Network != null) RefreshNetwork(d);
             else
             {
-                Label("count-caption", T("目标数量", "Units"));
-                Label("gap-caption", T("出发间隔 (帧)", "Gap (ticks)"));
-                count.Set(d.WaveSize, maximum: StageDraft.MaxWave);
-                gap.Set(d.SpawnInterval, Seconds(d.SpawnInterval) + T(" / 次", " / unit"));
                 Label("timing-label", T("波次时间轴", "WAVE TIMELINE"));
                 Label("length", T($"路线  {d.Route.Count} 格", $"Route  {d.Route.Count} tiles"));
                 Label("travel-value", d.IsPlayable ? Seconds((d.Route.Count - 1) * d.TravelTicks) : "—");
@@ -452,12 +409,6 @@ namespace Hxls.Player
             }
         }
 
-        private void CommitFields()
-        {
-            root.Q("map").Focus();
-            canvas.Finish();
-        }
-
         public void Shortcuts(Keyboard keys)
         {
             if (keys == null) return;
@@ -472,35 +423,19 @@ namespace Hxls.Player
                 else if (keys.f5Key.wasPressedThisFrame) catalog.PreviewTrial();
                 return;
             }
-            var focus = root.panel.focusController.focusedElement as VisualElement;
-            bool typing = focus?.GetFirstAncestorOfType<TextField>() != null ||
-                focus?.GetFirstAncestorOfType<IntegerField>() != null ||
-                focus is TextField || focus is IntegerField;
-            if (keys.escapeKey.wasPressedThisFrame)
+            switch (tools.Read(keys))
             {
-                if (typing) CommitFields();
-                else if (canvas.EndFlightDrag(false)) Guide();
-                else if (canvas.Tracing) CancelTrace();
-                else if (lanes.Cancel()) Guide();
-                else if (canvas.EditingSites || canvas.EditingPlan) SitePage(false);
-                else if (canvas.Linking) { canvas.EndLink(); Refresh(); Guide(); }
-                else { canvas.Finish(); Leave(); }
-            }
-            else if (canvas.Tracing)
-            {
-                if (!typing && keys.ctrlKey.isPressed && keys.zKey.wasPressedThisFrame) canvas.StepBack();
-            }
-            else if (!typing && canvas.EditingSites && keys.deleteKey.wasPressedThisFrame) DeleteSite();
-            else if (keys.f5Key.wasPressedThisFrame) { CommitFields(); Play(); }
-            else if (keys.ctrlKey.isPressed)
-            {
-                if (keys.sKey.wasPressedThisFrame) { CommitFields(); Save(keys.shiftKey.isPressed); }
-                else if (!typing && keys.zKey.wasPressedThisFrame)
-                {
-                    canvas.Finish();
-                    if (keys.shiftKey.isPressed) Edit(Editor.Redo); else Edit(Editor.Undo);
-                }
-                else if (!typing && keys.yKey.wasPressedThisFrame) { canvas.Finish(); Edit(Editor.Redo); }
+                case StudioCommand.Guide: Guide(); break;
+                case StudioCommand.CancelTrace: CancelTrace(); break;
+                case StudioCommand.ClosePage: SitePage(false); break;
+                case StudioCommand.Refresh: RefreshConfiguration(); break;
+                case StudioCommand.Leave: Leave(); break;
+                case StudioCommand.DeleteSite: DeleteSite(); break;
+                case StudioCommand.Play: Play(); break;
+                case StudioCommand.Save: Save(); break;
+                case StudioCommand.SaveCopy: Save(true); break;
+                case StudioCommand.Undo: Edit(Editor.Undo); break;
+                case StudioCommand.Redo: Edit(Editor.Redo); break;
             }
         }
     }

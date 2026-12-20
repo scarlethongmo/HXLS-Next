@@ -59,7 +59,7 @@ namespace Hxls.Player
             bool multiple = net.Waves.Count > 1 || wave.Groups.Count > 1;
             root.Q("prev-group").SetEnabled(multiple);
             root.Q("next-group").SetEnabled(multiple);
-            ShowGroupValues(group, "", count, gap, delay, group.UsesRows
+            fields.ShowGroup(group, group.UsesRows
                 ? T($"本队共 {group.Count} 人", $"{group.Count} in group")
                 : T($"本波共 {wave.Count} 个", $"{wave.Count} this wave"));
             Label("length", canvas.EditingSites

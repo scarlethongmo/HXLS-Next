@@ -16,7 +16,7 @@ namespace Hxls.Player
         private StageDraft drawn;
         private int hover = -1, rejected = -1, pointer = -1;
         private int lastSample = -1;
-        private bool eraser;
+        public bool Erasing { get; private set; }
 
         private readonly struct Grid
         {
@@ -63,7 +63,7 @@ namespace Hxls.Player
                     PaintSketch(context.painter2D, Layout, editor.Current.Sketch, this);
                 else if (editor.Current.Network != null)
                     PaintNetwork(context.painter2D, Layout, editor.Current.Network, Snap, Highlight, false, EditingSites || preview);
-                else Paint(context.painter2D, Layout, editor.Current, hover, rejected, eraser);
+                else Paint(context.painter2D, Layout, editor.Current, hover, rejected, Erasing);
                 if (EditingSites) PaintSiteOverlay(context.painter2D, Layout);
             };
             canvas.RegisterCallback<GeometryChangedEvent>(_ => Axes());
@@ -144,7 +144,7 @@ namespace Hxls.Player
         public void SetEraser(bool enabled)
         {
             Finish();
-            eraser = enabled;
+            Erasing = enabled;
             rejected = -1;
             canvas.MarkDirtyRepaint();
         }
@@ -191,7 +191,7 @@ namespace Hxls.Player
             pointer = e.pointerId;
             canvas.CapturePointer(pointer);
             hover = lastSample = cell;
-            Sample(editor.BeginStroke(cell, eraser || e.button == 1));
+            Sample(editor.BeginStroke(cell, Erasing || e.button == 1));
             e.StopPropagation();
         }
 

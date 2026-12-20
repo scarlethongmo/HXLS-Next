@@ -157,18 +157,6 @@ namespace Hxls.Player
                     "Formations keep enemy, route and timing.\nSize resets. 30 ticks = 1 s."));
         }
 
-        private void ShowGroupValues(SpawnGroup g, string prefix, NumberControl size,
-            NumberControl interval, NumberControl offset, string detail = null)
-        {
-            Label(prefix + "count-caption", g.UsesRows ? T("出发排数", "Rows") : T("敌人数量", "Enemies"));
-            Label(prefix + "gap-caption", g.Pattern == SpawnPattern.Scatter
-                ? T("基准间隔 (帧)", "Base gap (ticks)") : T("出发间隔 (帧)", "Gap (ticks)"));
-            size.Set(g.Rows, detail, g.MaxRows);
-            interval.Set(g.Interval, g.MaxJitter == 0 ? Seconds(g.Interval) :
-                Seconds(g.Interval) + T($"  偏移 ±{g.MaxJitter} 帧", $"  jitter ±{g.MaxJitter} t"));
-            offset.Set(g.Delay, Seconds(g.Delay));
-        }
-
         private void ShiftWave(int offset)
         {
             var result = Editor.MoveWave(waveIndex, waveIndex + offset);
@@ -232,7 +220,7 @@ namespace Hxls.Player
             waveWait.Set(wave.Delay, Seconds(wave.Delay));
             enemyPicker.Bind(g, plan.Routes[g.Route], Editor.Current.Catalog);
             RefreshPatterns(g);
-            ShowGroupValues(g, "squad-", squadCount, squadGap, squadDelay);
+            fields.ShowGroupValues(g, "squad-", squadCount, squadGap, squadDelay);
             lanes.Bind(plan, wave, groupIndex);
         }
     }

@@ -27,7 +27,8 @@ namespace Hxls.Player
             if (draft.IsGrid) return;
             var plan = draft.Tutorial;
             Show(T("基础防守教学", "Basic defense tutorial"), true);
-            window.AddToClassList("tutorial-window");
+            var owner = window;
+            owner.AddToClassList("tutorial-window");
             var enable = new Toggle { name = "tutorial-enable", text = T("启用固定教学", "Enable fixed tutorial") };
             enable.SetValueWithoutNotify(plan != null);
             Body(enable);
@@ -178,6 +179,7 @@ namespace Hxls.Player
 
             void Apply(Action next)
             {
+                if (!CanSubmit(owner, editor, draft)) return;
                 string invalid = null;
                 var result = enable.value
                     ? editor.SetTutorial(entry(), targetCore(), platform(), ground(), briefing.value,

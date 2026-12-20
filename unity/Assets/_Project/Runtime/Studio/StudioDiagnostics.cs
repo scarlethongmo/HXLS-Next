@@ -187,7 +187,7 @@ namespace Hxls.Player
 
         private void Choice(ScrollView list, string id, string title, string detail, Action select)
         {
-            var row = new Button(() => { Close(); select(); }) { name = id };
+            var row = new Button(Dismiss(select)) { name = id };
             row.AddToClassList("jump");
             var text = new VisualElement { pickingMode = PickingMode.Ignore };
             text.AddToClassList("spacer");
