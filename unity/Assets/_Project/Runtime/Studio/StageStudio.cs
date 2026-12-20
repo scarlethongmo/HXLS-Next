@@ -181,8 +181,9 @@ namespace Hxls.Player
         {
             string id = DraftLibrary.NewId();
             string name = T("我的地图", "My map");
-            Load(roads ? StageDraft.BlankRoads(id, name, width, height)
-                : new StageDraft(id, name, width, height), null);
+            var draft = roads ? StageDraft.BlankRoads(id, name, width, height)
+                : new StageDraft(id, name, width, height);
+            Load(draft.WithCatalog(library.Packs.Catalog), null);
         });
 
         private void OpenSample(StageDraft sample) => Guard(() =>

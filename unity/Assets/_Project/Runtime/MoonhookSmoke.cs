@@ -212,11 +212,13 @@ namespace Hxls.Player
             Require(b.Balance == 50, "reinforce at rear");
             Until(120 * Battle.TickRate, finish: true);
             CheckClosedSite(b, $"trades-{speed}x");
-            if (trace != null)
-            {
-                Directory.CreateDirectory("local");
-                trace.Save("local/moonhook-unity.trace");
-            }
+            if (trace != null) SaveTrace(trace, "moonhook-unity.trace");
+        }
+
+        private static void SaveTrace(MoonhookTrace trace, string name)
+        {
+            Directory.CreateDirectory("local");
+            trace.Save(Path.Combine("local", name));
         }
 
         private void CheckClosedSite(Battle b, string scenario)

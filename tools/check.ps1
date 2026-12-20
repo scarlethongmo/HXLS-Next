@@ -20,6 +20,14 @@ try {
     if ($LASTEXITCODE -or @($sim).Count -ne 1 -or !(Test-Path -LiteralPath $sim -PathType Leaf)) {
         throw 'Cannot locate the Release build of Sim.'
     }
+    # Record facts and frames for the one two-pack replay. Tuning may change the result.
+    $packed = dotnet $sim content/step47/maps/jetty-shoal.json --packs content/step47/packs --trace platform1=jetty:lamp ground1=jetty:guard
+    if ($LASTEXITCODE -notin 0,1 -or $packed.Count -lt 3 -or $packed[-1] -cnotmatch '^\d+ (Victory|Defeat) ') {
+        throw 'Two-pack CLI replay failed.'
+    }
+    $packPath = Join-Path (Get-Location).Path 'local/packs-core.trace'
+    [IO.File]::WriteAllText($packPath, ($packed -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
+    Write-Host "Unit packs .NET trace SHA256 $((Get-FileHash -LiteralPath $packPath).Hash)"
     foreach ($stage in Get-ChildItem content/base/stages/*.json,examples/*.json -Exclude package.json) {
         dotnet $sim $stage.FullName --validate
         if ($LASTEXITCODE) { throw "Stage validation failed: $stage" }

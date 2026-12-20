@@ -10,7 +10,7 @@ namespace Hxls.Simulation
     {
         public const int TickRate = UnitStats.TicksPerSecond;
         public const int TowerLimit = 2;
-        public static int Cooldown => Roster.Beacon.Interval;
+        public const int Cooldown = UnitCatalog.BeaconIntervalTicks;
         private readonly List<Runner> runners = new List<Runner>();
         private bool busy, playerPaused;
         private long lastInstance;

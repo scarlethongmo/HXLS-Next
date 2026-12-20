@@ -77,6 +77,8 @@ namespace Hxls.Content
     // One immutable selection of providers for the lifetime of a map and its battles.
     public sealed class UnitCatalog
     {
+        // Shared with the legacy compile-time Battle.Cooldown constant.
+        public const int BeaconIntervalTicks = 17;
         public static UnitCatalog BuiltIn { get; } = new UnitCatalog(Array.AsReadOnly(new[]
         {
             new DefenderDefinition("base:snare", "迟滞陷阱", "Snare", DefenderKind.Trap,
@@ -84,7 +86,7 @@ namespace Hxls.Content
             new DefenderDefinition("base:guard", "决斗员", "Duelist", DefenderKind.Duelist,
                 new UnitStats(10, 1, 0, 20, 0, 24, 5, false), 100),
             new DefenderDefinition("base:beacon", "信标塔", "Beacon", DefenderKind.Tower,
-                new UnitStats(8, 1, 205, 20, 0, 17, 2, false), 120),
+                new UnitStats(8, 1, 205, 20, 0, BeaconIntervalTicks, 2, false), 120),
             new DefenderDefinition("base:watch", "瞭望塔", "Watchtower", DefenderKind.Tower,
                 new UnitStats(10, 1, 360, 20, 0, 30, 4, false), 140)
         }), EnemyCatalog.All, Array.Empty<PackDefinition>());

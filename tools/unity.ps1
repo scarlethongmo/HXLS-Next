@@ -38,6 +38,8 @@ if ($player) {
     }
     if ($studio -and $Headless) { $arguments = @('-batchmode','-nographics','-hxlsStudioSmoke') }
     if ($Task -eq 'Actions') { $arguments += '-hxlsActionsOnly' }
+    $packReplay = $Task -eq 'Studio' -and $Headless -and !$PlayerDirectory
+    if ($packReplay) { $arguments += '-hxlsPackReplay' }
     if ($English) { $arguments += '-hxlsEnglish' }
 } else {
     if (!$Editor) {
@@ -119,22 +121,26 @@ if ($Task -eq 'Test') {
             'HXLS_MOONHOOK Passed speeds=1,2,4 cap=6000 swap=2320') {
             if ($lines -cnotcontains $expected) { throw "Missing $expected in $log" }
         }
-        $trace = Get-Item -LiteralPath "$logs/moonhook-unity.trace"
-        if ($trace.LastWriteTimeUtc -lt $started -or !$trace.Length) { throw 'Missing fresh Moonhook player trace.' }
-        $reference = Join-Path $root 'local/moonhook-core.trace'
-        if (Test-Path -LiteralPath $reference) {
-            $hash = (Get-FileHash -LiteralPath $trace.FullName).Hash
-            if ((Get-FileHash -LiteralPath $reference).Hash -ne $hash) {
-                $core = [IO.File]::ReadAllLines($reference)
-                $playerLines = [IO.File]::ReadAllLines($trace.FullName)
-                $i = 0
-                while ($i -lt [Math]::Min($core.Length,$playerLines.Length) -and $core[$i] -ceq $playerLines[$i]) { $i++ }
-                throw "Moonhook differs at line $($i+1). Compare $reference and $($trace.FullName)"
+        function Compare-PlayerTrace([string] $key, [string] $label) {
+            $trace = Get-Item -LiteralPath "$logs/$key-unity.trace"
+            if ($trace.LastWriteTimeUtc -lt $started -or !$trace.Length) { throw "Missing fresh $label player trace." }
+            $reference = Join-Path $root "local/$key-core.trace"
+            if (Test-Path -LiteralPath $reference) {
+                $hash = (Get-FileHash -LiteralPath $trace.FullName).Hash
+                if ((Get-FileHash -LiteralPath $reference).Hash -ne $hash) {
+                    $core = [IO.File]::ReadAllLines($reference)
+                    $playerLines = [IO.File]::ReadAllLines($trace.FullName)
+                    $i = 0
+                    while ($i -lt [Math]::Min($core.Length,$playerLines.Length) -and $core[$i] -ceq $playerLines[$i]) { $i++ }
+                    throw "$label differs at line $($i+1). Compare $reference and $($trace.FullName)"
+                }
+                Write-Host "$label .NET and player traces match. SHA256 $hash"
+            } else {
+                Write-Warning "No $label .NET trace. Run tools/check.ps1 before Studio for cross-host verification."
             }
-            Write-Host "Moonhook .NET and player traces match. SHA256 $hash"
-        } else {
-            Write-Warning 'No .NET trace. Run tools/check.ps1 before Studio for cross-host verification.'
         }
+        Compare-PlayerTrace 'moonhook' 'Moonhook'
+        if ($packReplay) { Compare-PlayerTrace 'packs' 'Unit packs' }
     }
     if ($Task -eq 'Studio' -and !(Select-String -Path $log -Pattern 'HXLS_SKETCH Passed' -SimpleMatch -Quiet)) {
         throw "Free road creation did not pass. See $log"

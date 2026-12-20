@@ -74,18 +74,16 @@ namespace Hxls.Player
             bool english = args.Contains("-hxlsEnglish");
             interfaceFont = PlayerText.Configure(english ? root.Q("lesson-task") : root, false);
             if (english) PlayerText.Configure(root, true);
-            var quay = StageDraft.Parse(quayDrill.text);
-            InitializeHud(root.Q("battle"), quay);
-
-            var sample = StageDraft.Parse(stage.text);
-            string storage = studioSmoke ? Path.Combine(Application.temporaryCachePath,
+            string storage = studioSmoke || smoke ? Path.Combine(Application.temporaryCachePath,
                 "hx-studio-" + Guid.NewGuid().ToString("N")) : Application.persistentDataPath;
             var library = new DraftLibrary(storage, Path.GetDirectoryName(Application.dataPath));
-            Studio = new StageStudio(root.Q("studio"), sample, StageDraft.Parse(twinwake.text),
-                StageDraft.Parse(prism.text), library, ResumeGame, StartTrial,
-                StageDraft.Parse(lantern.text), StageDraft.Parse(tidegate.text), StageDraft.Parse(bellport.text),
-                StageDraft.Parse(breakwater.text), StageDraft.Parse(skyreach.text), StageDraft.Parse(moonhook.text),
-                quay, StageDraft.Parse(triggerBridge.text));
+            StageDraft Read(TextAsset asset) => StageDraft.Parse(asset.text, library.Packs.Catalog);
+            var quay = Read(quayDrill);
+            InitializeHud(root.Q("battle"), quay);
+            var sample = Read(stage);
+            Studio = new StageStudio(root.Q("studio"), sample, Read(twinwake), Read(prism), library, ResumeGame,
+                StartTrial, Read(lantern), Read(tidegate), Read(bellport), Read(breakwater), Read(skyreach),
+                Read(moonhook), quay, Read(triggerBridge));
             Attach(new Battle(new Stage(sample)));
             if (studioSmoke)
                 StartCoroutine(new StudioSmoke(this, root, library, preview != null).Run());
