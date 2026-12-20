@@ -19,6 +19,8 @@ namespace Hxls.Content
         public int WaveSize => snapshot.WaveSize;
         public int SpawnInterval => snapshot.SpawnInterval;
         public int TravelTicks => snapshot.TravelTicks;
+        public UnitCatalog Catalog => snapshot.Catalog;
+        public IReadOnlyList<PackReference> RequiredPackages => snapshot.RequiredPackages;
         public StageRules Rules => snapshot.Rules;
         public TutorialPlan Tutorial => snapshot.Tutorial;
         public IReadOnlyList<TriggerRule> Triggers => snapshot.Triggers;
@@ -40,5 +42,6 @@ namespace Hxls.Content
         }
 
         public static Stage Parse(string json) => new Stage(StageDraft.Parse(json));
+        public static Stage Parse(string json, UnitCatalog catalog) => new Stage(StageDraft.Parse(json, catalog));
     }
 }

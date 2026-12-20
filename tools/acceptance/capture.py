@@ -108,19 +108,23 @@ def capture_core(folder, report, reuse):
     if reuse:
         check_hash(reuse, report["OriginalReportSHA256"])
         failed_source(reuse, report, live=True)
-        for name in ("Core.txt", "Core.trace", "core-tests.trx"):
+        for name in ("Core.txt", "Core.trace", "core-tests.trx", "PacksCore.trace"):
             shutil.copyfile(reuse.parent / name, folder / name)
     else:
         started = time.time_ns()
         status = launch(folder, "Core", [*POWERSHELL, "-File", "tools/check.ps1"])
         archive(folder, "TestResults/core-tests.trx", "core-tests.trx", started, not status)
         archive(folder, "moonhook-core.trace", "Core.trace", started, not status)
+        archive(folder, "packs-core.trace", "PacksCore.trace", started, not status)
         require(not status, f"Core 失败，退出码 {status}")
     report["Core"] = core_output(folder / "Core.txt")
     require(len(tests(folder / "core-tests.trx")) == report["Core"]["Tests"], "TRX 与 Core 数量不符")
     sha = digest(folder / "Core.trace")
     require("Moonhook .NET trace SHA256 " + sha in read(folder / "Core.txt"), "Core trace 未绑定")
     report["TraceSHA256"]["Core"] = sha
+    report["PackTraceSHA256"] = digest(folder / "PacksCore.trace")
+    require("Unit packs .NET trace SHA256 " + report["PackTraceSHA256"] in read(folder / "Core.txt"),
+            "Core 日志没有绑定内容包轨迹")
 
 
 def capture_unity(folder, name, report):
@@ -132,6 +136,8 @@ def capture_unity(folder, name, report):
         archive(folder, "EditMode.xml", "EditMode.xml", started, not status)
     if options[0] == "Studio":
         archive(folder, "moonhook-unity.trace", name + ".trace", started, not status)
+    if name == "Headless":
+        archive(folder, "packs-unity.trace", "PacksPlayer.trace", started, not status)
     if name in ("Preview", "Studio", "English", "zh960", "en1440") and (folder / (name + ".log")).exists():
         lines = read(folder / (name + ".log")).splitlines()
         if not status or any(s.startswith("HXLS_PREVIEW ") for s in lines):

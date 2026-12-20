@@ -74,7 +74,7 @@ namespace Hxls.Player
         }
 
         // Display identifiers, never arbitrary paths, control sequences or unbounded input.
-        private static string Token(string value)
+        internal static string Token(string value)
         {
             if (value.Contains('/') || value.Contains('\\') || value.Any(char.IsControl))
                 return T("（已隐藏）", "(hidden)");
@@ -83,6 +83,8 @@ namespace Hxls.Player
 
         public static string Location(DraftProblem p, StageDraft draft = null)
         {
+            if (p.ExpectedPackVersion > 0)
+                return $"{Token(p.ReferenceId)}  v{p.ExpectedPackVersion}    ·    {Token(p.FieldPath)}";
             var parts = new List<string>();
             if (p.WaveIndex >= 0) parts.Add(T($"第 {p.WaveIndex + 1} 波", $"Wave {p.WaveIndex + 1}"));
             if (p.GroupIndex >= 0) parts.Add(T($"第 {p.GroupIndex + 1} 队", $"Group {p.GroupIndex + 1}"));
@@ -114,21 +116,29 @@ namespace Hxls.Player
 
         private static string FileAdvice(DraftProblem problem)
         {
-            if (IsTrigger(problem)) return T("请检查 v10 的触发器列表、唯一标识、站位条件和提示文本。",
-                "Check the v10 trigger list, unique IDs, site conditions and hint text.");
+            if (problem.Code == DraftProblemCode.MissingPack)
+                return T("缺少内容包。请在「内容包」放回原包，重启后再打开。", "Pack missing. Restore the original in Packs and restart.");
+            if (problem.Code == DraftProblemCode.PackVersionMismatch)
+                return T("内容包版本不符。请放回指定版本并重启。", "Pack version mismatch. Restore this version and restart.");
+            if (problem.Code == DraftProblemCode.PackDigestMismatch)
+                return T("同版本内容包的摘要不符。请放回原包并重启。", "Pack digest mismatch. Restore the original and restart.");
+            if (problem.FieldPath?.StartsWith("requires", StringComparison.Ordinal) == true)
+                return T("请核对 v11 地图的包清单、版本和摘要。", "Check the v11 map’s required packs, versions and digests.");
+            if (IsTrigger(problem)) return T("请检查 v10–v11 的触发器列表、唯一标识、站位条件和提示文本。",
+                "Check the v10–v11 trigger list, unique IDs, site conditions and hint text.");
             if (problem.Code != DraftProblemCode.InvalidData) return Advice(problem.Code);
             string field = problem.FieldPath;
             if (field == "tutorial" || field?.StartsWith("tutorial.", StringComparison.Ordinal) == true)
-                return T("v9 和 v10 路网支持教学。tutorial 和九个字段各一次，无额外字段。引用用本图 ID，未指定用 null。",
-                    "Use a v9 or v10 road map. Include tutorial and all nine fields once, no extras. Use local IDs or null for unset anchors.") + " " + NoteAdvice;
+                return T("v9–v11 路网支持教学。tutorial 和九个字段各一次，无额外字段。引用用本图 ID，未指定用 null。",
+                    "Use a v9–v11 road map. Include tutorial and all nine fields once, no extras. Use local IDs or null for unset anchors.") + " " + NoteAdvice;
             if (field == "rules.initialBalance")
                 return T("initialBalance 必须且只能出现一次。", "Include initialBalance exactly once. ") + BalanceAdvice;
             if (field == "rules.defenders" || field?.StartsWith("rules.defenders[", StringComparison.Ordinal) == true)
-                return T($"defenders 必须且只能出现一次，包含 1–{StageRules.Default.DefenderIds.Count} 个不重复的合法守方 ID。",
-                    $"Include defenders exactly once with 1–{StageRules.Default.DefenderIds.Count} distinct valid defender IDs.");
+                return T($"defenders 必须且只能出现一次，至少选择一名，ID 不重复。旧版可选 1–{StageRules.Default.DefenderIds.Count} 名内置守方，v11 也可只选包内守方。",
+                    $"Include defenders exactly once. Choose distinct IDs. Select 1–{StageRules.Default.DefenderIds.Count} built-ins on older maps. v11 can also use pack units alone.");
             if (field == "rules" || field?.StartsWith("rules.", StringComparison.Ordinal) == true)
-                return T("版本 8–10 的路网需要 rules，且只含 initialBalance 和 defenders，各一次。",
-                    "Road maps v8–v10 require rules. Include initialBalance and defenders exactly once and no other fields.");
+                return T("版本 8–11 的路网需要 rules，且只含 initialBalance 和 defenders，各一次。",
+                    "Road maps v8–v11 require rules. Include initialBalance and defenders exactly once and no other fields.");
             return Advice(problem.Code);
         }
 
@@ -152,7 +162,7 @@ namespace Hxls.Player
                 if (library.TryRead(name, out file, out problem)) return true;
             }
             catch (Exception e) when (FileError(e)) { file = null; }
-            error = new Label(ProblemText.FileMessage(name, problem)) { enableRichText = false };
+            error = new Label(ProblemText.FileMessage(name, problem)) { enableRichText = false, parseEscapeSequences = false };
             error.AddToClassList("file-error");
             return false;
         }

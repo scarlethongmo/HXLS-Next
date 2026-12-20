@@ -1,8 +1,8 @@
 # 资源收纳清单
 
-[知识入口](../README.md) · [4.7 排期](../roadmap.md#step47) · [两包验收](../plans/asset-adaptation.md#pack-trial) · [验证口径](../specs/verification.md)
+[知识入口](../README.md) · [4.7 范围](../roadmap.md#step47) · [两包验收](../plans/asset-adaptation.md#pack-trial) · [验证口径](../specs/verification.md)
 
-**4.6 已归并。** 当前玩家可以查看 4 名内置守方、4 种内置敌人，在工坊试玩 11 张示例图。尚无通过可插拔内容包接入的资源。已有的地图 JSON 导入、Unity 工程包及资料侧研究分别记录，均不计入外部内容包。
+**4.7 已通过本机验收。** 4 名内置守方、4 种内置敌人、11 张工坊示例不变。安装两份原创包后另有 2 名守方和同一展示组的 2 种敌人。浅滩守桥是另行导入的地图，不计入包内资源。样例可在本工程中使用，尚未列入发行包。
 
 ## 按类核对
 
@@ -10,8 +10,8 @@
 
 | 资源类别 | 当前工程与复核入口 | 已转换 | 已接入 | 已验收 | 核收重点 |
 | --- | --- | ---: | ---: | ---: | --- |
-| 守方与价格 | [内置名册](../../src/Core/Simulation/Defender.cs)与[交易](../../src/Core/Simulation/BattleEconomy.cs) | 0 | 0 | 0 | 站位、资格、费用、余额和对象身份 |
-| 敌人与战斗变体 | [敌种目录](../../src/Core/Content/EnemyCatalog.cs)与[单位卡](../../unity/Assets/_Project/Runtime/UnitLibraryPanel.cs) | 0 | 0 | 0 | 图鉴分组不代替战斗 ID，具体变体应改变卡面与实战 |
+| 守方与价格 | [定义与价格](../../src/Core/Content/UnitCatalog.cs)和[交易](../../src/Core/Simulation/BattleEconomy.cs) | 2 | 2 | 2 | 站位、资格、费用、余额和对象身份 |
+| 敌人与战斗变体 | [敌种](../../content/step47/packs/shoal/pack.json)与[单位卡](../../unity/Assets/_Project/Runtime/UnitLibraryPanel.cs) | 2 | 2 | 2 | 图鉴分组不代替战斗 ID，具体变体应改变卡面与实战 |
 | 技能、状态与 AI | [现有战斗行为](../specs/battle.md)由核心实现 | 0 | 0 | 0 | 区分技能等级、持续状态、区域效果和组行为，缺少必需能力时拒绝 |
 | 地图、路线与波次 | [工坊目录](../../unity/Assets/_Project/Runtime/Studio/MapCatalog.cs)与[关卡格式](../specs/content.md#formats) | 0 | 0 | 0 | 稳定引用、重开、波组时序、缺依赖时可修复 |
 | 教学与触发器 | [固定教学](../creator-guide.md#author-tutorial)及[关卡触发器](../creator-guide.md#author-triggers)随地图保存 | 0 | 0 | 0 | 站位绑定、暂停、顺序及终局清理 |
@@ -23,7 +23,7 @@
 | 音乐、语音与音效 | 尚无该类外部包 | 0 | 0 | 0 | 绑定与静音回退，按音源核对许可 |
 | 文本、本地化与字体 | [宿主文案](../../unity/Assets/_Project/Runtime/PlayerText.cs)与系统字体回退 | 0 | 0 | 0 | 缺字回退、纯文本、字体分发范围 |
 | 剧情、影像与界面资源 | 尚无该类外部包 | 0 | 0 | 0 | 另行核对用途与来源，不能随单位数据自动带入 |
-| 包清单、依赖与版本 | [待实施的发现和恢复规则](../plans/asset-adaptation.md#pack-trial) | 0 | 0 | 0 | 按包 ID 计数，分别核对版本、摘要和依赖 |
+| 包清单、依赖与版本 | [发现和恢复](../specs/unit-packs.md) | 2 | 2 | 2 | 按包 ID 计数，分别核对版本、摘要和依赖 |
 | 研究索引、原始组件与预览缓存 | 仅在资料侧使用 | — | — | — | 不进入内容包、版本库或发行包 |
 
 <a id="counting"></a>
@@ -37,10 +37,13 @@
 
 ## 批次记录
 
-当前没有外部内容包批次。4.7 计划中的两个原创试验包待产出后再登记。
-
-总控每次接收、换版、验收或撤回时更新分类表和下方批次。按包、版本、资源类别分行。提供可在仓库中复核的清单与验证入口，原始资料、完整摘要对照、机器路径及许可凭据保留本机。首次登记后移除空表说明。
+总控每次接收、换版、验收或撤回时更新分类表和下方批次。按包、版本、资源类别分行。提供可在仓库中复核的清单与验证入口，原始资料、完整摘要对照、机器路径及许可凭据保留本机。
 
 | 包 ID 与版本 | 资源类别 | 变动与在用数量 | 来源与分发范围 | 清单、证据与缺口 |
 | --- | --- | --- | --- | --- |
-| — | — | 尚未登记 | — | — |
+| jetty v1 | 守方与价格 | 新增 2，护堤手、岸灯塔 | [原创作者输入](../../content/step47/author/jetty.json)，随工程提供，未列入发行包 | [定义](../../content/step47/packs/jetty/pack.json) · [单局交易](../../tests/Core.Tests/Step47PackBattleTests.cs) |
+| shoal v1 | 敌人与战斗变体 | 新增 2，轻型与重型浅滩艇 | [原创作者输入](../../content/step47/author/shoal.json)，随工程提供，未列入发行包 | [定义](../../content/step47/packs/shoal/pack.json) · [编队与图鉴](../specs/unit-packs.md#复核两端) |
+| jetty v1 | 包清单、依赖与版本 | 新增 1，无外部依赖 | 本批原创，随工程提供 | [SHA-256](../../content/step47/packs/jetty/pack.sha256) · [缺包与恢复](../../unity/Assets/_Project/Tests/EditMode/Step47PackHostTests.cs) |
+| shoal v1 | 包清单、依赖与版本 | 新增 1，无外部依赖 | 本批原创，随工程提供 | [SHA-256](../../content/step47/packs/shoal/pack.sha256) · [文件与隔离](../../tests/Core.Tests/Step47InstalledPacksTests.cs) |
+
+[两包同图](../../content/step47/maps/jetty-shoal.json)的 `requires` 保存本批完整摘要。只验收现有战斗模板和双语名称。未接入来源侧战斗表、美术、音频或脚本。

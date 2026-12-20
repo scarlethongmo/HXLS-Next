@@ -47,6 +47,9 @@ def sections(result):
         if "net" in run:
             rows.extend([f".NET {run['net']['count']} 项（{run['net']['basis']}），CLI {len(run['cli'])} 组",
                          f"Core 来源 {run['coreHead']}，回放 {run['trace']['lines']} 行"])
+        if "packTrace" in run:
+            scope = "CLI 与玩家逐行一致" if "Headless" in run.get("views", []) else "CLI"
+            rows.append(f"内容包轨迹 {run['packTrace']['lines']} 行，{scope}")
         if "unity" in run:
             rows.append(f"EditMode {len(run['unity'])} 项，逐项核对通过")
         if "localBuild" in run:

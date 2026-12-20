@@ -66,11 +66,13 @@ namespace Hxls.Simulation
         public long NextIncomeTick => (CompletedTicks / IncomeInterval + 1L) * IncomeInterval;
 
         private readonly int startingBalance;
+        private readonly UnitCatalog catalog;
 
-        public BattleEconomy() : this(StageRules.Default) { }
+        public BattleEconomy() : this(StageRules.Default, UnitCatalog.BuiltIn) { }
 
-        internal BattleEconomy(StageRules rules)
+        internal BattleEconomy(StageRules rules, UnitCatalog catalog)
         {
+            this.catalog = catalog;
             Balance = startingBalance = rules.InitialBalance;
         }
 
@@ -80,17 +82,14 @@ namespace Hxls.Simulation
         private long revision;
         private bool applying;
 
-        public static bool TryGetPrice(string defenderId, out int price)
+        public static bool TryGetPrice(string defenderId, out int price) =>
+            TryGetPrice(UnitCatalog.BuiltIn, defenderId, out price);
+
+        private static bool TryGetPrice(UnitCatalog catalog, string defenderId, out int price)
         {
-            price = defenderId switch
-            {
-                "base:beacon" => 120,
-                "base:watch" => 140,
-                "base:snare" => 60,
-                "base:guard" => 100,
-                _ => 0
-            };
-            return price > 0;
+            bool known = catalog.TryGetDefender(defenderId, out var definition);
+            price = definition?.Price ?? 0;
+            return known;
         }
 
         // Sync(State, Tick) at Start and after completed steps, including wave delays and the final step.
@@ -128,7 +127,7 @@ namespace Hxls.Simulation
 
         private TradeQuote Quote(DefenderReceipt current, string newId, bool withdraw)
         {
-            bool known = TryGetPrice(newId, out int price);
+            bool known = TryGetPrice(catalog, newId, out int price);
             var issue = TradeIssue.None;
             int refund = 0;
             if (Ended) issue = TradeIssue.BattleEnded;

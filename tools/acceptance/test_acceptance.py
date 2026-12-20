@@ -169,6 +169,7 @@ class PlanningTests(unittest.TestCase):
         self.assertTrue(unity_only(good))
         for value in ("tools/check.ps1", "unity/Packages/manifest.json", "tests/X.cs", "content/foo",
                       "unity/Assets/_Project/Runtime/MoonhookTrace.cs", "src/Core/X.cs", "global.json",
+                      "unity/Assets/_Project/Runtime/PackFiles.cs", "unity/Assets/_Project/Runtime/InstalledPacks.cs.meta",
                       "unity/Assets/_Project/Foo.asmdef", "unity/Assets/_Project/Foo.asmdef.meta",
                       "tools/acceptance/capture.py"):
             with self.subTest(path=value):
@@ -251,7 +252,9 @@ class CaptureTests(Scratch):
         if name == "Core":
             self.put("live/TestResults/core-tests.trx", TRX)
             trace = self.put("live/moonhook-core.trace", "clock\n")
-            (folder / "Core.txt").write_text(OUTPUT + "Moonhook .NET trace SHA256 " + digest(trace), encoding="utf-8")
+            packs = self.put("live/packs-core.trace", "sample pack\n")
+            (folder / "Core.txt").write_text(OUTPUT + "Moonhook .NET trace SHA256 " + digest(trace) +
+                                              "\nUnit packs .NET trace SHA256 " + digest(packs), encoding="utf-8")
         else:
             task = capture.TASKS[name][0]
             text = name + "\n"
@@ -266,6 +269,9 @@ class CaptureTests(Scratch):
             if task == "Studio":
                 text += "HXLS_STUDIO Passed\nHXLS_MOONHOOK Passed fixture\n"
                 self.put("live/moonhook-unity.trace", "clock\n")
+            if name == "Headless":
+                text += "HXLS_PACKS Passed fixture\n"
+                self.put("live/packs-unity.trace", "sample pack\n")
             if task in ("Studio", "Actions"):
                 text += EVENTS
             if name in SIZES:
@@ -318,6 +324,12 @@ class CaptureTests(Scratch):
         self.assertNotIn("Core", result["history"][1]["stepSeconds"])
         self.assertEqual(result["net"]["count"], 1)
         self.assertEqual(result["views"], ["Headless", "Studio", "English", "zh960", "en1440"])
+        self.assertEqual(result["packTrace"]["lines"], 1)
+        self.assertEqual(result["packTrace"]["sha256"], digest(first.parent / "PacksCore.trace"))
+        self.put("follow-up/PacksPlayer.trace", "mismatched player")
+        with self.assertRaises(Invalid):
+            read_run(dict(report=rel(retry)))
+        self.put("follow-up/PacksPlayer.trace", "sample pack\n")
         self.put("initial/Core.txt", "modified")
         with self.assertRaises(Invalid):
             read_run(dict(report=rel(retry)))

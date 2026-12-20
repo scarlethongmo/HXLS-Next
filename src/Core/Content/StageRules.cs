@@ -9,7 +9,7 @@ namespace Hxls.Content
         None, Unavailable, InvalidBalance, EmptyRoster, UnknownDefender, DuplicateDefender
     }
 
-    // Only ids belong to the map. Combat definitions and prices live in Simulation.
+    // Installing packs must never expand a map's implicit roster.
     public sealed class StageRules
     {
         public const int MaxInitialBalance = 2400;
@@ -28,23 +28,24 @@ namespace Hxls.Content
         }
 
         internal static StageRuleIssue TryCreate(int balance, IEnumerable<string> ids,
-            out StageRules rules, out int invalidIndex)
+            out StageRules rules, out int invalidIndex, UnitCatalog catalog = null)
         {
             rules = null;
             invalidIndex = -1;
             if (balance < 0 || balance > MaxInitialBalance) return StageRuleIssue.InvalidBalance;
             if (ids == null) return StageRuleIssue.EmptyRoster;
+            catalog ??= UnitCatalog.BuiltIn;
             var selected = new HashSet<string>(StringComparer.Ordinal);
             foreach (var id in ids)
             {
                 invalidIndex = selected.Count;
-                if (!Default.Allows(id)) return StageRuleIssue.UnknownDefender;
+                if (!catalog.TryGetDefender(id, out _)) return StageRuleIssue.UnknownDefender;
                 if (!selected.Add(id)) return StageRuleIssue.DuplicateDefender;
             }
             invalidIndex = -1;
             if (selected.Count == 0) return StageRuleIssue.EmptyRoster;
-            rules = balance == Default.InitialBalance && selected.Count == Default.DefenderIds.Count
-                ? Default : new StageRules(balance, Default.DefenderIds.Where(selected.Contains).ToArray());
+            rules = balance == Default.InitialBalance && selected.SetEquals(Default.DefenderIds)
+                ? Default : new StageRules(balance, catalog.Defenders.Select(d => d.Id).Where(selected.Contains).ToArray());
             return StageRuleIssue.None;
         }
     }

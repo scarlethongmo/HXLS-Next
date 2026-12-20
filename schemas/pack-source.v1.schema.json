@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HXLS Next · unit pack author input v1",
+  "description": "Run python -B tools/Pack/build.py <source.json> <output-directory>. The tool prefixes key and group with the package id to produce id and groupId. Origin, purpose and unit declarations remain in the author file. Numeric values pass through without rounding or scaling.",
+  "type": "object", "additionalProperties": false,
+  "required": ["sourceVersion", "origin", "purpose", "units", "id", "version", "dependencies", "defenders", "enemies"],
+  "properties": {
+    "sourceVersion": { "const": 1 },
+    "origin": { "const": "original" },
+    "purpose": { "$ref": "pack.v1.schema.json#/$defs/name" },
+    "units": {
+      "type": "object", "additionalProperties": false,
+      "required": ["ticksPerSecond", "distancePerTile", "normalSpeed", "speed", "interval"],
+      "properties": {
+        "ticksPerSecond": { "const": 30 },
+        "distancePerTile": { "const": 100 },
+        "normalSpeed": { "const": 100 },
+        "speed": { "const": "relativeToTravelTicks" },
+        "interval": { "const": "startToStart" }
+      }
+    },
+    "id": { "$ref": "pack.v1.schema.json#/$defs/packageId" },
+    "version": { "$ref": "pack.v1.schema.json#/$defs/version" },
+    "dependencies": { "$ref": "pack.v1.schema.json#/properties/dependencies" },
+    "defenders": {
+      "type": "array", "maxItems": 8, "uniqueItems": true,
+      "items": {
+        "$ref": "pack.v1.schema.json#/$defs/defender", "unevaluatedProperties": false,
+        "required": ["key"],
+        "properties": { "key": { "$ref": "pack.v1.schema.json#/$defs/key" } }
+      }
+    },
+    "enemies": {
+      "type": "array", "maxItems": 8, "uniqueItems": true,
+      "items": {
+        "$ref": "pack.v1.schema.json#/$defs/enemy", "unevaluatedProperties": false,
+        "required": ["key", "group"],
+        "properties": {
+          "key": { "$ref": "pack.v1.schema.json#/$defs/key" },
+          "group": { "$ref": "pack.v1.schema.json#/$defs/key" }
+        }
+      }
+    }
+  },
+  "anyOf": [
+    { "properties": { "defenders": { "minItems": 1 } } },
+    { "properties": { "enemies": { "minItems": 1 } } }
+  ]
+}

@@ -69,6 +69,10 @@ def original_core(path, report):
     sha = check_hash(trace, report["TraceSHA256"]["Core"])
     require(trace.stat().st_size and ("Moonhook .NET trace SHA256 " + sha) in read(log),
             "Core 日志没有绑定对应的回放轨迹")
+    if "Unit packs .NET trace SHA256 " in read(log) or "PackTraceSHA256" in report:
+        packs = artifact(folder, "PacksCore.trace", report)
+        actual = check_hash(packs, report.get("PackTraceSHA256"))
+        require("Unit packs .NET trace SHA256 " + actual in read(log), "内容包轨迹与日志不符")
     if report["Schema"] == 3:
         trx = artifact(folder, "core-tests.trx", report)
         require(len(tests(trx)) == parsed["Tests"], "Core 测试数与 TRX 不符")
@@ -114,6 +118,9 @@ def core_chain(path, report):
     require(report["TraceSHA256"]["Core"] == digest(trace), "补验与 Core 轨迹摘要不符")
     if report["Schema"] == 3:
         check_hash(artifact(path.parent, "core-tests.trx", report), digest(log.parent / "core-tests.trx"))
+    require(old.get("PackTraceSHA256") == report.get("PackTraceSHA256"), "补验改变了内容包轨迹")
+    if "PackTraceSHA256" in old:
+        check_hash(artifact(path.parent, "PacksCore.trace", report), old["PackTraceSHA256"])
     return old_path, log, trace
 
 
@@ -219,6 +226,9 @@ def read_run(spec):
         data.update(coreSource=rel(log), coreHead=load(origin)["Head"],
                     coreHash=digest(log), cli=d["Core"]["Replays"], net=core_cases(spec, path.parent, d),
                     trace={"path": rel(trace), "sha256": digest(trace), "lines": len(read(trace).splitlines())})
+        if "PackTraceSHA256" in d:
+            packs = artifact(path.parent, "PacksCore.trace", d)
+            data["packTrace"] = dict(path=rel(packs), lines=len(read(packs).splitlines()), sha256=d["PackTraceSHA256"])
         if not data["net"]["qualified"]:
             data["limits"].append("未提供全套 TRX，.NET 只核对" + data["net"]["basis"].removeprefix("仅"))
     if "Test" in expected:

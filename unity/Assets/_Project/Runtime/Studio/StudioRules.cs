@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Hxls.Content;
-using Hxls.Simulation;
 using UnityEngine.UIElements;
 using static Hxls.Player.PlayerText;
 
@@ -14,7 +13,10 @@ namespace Hxls.Player
         public void EditRules(DraftEditor editor, Action refresh, DraftProblem problem = null)
         {
             if (editor.Current.IsGrid) return;
-            Show(T("初始余额与守方名册", "Starting balance and roster"));
+            var catalog = editor.Current.Catalog;
+            bool expanded = catalog.Defenders.Count > UnitCatalog.BuiltIn.Defenders.Count;
+            Show(T("初始余额与守方名册", "Starting balance and roster"), expanded);
+            restoreFocus = workspace.Q<Button>("stage-rules");
             var rules = editor.Current.Rules;
             var row = new VisualElement();
             row.AddToClassList("section-head");
@@ -30,6 +32,7 @@ namespace Hxls.Player
 
             var groups = new VisualElement { name = "rule-options" };
             groups.AddToClassList("section-head");
+            groups.EnableInClassList("pack-roster", expanded);
             Body(groups);
             var choices = new Dictionary<string, Toggle>();
             var error = new Label { name = "rules-error" };
@@ -40,9 +43,24 @@ namespace Hxls.Player
                 column.AddToClassList("terrain");
                 column.Add(new Label(title));
                 groups.Add(column);
-                foreach (var unit in Roster.For(terrain))
+                var list = column;
+                if (expanded)
                 {
-                    var toggle = new Toggle { name = "allow-" + unit.Id.Split(':')[1], text = DefenderName(unit) };
+                    list = new ScrollView(ScrollViewMode.Vertical) { horizontalScrollerVisibility = ScrollerVisibility.Hidden };
+                    column.Add(list);
+                }
+                foreach (var unit in catalog.Defenders.Where(d => d.Terrain == terrain))
+                {
+                    // Only the original UI names are short. All stored selections use the complete ID.
+                    string key = UnitCatalog.BuiltIn.TryGetDefender(unit.Id, out _) ? unit.Id.Substring("base:".Length) : unit.Id;
+                    string titleText = T(unit.NameZh, unit.NameEn);
+                    var toggle = new Toggle
+                    {
+                        name = "allow-" + key,
+                        text = expanded ? titleText + T($"  ·  {unit.Price} 点", $"  ·  Cost {unit.Price}") + "\n" + unit.Id : titleText
+                    };
+                    var label = toggle.Q<Label>();
+                    label.enableRichText = label.parseEscapeSequences = false;
                     toggle.SetValueWithoutNotify(rules.Allows(unit.Id));
                     choices.Add(unit.Id, toggle);
                     toggle.RegisterValueChangedCallback(change =>
@@ -54,7 +72,7 @@ namespace Hxls.Player
                         }
                         else error.text = "";
                     });
-                    column.Add(toggle);
+                    list.Add(toggle);
                 }
             }
             Group(T("地面", "Ground"), SiteKind.Ground);
@@ -103,16 +121,9 @@ namespace Hxls.Player
                     ? balance : choices[problem.ReferenceId];
                 target.AddToClassList("repair-target");
                 target.Focus();
+                var scroll = target.GetFirstAncestorOfType<ScrollView>();
+                if (scroll != null) target.schedule.Execute(() => scroll.ScrollTo(target));
             }
-        }
-
-        private static string DefenderName(Defender unit)
-        {
-            if (unit == Roster.Snare) return T("迟滞陷阱", "Snare");
-            if (unit == Roster.Guard) return T("决斗员", "Duelist");
-            if (unit == Roster.Beacon) return T("信标塔", "Beacon");
-            if (unit == Roster.Watch) return T("瞭望塔", "Watchtower");
-            return unit.Id;
         }
     }
 }

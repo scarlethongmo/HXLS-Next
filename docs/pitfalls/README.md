@@ -46,6 +46,7 @@
 <a id="verification"></a>
 ## 验收失败，先看测到了什么
 
+- **4.7 内存工坊**。[编辑器诊断测试](../../unity/Assets/_Project/Tests/EditMode/StudioInspectionTests.cs)构建首页时没有绑定草稿库。新增包计数后，两项测试在选择问题前就抛出空引用异常。[首页](../../unity/Assets/_Project/Runtime/Studio/MapCatalog.cs)在这种情况下显示零个外部包，保留原诊断断言。改动依赖磁盘的入口时，同时核对内存编辑器和[真实草稿库](../../unity/Assets/_Project/Tests/EditMode/Step47PackHostTests.cs)。
 - **画面取样**。3.4 空白草图的中央只有网格，诊断在右侧。发现颜色种类不足时，先看原图和取样区域。用[截图检查](../../tools/unity.ps1)核对检查器区域，保留原阈值和空图、已有道路两种输入。
 - **布局时机**。4.2 截图协程可能在帧末恢复，重建后立即读到 `NaN` 或零尺寸。更改[StudioSmoke](../../unity/Assets/_Project/Runtime/StudioSmoke.cs)等脚本时，先让布局完成，再检查坐标有限、尺寸为正和实际拾取对象。不能用额外推进战斗或直接调用按钮回调来消除失败。
 - **自动迁移**。Unity 运行后出现 `Mobile_RPAsset.asset` 差异，先核对启动前状态、实际差异、编辑器版本和构建输入。将自动迁移与功能交付分开报告。保留其他工作树的现场，按[协作规约](../../AGENTS.md#日常维护)处理。候选提交范围正确和工作树干净是两项检查。

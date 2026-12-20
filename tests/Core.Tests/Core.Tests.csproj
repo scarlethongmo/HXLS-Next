@@ -13,8 +13,10 @@
     <None Include="../../examples/lantern-bay.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/crosswind.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/moonhook.json" CopyToOutputDirectory="PreserveNewest" />
-    <!-- Only the passive trace format is shared. Each host drives its own inputs. -->
+    <!-- Each host drives its own inputs against the same file reader and passive trace format. -->
     <Compile Include="../../unity/Assets/_Project/Runtime/MoonhookTrace.cs" Link="MoonhookTrace.cs" />
+    <Compile Include="../../unity/Assets/_Project/Runtime/PackFiles.cs" Link="PackFiles.cs" />
+    <Compile Include="../../unity/Assets/_Project/Runtime/InstalledPacks.cs" Link="InstalledPacks.cs" />
     <None Include="../../examples/skyreach.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/breakwater.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/bellport.json" CopyToOutputDirectory="PreserveNewest" />

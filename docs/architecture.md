@@ -69,7 +69,7 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 
 ## 决策 006 · 有向路网与独立站位
 
-[Twinwake](../content/base/stages/twinwake.json) 验证两条支路共用后三段的模型。v1 保留原格号、共边校验、每格耗时和周围八格攻击。按 `formatVersion` 读取 v1 方格或 v2–v10 路网。保存版本依次考虑方格、部署点、手动编排、波形、空中路线、非默认敌种、自定义关卡规则、教学配置和触发器。都通过 `StageDraft → Stage → Battle` 运行。迁移与回放差异见决策 010、015。
+[Twinwake](../content/base/stages/twinwake.json) 验证两条支路共用后三段的模型。v1 保留原格号、共边校验、每格耗时和周围八格攻击。按 `formatVersion` 读取 v1 方格或 v2–v11 路网。保存版本依次考虑方格、部署点、手动编排、波形、空中路线、非默认敌种、自定义关卡规则、教学配置、触发器和单位包引用。都通过 `StageDraft → Stage → Battle` 运行。迁移与回放差异见决策 010、015。
 
 - [RoadJson](../src/Core/Content/RoadJson.cs) 检查字段集合、标识和引用，解析时把文档内各类 ID 分别映射为只读数组下标。保存时写回 ID。示例名和坐标不参与运行时路由判断。
 - [RoadNetwork](../src/Core/Content/RoadNetwork.cs) 由路点、单向路段、路线、单一核心、站位和波次组成。路线显式列举有序路段，校验首尾相接且抵达核心。几何相交不会产生额外连接。一条路段能被多条路线引用。即使经过同一节点多次，路线的步数也由有界列表决定。
@@ -117,7 +117,7 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 
 ## 决策 010 · 地图决定位置，玩家决定单位
 
-[DeploymentSite](../src/Core/Content/RoadBlocks.cs) 只保存局部 ID、地形与锚点。v3–v10 只接受 `ground` 和 `platform`，拒绝单位 ID、时长、射程等额外字段。站位编辑和推荐无需引用模拟器或单位名册。[Defender](../src/Core/Simulation/Defender.cs) 描述只读单位定义，`Roster` 提供当前四个可选单位。以后同一地形增加单位不需要修改关卡格式。
+[DeploymentSite](../src/Core/Content/RoadBlocks.cs) 只保存局部 ID、地形与锚点。v3–v11 只接受 `ground` 和 `platform`，拒绝单位 ID、时长、射程等额外字段。站位编辑和推荐无需引用模拟器或单位名册。[Defender](../src/Core/Simulation/Defender.cs) 描述只读单位定义，`Roster` 提供四个内置单位，外部卡见[启动快照](#pack-snapshot)。同一地形增加可选单位不改变站位格式。
 
 | 单位 ID | 位置 | 行为 |
 | --- | --- | --- |
@@ -128,7 +128,7 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 
 每场 `Battle` 独立持有单位实例、出手次序（`DeploymentOrder`）、冷却与拦截关系。`Deploy` 检查位置、地形、单位身份和交易条件。原位替换保留顺序，`Withdraw` 后重新部署排到末尾。[LoadoutPanel](../unity/Assets/_Project/Runtime/LoadoutPanel.cs) 在战前、战中和暂停时均可按 3D 标记或编号选位、预览射程、点卡片换防。命令行按 `位置ID=单位ID` 设定初始阵容，仅写位置时选本关该地形允许的首项。
 
-读取 v2 时先按原规则校验 `block.holdTicks`（1–300）与 `platform.range`（50–800），再将 `block` 映射为 `ground`，只保留位置。读取和试玩不写盘。首次覆盖保存旧文件时，[DraftLibrary](../unity/Assets/_Project/Runtime/Studio/DraftLibrary.cs) 通过 `File.Replace` 在同目录留下带唯一后缀的 `.v2.bak` 原文备份，同时按当前内容写出相应的 v3–v10 格式。另存副本保留原文件。
+读取 v2 时先按原规则校验 `block.holdTicks`（1–300）与 `platform.range`（50–800），再将 `block` 映射为 `ground`，只保留位置。读取和试玩不写盘。首次覆盖保存旧文件时，[DraftLibrary](../unity/Assets/_Project/Runtime/Studio/DraftLibrary.cs) 通过 `File.Replace` 在同目录留下带唯一后缀的 `.v2.bak` 原文备份，同时按当前内容写出相应的 v3–v11 格式。另存副本保留原文件。
 
 旧图的局部数值不会成为玩家阵容的一部分。历史回放仍用显式单位定义验证。双汐汇流原两塔射程为 205 和 215，改用两座 205 信标塔后，旧版胜利帧从 592 变为 594。折光湾原推荐塔射程 360、间隔 17 帧，改用信标塔后旧版胜利帧从 314 变为 334。[潮闸](../examples/tidegate.json) 原有的 100 与 99 射程边界仍在测试中验证。加入前摇后选瞭望塔时，迟滞陷阱和决斗员分别在第 224 和 164 帧获胜。
 
@@ -172,8 +172,8 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 <a id="combat-replays"></a>
 ## 决策 015 · 编队敌种、实例战斗与单局经济
 
-- [敌种目录](../src/Core/Content/EnemyCatalog.cs) 以稳定 ID 标识突袭兵、重装兵、滑翔机和攻击机。[v7 草稿](../schemas/draft.v7.schema.json)和[关卡](../schemas/stage.v7.schema.json)逐队填写 `enemy`，一队一种，地空必须匹配路线。旧图按道路和航线分别补突袭兵和滑翔机。工坊跨地空换路会改用新路线的默认敌种，整次操作可撤销。沿用默认名册和余额时，只有非默认敌种需要写 v7。`SpawnGroup` 展开为 `Departure` 时保留敌种，战斗从出发记录生成实例。
-- [战斗](../src/Core/Simulation/Combat.cs) 在起手时锁定实例，前摇结束且仍满足条件时命中一次。取消不会重置间隔，撤回、阵亡和替换都会解除对旧实例的锁定。路网远程起手按水平中心距，锁定后目标圆盘完全移出射程才脱靶。近战允许双方半径之和加攻击距离。四名守方固定，半径均 20，除陷阱外攻击力均为 1。攻击机命中或取消当步恢复移动，冷却期间继续飞。`Hit` 通知实际伤害，`Shot` 保留守方命中信息，`DeploymentChanged` 通知部署变化。表现层在步进结束后刷新。
+- [敌种目录](../src/Core/Content/EnemyCatalog.cs) 以稳定 ID 标识突袭兵、重装兵、滑翔机和攻击机。[v7 草稿](../schemas/draft.v7.schema.json)和[关卡](../schemas/stage.v7.schema.json)逐队填写 `enemy`，一队一种，地空必须匹配路线。旧图按道路和航线分别补突袭兵和滑翔机。工坊跨地空换路会改用新路线的默认敌种，整次操作可撤销。只用内置单位、默认规则且没有教学与触发器时，非默认敌种需要写 v7。`SpawnGroup` 展开为 `Departure` 时保留敌种，战斗从出发记录生成实例。
+- [战斗](../src/Core/Simulation/Combat.cs) 在起手时锁定实例，前摇结束且仍满足条件时命中一次。取消不会重置间隔，撤回、阵亡和替换都会解除对旧实例的锁定。路网远程起手按水平中心距，锁定后目标圆盘完全移出射程才脱靶。近战允许双方半径之和加攻击距离。四名内置守方的半径均为 20，除陷阱外攻击力均为 1。攻击机命中或取消当步恢复移动，冷却期间继续飞。`Hit` 通知实际伤害，`Shot` 保留守方命中信息，`DeploymentChanged` 通知部署变化。表现层在步进结束后刷新。
 - [单局经济](../src/Core/Simulation/BattleEconomy.cs) 默认初始 400，每 30 步入账 10，余额最高 2400。按调用顺序在两步间同步处理输入。报价只读，执行时重验。战前主动撤回全退，开战即改为原价的一半向下取整，阵亡不退。原位替换按退旧买新的净额一次结算，最后封顶。重复部署不扣款、不刷新。波间有收入，暂停时仍为 `Running`，可交易且不计时。终局禁止交易，重置恢复初值。
 - [成对回放](../tests/Core.Tests/CombatReplayTests.cs) 使用同一地图和付费阵容，分别核对旧版守方的首次命中与终局，以及当前守方锁定同一目标和延后命中的时刻。九组标准回放的首次差异均为前摇。信标延后 2 帧，瞭望延后 4 帧。首差按从零开始的逻辑帧计，结局按已完成步数计。
 
@@ -219,7 +219,7 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 
 ## 决策 017 · Windows 包的内容边界
 
-场景显式引用十一张工坊示例，其中两张来自基础包（启动用的 Tideway 和双汐汇流），九张来自示例包。[打包入口](../tools/package.ps1)只收录指定的 Windows 运行文件、[说明](play.txt)和十份带 `examples:` 公共 ID 的 JSON。当前清单含横风渡与岔口哨所，雾灯桥随场景内置，独立 JSON 留待 4.Z 核对。遇到链接、未审核的运行文件或自研程序集里的本机绝对符号路径会停止。个人草稿、开发资料和验收产物不作为打包输入。
+场景显式引用十一张工坊示例，其中两张来自基础包（启动用的 Tideway 和双汐汇流），九张来自示例包。[打包入口](../tools/package.ps1)只收录指定的 Windows 运行文件、[说明](play.txt)和十份带 `examples:` 公共 ID 的 JSON。清单包含横风渡与岔口哨所。雾灯桥随场景内置，未单列 JSON。遇到链接、未审核的运行文件或自研程序集里的本机绝对符号路径会停止。个人草稿、开发资料和验收产物不作为打包输入。
 
 即使不分发 PDB，编译器仍会把符号文件的位置写入 DLL。[Windows 构建](../unity/Assets/_Project/Editor/ProjectBuild.cs)只在编译 Player 时把当前项目目录映射到相对路径，结束时恢复原编译参数。升级 Unity、增加插件或示例时需重新审核允许的路径，并通过 `-PlayerDirectory` 在独立解压目录复测。
 
@@ -235,7 +235,7 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 
 [StageRules](../src/Core/Content/StageRules.cs) 在内容层只保存初始余额和规范顺序的守方 ID。默认 400 点，按迟滞陷阱、决斗员、信标塔、瞭望塔排序。单次 `DraftEditor.SetRules` 同时校验两项并建立一个撤销项。相同集合换序不记历史。草稿、可玩关卡和战斗共享不可变快照。方格 v1 仍按原规则放置信标。
 
-[路网读写](../src/Core/Content/RoadJson.cs) 在未启用教学且任一规则非默认时写 [v8](../schemas/draft.v8.schema.json)。顶层 `rules` 仅含各一次的 `initialBalance`（0–2400 整数）和 `defenders`（1–4 个不同的目录 ID）。v1–v7 拒绝附带该块。全默认 v8 再保存时退回所需格式。自由草图省略 `sites` 表示自动站位，省略成对的 `routes` 和 `waves` 表示自动编排。手动编排保留 v7 形状。无显式入口的固定路网沿用 v3 形状。未完成的草图允许保存，只有校验通过的 [Stage](../schemas/stage.v8.schema.json) 可以进入模拟。重复字段和非法取值可能共享错误码和字段路径，导入建议同时说明唯一性与有效值。语法错误和未知 ID 独立处理。
+[路网读写](../src/Core/Content/RoadJson.cs) 在不含包引用、教学与触发器且任一规则非默认时写 [v8](../schemas/draft.v8.schema.json)。顶层 `rules` 仅含各一次的 `initialBalance`（0–2400 整数）和 `defenders`（v8–v10 为 1–4 个不同的内置 ID，v11 可选[包内单位](#pack-snapshot)）。v1–v7 拒绝附带该块。全默认 v8 再保存时退回所需格式。自由草图省略 `sites` 表示自动站位，省略成对的 `routes` 和 `waves` 表示自动编排。手动编排保留 v7 形状。无显式入口的固定路网沿用 v3 形状。未完成的草图允许保存，只有校验通过的 [Stage](../schemas/stage.v8.schema.json) 可以进入模拟。重复字段和非法取值可能共享错误码和字段路径，导入建议同时说明唯一性与有效值。语法错误和未知 ID 独立处理。
 
 [Battle](../src/Core/Simulation/Deployment.cs) 按地形和名册筛出 `AllowedDefenders`，缺款仍可预览。购买和替换都要重新核验，名册外的同地形单位返回 `NotInRoster`，无报价且不成交。战前可购买，开始波次保留已购实例。重置清空部署并恢复本关余额。全图无匹配站位时仍允许试玩，界面建议回工坊调整。只有实际存在高台且名册有塔时才建议用塔对空。
 
@@ -278,7 +278,7 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 <a id="authored-tutorial"></a>
 ## 决策 022 · 地图保存教学目标，战斗持有进度
 
-作者可以换地图、改站位和说明，玩家仍能跳过教学。为此，[TutorialPlan](../src/Core/Content/TutorialPlan.cs) 只保存固定模板所需的四个局部引用和五段纯文本。单独启用时使用 [v9](specs/content.md#tutorial-map)，与触发器并用时写 [v10](specs/content.md#stage-triggers)，沿用现有路网、规则与编排。文件不存步骤进度、时钟、实例或执行脚本。旧图不需要补字段。
+作者可以换地图、改站位和说明，玩家仍能跳过教学。为此，[TutorialPlan](../src/Core/Content/TutorialPlan.cs) 只保存固定模板所需的四个局部引用和五段纯文本。不引用外部单位时，单独启用教学使用 [v9](specs/content.md#tutorial-map)，与触发器并用时写 [v10](specs/content.md#stage-triggers)，沿用现有路网、规则与编排。文件不存步骤进度、时钟、实例或执行脚本。旧图不需要补字段。
 
 - **编辑与校验**。[工坊面板](../unity/Assets/_Project/Runtime/Studio/StudioTutorial.cs)一次应用整份配置。编辑器比较操作前后的角色及站位类别，在同一快照清除失效绑定，避免同名新对象接手。几何预览继续支持修图和采用推荐。可试玩性额外由[草稿诊断](../src/Core/Content/DraftDiagnostics.cs)核对实际编队、名册和首塔资金。作者仍需实战确认能发生拦截。
 - **进入与重试**。[试玩宿主](../unity/Assets/_Project/Runtime/TidewayPlayer.cs)在目录或编辑器传入的当前关卡上判断资格，优先使用图内配置。单参数工厂将其交给决策 021 的同一套进度控制。重试保留本图计划，重建当局状态。普通构造和 CLI 维持自由操作。
@@ -292,3 +292,12 @@ JSON 由 `StageDraft.Parse` 读取并校验，`Stage.Parse` 和工坊试玩均�
 [地图规则](specs/content.md#stage-triggers)只保存作者的顺序、筛选与动作参数。每局保留每条规则的首次命中，确认使用当前提示对象。玩家手动暂停与规则等待独立。正常结算优先于新提示。选择基础防守教学时仍由固定模板控制时钟，避免两个流程互相等待。CLI 在步边界逐条确认并记下规则 ID 与发生步。
 
 [工坊接线](../unity/Assets/_Project/Runtime/Studio/StudioTriggers.cs)将工作台副本一次提交给编辑器。[单位图鉴](../unity/Assets/_Project/Runtime/UnitLibraryPanel.cs)只读现有名册和敌人定义。[玩家提示](../unity/Assets/_Project/Runtime/TutorialPanel.cs)读取当局提示和站位，界面关闭或重建不推进对局。相机、场景外观可消费只读通知。有伤害、通行或胜负后果的行为必须在核心另定义判定与顺序，当前规则未开放此类动作。
+
+<a id="pack-snapshot"></a>
+## 决策 024 · 由宿主读取单位包，一次启动共用一个目录
+
+[文件扫描](../unity/Assets/_Project/Runtime/PackFiles.cs)和[安装结果](../unity/Assets/_Project/Runtime/InstalledPacks.cs)同时编入 Unity 与 Sim。宿主负责文件边界、编码和原始字节摘要。内容层只接收文本与摘要，构造[不可变单位目录](../src/Core/Content/UnitCatalog.cs)。同一包 ID 出现多次会隔离冲突提供者。依赖方随其必需依赖一起判定，其他包独立加载。判断按包 ID 排序，包内保留作者顺序。
+
+[草稿库](../unity/Assets/_Project/Runtime/Studio/DraftLibrary.cs)持有启动结果。图鉴、路网示例、新图、导入、历史和试玩沿用同一快照。有外部引用的草稿不能直接换绑。读盘先核 [v11 依赖闭包](specs/unit-packs.md#map)，失败不给修订凭据。保留文件、说明缺少的包和位置，重启后按原文重试。地图只保存实际依赖，安装新包不会给旧图增加可买成员。
+
+战斗按名册为外部守方创建本局专用卡片，内置卡沿用原对象。价格取自同一目录，不能用自造对象或另一局的外部卡成交。编队持有实际敌人定义，展示组不参与战斗引用。回放记录所需包的版本与摘要，CLI 和玩家独立发出操作。[两端验收](specs/verification.md#pack-replay)还会核对成交、每步实例与事实。

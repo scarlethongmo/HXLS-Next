@@ -36,7 +36,7 @@ namespace Hxls.Player
         public void ShowUnitLibrary()
         {
             var host = FullPage("unit-library", catalog.Q<Button>("home-units"));
-            new UnitLibraryPanel(host, () => { if (host.parent == overlay) Close(); });
+            new UnitLibraryPanel(host, () => { if (host.parent == overlay) Close(); }, library.Packs.Catalog);
         }
 
         public void EditTriggers(DraftEditor editor, Action refresh)

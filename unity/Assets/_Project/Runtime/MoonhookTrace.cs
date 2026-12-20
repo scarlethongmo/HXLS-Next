@@ -11,9 +11,18 @@ namespace Hxls.Verification
         private readonly Battle battle;
         private readonly StringBuilder text = new StringBuilder();
 
-        public MoonhookTrace(Battle battle)
+        private readonly TextWriter stream;
+
+        public MoonhookTrace(Battle battle, TextWriter stream = null)
         {
             this.battle = battle;
+            this.stream = stream;
+            // Keep the original Moonhook format for maps without packs.
+            var packages = battle.Map.RequiredPackages;
+            foreach (var pack in packages)
+                Line($"pack {pack.Id} v{pack.Version} sha256={pack.Sha256}");
+            if (packages.Count != 0)
+                battle.FactCommitted += f => Line($"{f.Tick} fact {f.Sequence} {f.Kind} wave={f.WaveIndex} source={f.SourceId} target={f.TargetId} site={f.SiteId} unit={f.UnitId} amount={f.Amount}");
             battle.DeploymentChanged += (reason, old, next) =>
                 Line($"{battle.Tick} {reason} {old?.InstanceId}>{next?.InstanceId} funds={battle.Balance}");
             battle.Hit += (source, target, amount) =>
@@ -47,6 +56,9 @@ namespace Hxls.Verification
                 Actor(r);
             }
             text.Append('\n');
+            if (stream == null) return;
+            stream.Write(text.ToString());
+            text.Clear();
         }
 
         public void Save(string path) => File.WriteAllText(path, text.ToString(), new UTF8Encoding(false));

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Hxls.Content;
+using Hxls.Packs;
 
 namespace Hxls.Player
 {
@@ -32,10 +33,14 @@ namespace Hxls.Player
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
         private readonly string installRoot;
         public string Folder { get; }
+        public string PackFolder { get; }
+        public InstalledPacks Packs { get; }
 
         public DraftLibrary(string userData, string installation)
         {
             Folder = Path.GetFullPath(Path.Combine(userData, "Drafts"));
+            PackFolder = Path.GetFullPath(Path.Combine(userData, "Packs"));
+            Packs = new InstalledPacks(PackFolder);
             installRoot = Path.GetFullPath(installation).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         }
 
@@ -49,14 +54,17 @@ namespace Hxls.Player
                 ? "map-" + key.ToString("N") + ".json" : null;
         }
 
-        public void EnsureFolder()
+        public void EnsureFolder() => EnsureStorage(Folder);
+        public void EnsurePackFolder() => EnsureStorage(PackFolder);
+
+        private void EnsureStorage(string path)
         {
-            if ((Folder + Path.DirectorySeparatorChar).StartsWith(installRoot, StringComparison.OrdinalIgnoreCase))
-                throw new UnauthorizedAccessException("Drafts cannot be stored in the installation.");
-            var directory = new DirectoryInfo(Folder);
+            if ((path + Path.DirectorySeparatorChar).StartsWith(installRoot, StringComparison.OrdinalIgnoreCase))
+                throw new UnauthorizedAccessException("User content cannot be stored in the installation.");
+            var directory = new DirectoryInfo(path);
             for (var item = directory; item != null; item = item.Parent)
                 if (item.Exists && (item.Attributes & FileAttributes.ReparsePoint) != 0)
-                    throw new UnauthorizedAccessException("Linked draft paths are not supported.");
+                    throw new UnauthorizedAccessException("Linked paths are not supported.");
             directory.Create();
         }
 
@@ -88,7 +96,7 @@ namespace Hxls.Player
             if (stream.Length > MaxBytes) throw new InvalidDataException("Draft exceeds 64 KiB.");
             using var reader = new StreamReader(stream, Utf8, false);
             string source = reader.ReadToEnd().TrimStart('\uFEFF');
-            if (!StageDraft.TryParse(source, out var draft, out int version, out problem)) return false;
+            if (!StageDraft.TryParse(source, Packs.Catalog, out var draft, out int version, out problem)) return false;
             file = new DraftFile(name, source, draft, version == 2);
             return true;
         }

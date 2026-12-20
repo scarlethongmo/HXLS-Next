@@ -73,6 +73,7 @@
                 <ui:VisualElement class="separator" />
                 <ui:Label name="home-page" class="subtle" />
                 <ui:VisualElement class="spacer" />
+                <ui:Button name="home-packs" />
                 <ui:Button name="home-units" />
                 <ui:Button name="home-new" class="accent" />
             </ui:VisualElement>

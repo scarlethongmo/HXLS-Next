@@ -85,6 +85,14 @@ def inspect_views(spec, folder, report):
                 same_rows(name, read(trace).splitlines(), read(player).splitlines())
                 require(False, f"{name} 轨迹行相同但字节不同")
             check_hash(player, report["TraceSHA256"][name])
+            if name == "Headless" and "PackTraceSHA256" in report:
+                require(any(s.startswith("HXLS_PACKS Passed ") for s in lines), "缺少内容包玩家回放")
+                core = artifact(folder, "PacksCore.trace", report)
+                player = artifact(folder, "PacksPlayer.trace", report)
+                check_hash(core, report["PackTraceSHA256"])
+                if digest(player) != digest(core):
+                    same_rows("Packs", read(core).splitlines(), read(player).splitlines())
+                    require(False, "内容包轨迹行相同但字节不同")
         logs[name] = lines
     for value in spec.get("actions", []):
         path = source(value)

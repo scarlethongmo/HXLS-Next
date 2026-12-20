@@ -26,6 +26,7 @@ namespace Hxls.Content
         public int SpawnInterval { get; }
         public int TravelTicks { get; }
         public int Health { get; }
+        public UnitCatalog Catalog { get; }
         public StageRules Rules { get; }
         public TutorialPlan Tutorial { get; }
         public IReadOnlyList<TriggerRule> Triggers { get; }
@@ -46,7 +47,11 @@ namespace Hxls.Content
 
         public StageDraft(string id, string title, int width, int height, IEnumerable<int> route = null,
             int waveSize = 8, int spawnInterval = 40, int travelTicks = 16, int health = 3)
-            : this(id, title, width, height, travelTicks, health, null)
+            : this(UnitCatalog.BuiltIn, id, title, width, height, route, waveSize, spawnInterval, travelTicks, health) { }
+
+        private StageDraft(UnitCatalog catalog, string id, string title, int width, int height, IEnumerable<int> route,
+            int waveSize, int spawnInterval, int travelTicks, int health)
+            : this(id, title, width, height, travelTicks, health, null, catalog: catalog)
         {
             WaveSize = InRange(waveSize, "waveSize", MaxWave);
             SpawnInterval = InRange(spawnInterval, "spawnInterval", MaxInterval);
@@ -65,7 +70,8 @@ namespace Hxls.Content
 
         private StageDraft(string id, string title, int width, int height, int travelTicks, int health,
             RoadNetwork network, RoadSketch sketch = null, StageRules rules = null,
-            TutorialPlan tutorial = null, IReadOnlyList<TriggerRule> triggers = null, StageDraft previous = null)
+            TutorialPlan tutorial = null, IReadOnlyList<TriggerRule> triggers = null,
+            UnitCatalog catalog = null, StageDraft previous = null)
         {
             if (id == null || id.Length > 96 || !Regex.IsMatch(id, @"\A[a-z][a-z0-9_.-]*:[a-z][a-z0-9_.-]*\z"))
                 throw DraftProblem.Invalid("id", "id must be a namespace:slug (max 96 characters)");
@@ -77,6 +83,7 @@ namespace Hxls.Content
             Height = InRange(height, "height", MaxSize, MinSize);
             TravelTicks = InRange(travelTicks, "travelTicks", MaxTravel);
             Health = InRange(health, "health", MaxHealth);
+            Catalog = previous?.Catalog ?? catalog ?? UnitCatalog.BuiltIn;
             Rules = rules ?? StageRules.Default;
             Network = network;
             Sketch = sketch;
@@ -108,11 +115,11 @@ namespace Hxls.Content
 
         public StageDraft WithRoute(IEnumerable<int> route) =>
             !IsGrid ? throw new InvalidOperationException("Use waypoint editing for road maps") :
-            new StageDraft(Id, Title, Width, Height, route, WaveSize, SpawnInterval, TravelTicks, Health);
+            new StageDraft(Catalog, Id, Title, Width, Height, route, WaveSize, SpawnInterval, TravelTicks, Health);
 
         public StageDraft WithSettings(string title, int waveSize, int spawnInterval, int travelTicks, int health) =>
             !IsGrid ? throw new InvalidOperationException("Use road settings for road maps") :
-            new StageDraft(Id, title, Width, Height, Route, waveSize, spawnInterval, travelTicks, health);
+            new StageDraft(Catalog, Id, title, Width, Height, Route, waveSize, spawnInterval, travelTicks, health);
 
         internal PointKind? PointRole(string id)
         {
@@ -136,10 +143,10 @@ namespace Hxls.Content
         }
 
         internal StageDraft WithTriggers(IReadOnlyList<TriggerRule> triggers) =>
-            new StageDraft(Id, Title, Width, Height, TravelTicks, Health, Network, Sketch, Rules, Tutorial, triggers);
+            new StageDraft(Id, Title, Width, Height, TravelTicks, Health, Network, Sketch, Rules, Tutorial, triggers, Catalog);
 
         internal StageDraft WithTutorial(TutorialPlan tutorial) =>
-            new StageDraft(Id, Title, Width, Height, TravelTicks, Health, Network, Sketch, Rules, tutorial, Triggers);
+            new StageDraft(Id, Title, Width, Height, TravelTicks, Health, Network, Sketch, Rules, tutorial, Triggers, Catalog);
 
         internal StageDraft WithNetwork(RoadNetwork network, string title, int travelTicks, int health) =>
             new StageDraft(Id, title, Width, Height, travelTicks, health, network, rules: Rules, previous: this);
@@ -148,13 +155,27 @@ namespace Hxls.Content
             new StageDraft(Id, title, Width, Height, travelTicks, health, null, sketch, Rules, previous: this);
 
         internal StageDraft WithRules(StageRules rules) =>
-            new StageDraft(Id, Title, Width, Height, TravelTicks, Health, Network, Sketch, rules, Tutorial, Triggers);
+            new StageDraft(Id, Title, Width, Height, TravelTicks, Health, Network, Sketch, rules, Tutorial, Triggers, Catalog);
+
+        internal IReadOnlyList<PackReference> RequiredPackages => Catalog.Requirements(Rules.DefenderIds.Concat(
+            Plan?.Waves.SelectMany(w => w.Groups).Select(g => g.EnemyId) ?? Enumerable.Empty<string>()));
+
+        public StageDraft WithCatalog(UnitCatalog catalog)
+        {
+            if (catalog == null) throw new ArgumentNullException(nameof(catalog));
+            if (catalog == Catalog) return this;
+            if (RequiredPackages.Count != 0)
+                throw new InvalidOperationException("Cannot rebind a draft referencing external units.");
+            return CopyAs(Id, Title, catalog);
+        }
 
         public StageDraft CopyAs(string id) => CopyAs(id, Title);
 
-        public StageDraft CopyAs(string id, string title) =>
-            !IsGrid ? new StageDraft(id, title, Width, Height, TravelTicks, Health, Network, Sketch, Rules, Tutorial, Triggers) :
-            new StageDraft(id, title, Width, Height, Route, WaveSize, SpawnInterval, TravelTicks, Health);
+        public StageDraft CopyAs(string id, string title) => CopyAs(id, title, Catalog);
+
+        private StageDraft CopyAs(string id, string title, UnitCatalog catalog) =>
+            !IsGrid ? new StageDraft(id, title, Width, Height, TravelTicks, Health, Network, Sketch, Rules, Tutorial, Triggers, catalog) :
+            new StageDraft(catalog, id, title, Width, Height, Route, WaveSize, SpawnInterval, TravelTicks, Health);
 
         public string ToJson() => !IsGrid ? RoadJson.Write(this).ToString(Formatting.Indented) : new JObject
         {
@@ -168,11 +189,15 @@ namespace Hxls.Content
         public static bool TryParse(string json, out StageDraft draft, out int sourceVersion) =>
             TryParse(json ?? throw new ArgumentNullException(nameof(json)), out draft, out sourceVersion, out _);
 
-        public static bool TryParse(string json, out StageDraft draft, out int sourceVersion, out DraftProblem problem)
+        public static bool TryParse(string json, out StageDraft draft, out int sourceVersion, out DraftProblem problem) =>
+            TryParse(json, UnitCatalog.BuiltIn, out draft, out sourceVersion, out problem);
+
+        public static bool TryParse(string json, UnitCatalog catalog, out StageDraft draft, out int sourceVersion,
+            out DraftProblem problem)
         {
             try
             {
-                draft = Parse(json ?? string.Empty, out sourceVersion);
+                draft = Parse(json ?? string.Empty, catalog, out sourceVersion);
                 problem = null;
                 return true;
             }
@@ -197,7 +222,9 @@ namespace Hxls.Content
                 waveIndex: wave, groupIndex: group);
         }
 
-        public static StageDraft Parse(string json) => Parse(json, out _);
+        public static StageDraft Parse(string json) => Parse(json, UnitCatalog.BuiltIn);
+
+        public static StageDraft Parse(string json, UnitCatalog catalog) => Parse(json, catalog, out _);
 
         // A failed value read can leave TokenType at the previous property name.
         // Count only successfully read keys. JObject still rejects duplicates elsewhere.
@@ -205,7 +232,7 @@ namespace Hxls.Content
         {
             private readonly HashSet<string> sections = new HashSet<string>(StringComparer.Ordinal);
             private HashSet<string> fields;
-            private bool readingTriggers;
+            private bool readingRows;
 
             public StageReader(string json) : base(new StringReader(json))
             {
@@ -216,26 +243,27 @@ namespace Hxls.Content
             public override bool Read()
             {
                 if (!base.Read()) return false;
-                if (readingTriggers && Depth == 2 && TokenType == JsonToken.StartObject)
+                if (readingRows && Depth == 2 && TokenType == JsonToken.StartObject)
                     fields = new HashSet<string>(StringComparer.Ordinal);
                 if (TokenType != JsonToken.PropertyName) return true;
                 string key = (string)Value;
                 if (Depth == 1)
                 {
                     fields = null;
-                    readingTriggers = key == "triggers";
-                    if (key != "rules" && key != "tutorial" && !readingTriggers) return true;
+                    readingRows = key == "triggers" || key == "requires";
+                    if (key != "rules" && key != "tutorial" && !readingRows) return true;
                     if (!sections.Add(key)) throw DraftProblem.Invalid(Path, $"Duplicate field at {Path}");
-                    if (!readingTriggers) fields = new HashSet<string>(StringComparer.Ordinal);
+                    if (!readingRows) fields = new HashSet<string>(StringComparer.Ordinal);
                 }
-                else if (Depth == (readingTriggers ? 3 : 2) && fields != null && !fields.Add(key))
+                else if (Depth == (readingRows ? 3 : 2) && fields != null && !fields.Add(key))
                     throw DraftProblem.Invalid(Path, $"Duplicate field at {Path}");
                 return true;
             }
         }
 
-        private static StageDraft Parse(string json, out int sourceVersion)
+        private static StageDraft Parse(string json, UnitCatalog catalog, out int sourceVersion)
         {
+            if (catalog == null) throw new ArgumentNullException(nameof(catalog));
             using var reader = new StageReader(json);
             var obj = JObject.Load(reader, new JsonLoadSettings
             {
@@ -257,19 +285,25 @@ namespace Hxls.Content
                 throw DraftProblem.Invalid("tutorial", "Tutorial requires formatVersion 9");
             if (version >= 1 && version <= 9 && obj.ContainsKey("triggers"))
                 throw DraftProblem.Invalid("triggers", "Triggers require formatVersion 10");
-            // A version-only bump of an older document is still an unsupported format.
-            if ((version >= 2 && version <= 9) || (version == 10 && obj.ContainsKey("triggers")))
+            if (version >= 1 && version <= 10 && obj.ContainsKey("requires"))
+                throw DraftProblem.Invalid("requires", "Package references require formatVersion 11");
+            // A version-only bump to v10 is still an unsupported format.
+            if ((version >= 2 && version <= 9) || (version == 10 && obj.ContainsKey("triggers")) || version == 11)
             {
                 int width = InRange(Number("width"), "width", MaxSize, MinSize);
                 int height = InRange(Number("height"), "height", MaxSize, MinSize);
-                var rules = version >= 8 ? RoadJson.ReadRules(obj) : StageRules.Default;
+                // Legacy files resolve only built-ins. An editor may still select installed units after opening.
+                var definitions = version == 11 ? catalog : UnitCatalog.BuiltIn;
+                var required = version == 11 ? RoadJson.ReadRequirements(obj, catalog) : null;
+                var rules = version >= 8 ? RoadJson.ReadRules(obj, definitions) : StageRules.Default;
                 var tutorial = version == 9 || obj.ContainsKey("tutorial") ? RoadJson.ReadTutorial(obj) : null;
-                var triggers = version == 10 ? RoadJson.ReadTriggers(obj) : null;
-                if (Text("draftType") == "sketch")
-                    return new StageDraft(Text("id"), Text("title"), width, height, Number("travelTicks"),
-                        Number("health"), null, RoadJson.ReadSketch(obj, width, height), rules, tutorial, triggers);
-                return new StageDraft(Text("id"), Text("title"), width, height, Number("travelTicks"),
-                    Number("health"), RoadJson.Read(obj, width, height), rules: rules, tutorial: tutorial, triggers: triggers);
+                var triggers = version >= 10 ? RoadJson.ReadTriggers(obj) : null;
+                bool sketch = Text("draftType") == "sketch";
+                var draft = new StageDraft(Text("id"), Text("title"), width, height, Number("travelTicks"), Number("health"),
+                    sketch ? null : RoadJson.Read(obj, width, height, definitions),
+                    sketch ? RoadJson.ReadSketch(obj, width, height, definitions) : null, rules, tutorial, triggers, catalog);
+                if (required != null) RoadJson.CheckRequirements(obj, draft, required);
+                return draft;
             }
             if (version != 1)
                 throw new DraftProblem(DraftProblemCode.UnsupportedVersion, fieldPath: "formatVersion")
@@ -284,7 +318,7 @@ namespace Hxls.Content
                     throw DraftProblem.Invalid(token.Path, $"route[{route.Count}] must be an integer");
                 route.Add(cell);
             }
-            return new StageDraft(Text("id"), Text("title"), Number("width"), Number("height"), route,
+            return new StageDraft(catalog, Text("id"), Text("title"), Number("width"), Number("height"), route,
                 Number("waveSize"), Number("spawnInterval"), Number("travelTicks"), Number("health"));
         }
     }

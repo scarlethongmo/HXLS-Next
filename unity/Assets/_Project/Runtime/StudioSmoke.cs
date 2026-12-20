@@ -660,6 +660,8 @@ namespace Hxls.Player
             yield return CheckPlayerActions();
             yield return CheckAuthored();
             if (actionsOnly) yield break;
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-hxlsPackReplay") >= 0)
+                yield return CheckPackReplay();
             yield return Catalog();
             Require(host.Studio.Visible && Editor.Current.Id != original.Map.Id, "independent template");
             Require(root.Q("map").contentRect.width > 100, "map layout");

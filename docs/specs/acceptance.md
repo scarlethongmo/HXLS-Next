@@ -12,7 +12,7 @@
 | 自动链 | 新增步骤 | 常见触发条件 |
 | --- | --- | --- |
 | Inspect | 核对当前树、分支、SHA、main、差异、UPM 路径、程序集约束和资源 GUID。相关改动另跑文档检查与工具自测 | 只改文档或本工具 |
-| Core | [核心检查](../../tools/check.ps1)，归档 TRX、CLI 输入与终局、弦月岬逐步轨迹 | 独立 .NET 工程、CLI、核心测试 |
+| Core | [核心检查](../../tools/check.ps1)，归档 TRX、CLI 输入与终局、弦月岬逐步轨迹和[单位包轨迹](verification.md#pack-replay) | 独立 .NET 工程、CLI、核心测试 |
 | Unity | [EditMode Test](../../tools/unity.ps1)，核对每项结果 | 共享库、schema、Unity 测试 |
 | Player | Build → Smoke，记录玩家程序、三个程序集与两份资源的摘要 | 模拟行为、编辑器构建入口、项目设置、打包链 |
 | Studio | Preview → Studio 无图形 → 中文 1440 × 900 → 英文 960 × 600。完整档再串行跑中文窄屏、英文宽屏 Actions | 界面、场景、工坊、玩家、内容和样例。未知路径先按这一档复核 |
@@ -125,7 +125,7 @@ python -B tools/acceptance review $report --before $previous --workers local/rou
 }
 ~~~
 
-[原件解析](../../tools/acceptance/evidence.py)支持旧版普通报告、Unity 补验及本工具捕获。旧报告可另给 `trx` 或含 `discovered` 数组的枚举文件 `discovered`。缺全套 TRX 时降低结论强度。两版有名单时按出现次数比较，保留参数。若确有参数更名，清单 `renames` 数组中逐对注明 `before`、`after` 和 `reason`，必须命中原始移除项和新增项。报告同时展示调整前后的差异。CLI 按地图和阵容比对波次与终局。回放逐字节比对，差异定位到首行。教学轨迹区分旧演练、作者自配和工坊编辑，逐环境核对。截图检查文件、尺寸与索引，控件是否可读或可点仍需人工观察。
+[原件解析](../../tools/acceptance/evidence.py)支持旧版普通报告、Unity 补验及本工具捕获。旧报告可另给 `trx` 或含 `discovered` 数组的枚举文件 `discovered`。缺全套 TRX 时降低结论强度。两版有名单时按出现次数比较，保留参数。若确有参数更名，清单 `renames` 数组中逐对注明 `before`、`after` 和 `reason`，必须命中原始移除项和新增项。报告同时展示调整前后的差异。CLI 按地图和阵容比对波次与终局。回放逐字节比对，差异定位到首行。单位包样例还要在同一版本内比对 Sim 和玩家的轨迹。教学轨迹区分旧演练、作者自配和工坊编辑，逐环境核对。截图检查文件、尺寸与索引，控件是否可读或可点仍需人工观察。
 
 <a id="retry"></a>
 ## 失败后如何补验

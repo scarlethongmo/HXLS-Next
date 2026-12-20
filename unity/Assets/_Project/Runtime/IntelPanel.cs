@@ -1,4 +1,5 @@
 using System;
+using Hxls.Content;
 using Hxls.Simulation;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -55,7 +56,8 @@ namespace Hxls.Player
 
         private void Filter(string name, string text, string id)
         {
-            var choice = new Button { name = name, enableRichText = false, text = text, userData = id };
+            var choice = new Button
+                { name = name, enableRichText = false, parseEscapeSequences = false, text = text, userData = id };
             buttons.Bind(choice, () => { if (Visible) View(id); });
             filters.Add(choice);
         }
@@ -108,14 +110,19 @@ namespace Hxls.Player
             foreach (var item in intel.Groups)
             {
                 var route = item.Route;
+                var enemy = item.Group.Enemy;
                 string entry = T($"入口 {item.EntranceIndex + 1}", $"Entry {item.EntranceIndex + 1}");
                 string kind = route.IsAir ? T("空中", "Air") : T("地面", "Ground");
+                string speed = $"{enemy.Stats.MoveSpeed * 100m / UnitStats.NormalSpeed:0.##}%";
+                string stats = T($"生命 {enemy.Stats.MaxHealth}    ·    移速 {speed}",
+                    $"HP {enemy.Stats.MaxHealth}    ·    Speed {speed}");
                 var label = new Label
                 {
                     name = "intel-group-" + item.GroupIndex,
                     enableRichText = false,
-                    text = $"#{item.GroupIndex + 1}    {EnemyPicker.Name(item.Group.Enemy)} × {item.Group.Count}    ·    {kind}\n" +
-                        $"{entry}  {item.EntranceId}    /    {route.Name}  [{route.Id}]"
+                    parseEscapeSequences = false,
+                    text = $"#{item.GroupIndex + 1}    {T(enemy.NameZh, enemy.NameEn)} × {item.Group.Count}    ·    {kind}    ·    {stats}\n" +
+                        $"{enemy.Id}    /    {entry}  {item.EntranceId}    /    {route.Name}  [{route.Id}]"
                 };
                 label.EnableInClassList("air", route.IsAir);
                 groups.Add(label);

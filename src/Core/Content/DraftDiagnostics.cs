@@ -11,7 +11,8 @@ namespace Hxls.Content
         TooManyRoutes, NoSite, UnknownReference, UnknownEnemy, EnemyRouteMismatch,
         InvalidPattern, InvalidGroup, InvalidJson, UnsupportedVersion, InvalidData, UnknownDefender,
         TutorialEntry, TutorialCore, TutorialPlatform, TutorialGround, TutorialEntryUnused, TutorialGroundUnused,
-        TutorialBeaconUnavailable, TutorialGuardUnavailable, TutorialBalance, TriggerSite
+        TutorialBeaconUnavailable, TutorialGuardUnavailable, TutorialBalance, TriggerSite,
+        MissingPack, PackVersionMismatch, PackDigestMismatch
     }
 
     // Object ids refer to the inspected snapshot. An unresolved id is only a ReferenceId.
@@ -24,12 +25,13 @@ namespace Hxls.Content
         public string RouteId { get; }
         public string FieldPath { get; }
         public string ReferenceId { get; }
+        public int ExpectedPackVersion { get; }
         public int WaveIndex { get; }
         public int GroupIndex { get; }
 
         internal DraftProblem(DraftProblemCode code, string pointId = null, string roadId = null,
             string routeId = null, string fieldPath = null, string referenceId = null,
-            int waveIndex = -1, int groupIndex = -1, string siteId = null)
+            int waveIndex = -1, int groupIndex = -1, string siteId = null, int expectedPackVersion = 0)
         {
             Code = code;
             PointId = pointId;
@@ -38,6 +40,7 @@ namespace Hxls.Content
             RouteId = routeId;
             FieldPath = fieldPath;
             ReferenceId = referenceId;
+            ExpectedPackVersion = expectedPackVersion;
             WaveIndex = waveIndex;
             GroupIndex = groupIndex;
         }
