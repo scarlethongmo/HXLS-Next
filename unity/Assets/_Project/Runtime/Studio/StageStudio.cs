@@ -13,7 +13,7 @@ namespace Hxls.Player
         private readonly VisualElement root;
         private readonly StageDraft[] samples;
         private readonly DraftLibrary library;
-        private readonly Action exit;
+        private readonly MapCatalog catalog;
         private readonly Action<Stage> trial;
         private readonly StudioDialogs dialogs;
         private readonly TextField title;
@@ -25,6 +25,8 @@ namespace Hxls.Player
         private bool erasing;
 
         public bool Visible { get; private set; }
+        // Keep the return page while the studio itself is hidden during a trial.
+        public bool InCatalog { get; private set; }
         public StudioDocument Document { get; private set; }
         internal DraftEditor Editor => Document?.Editor;
         public Vector2 PanelPoint(int cell) => canvas.PanelPoint(cell);
@@ -36,7 +38,6 @@ namespace Hxls.Player
             this.root = root;
             samples = new[] { sample, twinwake };
             this.library = library;
-            this.exit = exit;
             this.trial = trial;
             dialogs = new StudioDialogs(root, library);
             hint = root.Q<Label>("hint");
@@ -100,8 +101,11 @@ namespace Hxls.Player
             Bind("undo", T("撤销", "Undo"), () => Edit(Editor.Undo));
             Bind("redo", T("重做", "Redo"), () => Edit(Editor.Redo));
             Bind("clear", T("清空", "Clear"), () => Edit(Editor.ClearRoute));
+            catalog = new MapCatalog(root.Q("catalog"), library, dialogs,
+                new[] { prism, twinwake, sample }.Concat(moreExamples).ToArray(),
+                NewMap, OpenSample, OpenFile, StartTrial, () => { Hide(); exit?.Invoke(); });
             Load(sample.CopyAs(DraftLibrary.NewId()), null);
-            SetupCatalog(new[] { prism, twinwake, sample }.Concat(moreExamples).ToArray());
+            InCatalog = true;
         }
 
         private void Label(string name, string text) => root.Q<Label>(name).text = text;
@@ -129,9 +133,18 @@ namespace Hxls.Player
             root.Q("map").Focus();
         }
 
+        private void ShowCatalog()
+        {
+            InCatalog = true;
+            root.Q("workspace").style.display = DisplayStyle.None;
+            catalog.Show();
+        }
+
+        internal void LoadCatalogBatch() => catalog.LoadBatch();
+
         private void Hide()
         {
-            StopCatalogLoad();
+            catalog.Hide();
             Visible = false;
             root.style.display = DisplayStyle.None;
         }
@@ -162,9 +175,8 @@ namespace Hxls.Player
 
         private void Load(StageDraft draft, DraftFile saved)
         {
-            StopCatalogLoad();
+            catalog.Hide();
             InCatalog = false;
-            root.Q("catalog").style.display = DisplayStyle.None;
             root.Q("workspace").style.display = DisplayStyle.Flex;
             initial = draft;
             file = saved;
@@ -199,7 +211,7 @@ namespace Hxls.Player
                 dialogs.OpenProblem(error);
                 return;
             }
-            if (!InCatalog) SelectFile(name);
+            if (!InCatalog) catalog.SelectFile(name);
             if (opened.Owned) Load(opened.Draft, opened);
             else Load(opened.Draft.CopyAs(DraftLibrary.NewId()), null);
         });
@@ -214,7 +226,7 @@ namespace Hxls.Player
                 var saved = copy
                     ? library.Save(draft.CopyAs(DraftLibrary.NewId()), null)
                     : library.Save(draft, file);
-                bool filed = FileSaved(saved.Name, copy || file == null);
+                bool filed = catalog.FileSaved(saved.Name, copy || file == null);
                 if (copy) Load(saved.Draft, saved);
                 else
                 {
@@ -244,7 +256,11 @@ namespace Hxls.Player
         {
             if (canvas.Tracing) { Guide(); return; }
             if (!Editor.Current.IsPlayable) { Hint(ProblemText.First(Editor.Current), true); return; }
-            var stage = new Stage(Editor.Current);
+            StartTrial(new Stage(Editor.Current));
+        }
+
+        private void StartTrial(Stage stage)
+        {
             Hide();
             trial(stage);
         }
@@ -452,12 +468,8 @@ namespace Hxls.Player
             }
             if (InCatalog)
             {
-                if (keys.escapeKey.wasPressedThisFrame)
-                {
-                    if (dragSource != null) EndDrag();
-                    else ExitCatalog();
-                }
-                else if (keys.f5Key.wasPressedThisFrame) PreviewTrial();
+                if (keys.escapeKey.wasPressedThisFrame) catalog.Escape();
+                else if (keys.f5Key.wasPressedThisFrame) catalog.PreviewTrial();
                 return;
             }
             var focus = root.panel.focusController.focusedElement as VisualElement;

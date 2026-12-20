@@ -146,6 +146,71 @@ namespace Hxls.Tests
         }
 
         [Test]
+        public void TrialAndEditorCancelPendingRowsAndReturnToTheOffscreenSelection()
+        {
+            const int count = 18;
+            var sample = Read(ProjectBuild.PrismAsset);
+            var start = DateTime.UtcNow.AddDays(-1);
+            for (int i = 0; i < count; i++)
+            {
+                var file = library.Save(sample.CopyAs(DraftLibrary.NewId(), "Map " + i), null);
+                File.SetLastWriteTimeUtc(Path.Combine(library.Folder, file.Name), start.AddMinutes(-i));
+            }
+            Open();
+            for (int i = 0; i < count; i++) studio.LoadCatalogBatch();
+            Click("map-card-17");
+            Click("home-refresh");
+            var beforeTrial = Cards;
+            Assert.Less(beforeTrial.Length, count);
+            Click("home-play");
+            Assert.IsNotNull(trial);
+            Assert.AreEqual("Map 17", trial.Title);
+            Assert.IsTrue(studio.InCatalog);
+            Assert.IsFalse(studio.Visible);
+            studio.LoadCatalogBatch();
+            CollectionAssert.AreEqual(beforeTrial, Cards);
+
+            studio.Show();
+            Assert.AreEqual("Map 17", Title);
+            Assert.IsTrue(root.Q("map-card-17").ClassListContains("chosen"));
+            var beforeEditor = Cards;
+            Assert.Less(beforeEditor.Length, count);
+            Click("home-edit");
+            Assert.IsFalse(studio.InCatalog);
+            Assert.AreEqual("Map 17", studio.Editor.Current.Title);
+            studio.LoadCatalogBatch();
+            CollectionAssert.AreEqual(beforeEditor, Cards);
+            Click("exit");
+            Assert.IsTrue(studio.InCatalog);
+            Assert.AreEqual("Map 17", Title);
+            Assert.IsTrue(root.Q("map-card-17").ClassListContains("chosen"));
+        }
+
+        [Test]
+        public void ACardFromBeforeRefreshCannotReplaceTheCurrentExample()
+        {
+            Open();
+            Click("dir-samples");
+            var stale = root.Q<Button>("map-card-1");
+            Click("home-refresh");
+            Click("map-card-0");
+            var title = Title;
+
+            // Reattach the old control so a real navigation event can exercise its old callback.
+            bool clicked = false;
+            stale.clicked += () => clicked = true;
+            stale.name = "stale-card";
+            root.Add(stale);
+            Click("stale-card");
+            Assert.IsTrue(clicked);
+            Assert.AreEqual(title, Title);
+            Assert.IsTrue(root.Q("map-card-0").ClassListContains("chosen"));
+            Click("home-play");
+            Assert.IsNotNull(trial);
+            Assert.AreEqual(Read(ProjectBuild.PrismAsset).Id, trial.Id);
+        }
+
+        [Test]
         public void UnreadableFirstPageFindsTheFirstGoodFileWithoutReordering()
         {
             var good = library.Save(Read(ProjectBuild.PrismAsset).CopyAs(DraftLibrary.NewId(), "Valid"), null);
