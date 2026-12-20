@@ -61,7 +61,7 @@ def idle():
 
 def prepare(proposal, branch, reuse=None, sha=None):
     tools = Path(__file__).parent
-    inputs = sorted(tools.glob("*.py")) + [ROOT / "tools/check.ps1"]
+    inputs = sorted(tools.glob("*.py")) + [tools / "runtime.json", ROOT / "tools/check.ps1"]
     version = hashlib.sha256("".join(digest(p) for p in inputs).encode()).hexdigest().upper()
     report = {"Schema": CURRENT_SCHEMA, "Tree": str(ROOT), "Branch": branch, "Head": proposal["head"],
               "Main": git("rev-parse", "refs/heads/main"), "Base": proposal["base"],
@@ -157,7 +157,7 @@ def capture_unity(folder, name, report):
     if name == "Test":
         report["EditMode"] = len(tests(folder / "EditMode.xml"))
     if name == "Build":
-        report["BuildHashes"] = build_hashes(ROOT)
+        report["BuildHashes"] = build_hashes(ROOT, report["Head"])
     if options[0] == "Studio":
         contact_replay(name, read(folder / (name + ".log")).splitlines(),
                        folder / "ContactCore.trace", folder / ("Contact" + name + ".trace"))

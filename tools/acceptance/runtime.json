@@ -1,0 +1,9 @@
+{
+  "Hxls.Content": "src/Core/Content/Hxls.Content.asmdef",
+  "Hxls.Simulation": "src/Core/Simulation/Hxls.Simulation.asmdef",
+  "Hxls.Storage": "src/Host/Storage/Hxls.Storage.asmdef",
+  "Hxls.SharedUI": "unity/Assets/_Project/Runtime/SharedUI/Hxls.SharedUI.asmdef",
+  "Hxls.Studio": "unity/Assets/_Project/Runtime/Studio/Hxls.Studio.asmdef",
+  "Hxls.BattleView": "unity/Assets/_Project/Runtime/BattleView/Hxls.BattleView.asmdef",
+  "Hxls.Player": "unity/Assets/_Project/Runtime/Hxls.Player.asmdef"
+}

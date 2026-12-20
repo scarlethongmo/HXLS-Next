@@ -5,6 +5,7 @@ from common import (ROOT, changes, check_hash, digest, docs_only, git, load, loc
                     read, rel, require, revision, unity_only)
 from results import core_output, inspection_summary, tests
 from workflow import LEVELS, TIERS
+from workspace import fingerprints
 
 CURRENT_SCHEMA = 4
 
@@ -72,7 +73,7 @@ def original_core(path, report):
     sha = check_hash(trace, report["TraceSHA256"]["Core"])
     require(trace.stat().st_size and ("Moonhook .NET trace SHA256 " + sha) in read(log),
             "Core 日志没有绑定对应的回放轨迹")
-    if "Unit packs .NET trace SHA256 " in read(log) or "PackTraceSHA256" in report:
+    if report["Schema"] >= 4 or "Unit packs .NET trace SHA256 " in read(log) or "PackTraceSHA256" in report:
         packs = artifact(folder, "PacksCore.trace", report)
         actual = check_hash(packs, report.get("PackTraceSHA256"))
         require("Unit packs .NET trace SHA256 " + actual in read(log), "内容包轨迹与日志不符")
@@ -252,6 +253,8 @@ def read_run(spec):
         require(len(data["unity"]) == d["EditMode"], "EditMode 原件与报告不符")
         artifact(path.parent, "Test.log", d)
     if "Build" in expected:
+        if d["Schema"] >= 4 or "BuildHashes" in d:
+            data["build"] = fingerprints(d)
         for name, tag in (("Build", "HXLS_BUILT "), ("Smoke", "HXLS_SMOKE Victory ")):
             require(any(s.startswith(tag) for s in read(artifact(path.parent, name + ".log", d)).splitlines()),
                     f"{name} 构建或冒烟日志缺少完成记录")

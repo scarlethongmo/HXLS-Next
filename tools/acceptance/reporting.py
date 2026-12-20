@@ -84,9 +84,11 @@ def sections(result):
                     lines.extend(f"{pair['before']} → {pair['after']}。{pair['reason']}" for pair in net["renames"])
                 cli = diff["cli"]
                 lines.append(f"CLI {describe(cli)}，变化 {len(cli['changed'])}，新增阵容 " + ("、".join(cli["added"]) or "无"))
-                lines.append("Moonhook 历史轨迹 " + (str(diff["trace"]) if diff["trace"] else "字节一致"))
-                if "contactTrace" in diff:
-                    lines.append("接敌历史轨迹 " + (str(diff["contactTrace"]) if diff["contactTrace"] else "字节一致"))
+                for key, label in (("trace", "Moonhook"), ("packTrace", "双包"), ("contactTrace", "接敌")):
+                    if key in diff:
+                        lines.append(f"{label} 历史轨迹 " + (str(diff[key]) if diff[key] else "字节一致"))
+                if "packInputs" in diff:
+                    lines.append("双包提示与确认 " + (str(diff["packInputs"]) if diff["packInputs"] else "逐行一致"))
             if "unity" in diff:
                 lines.append("EditMode " + describe(diff["unity"]))
             lines.extend(f"{k}　{'本轮新增' if v == 'added' else v}" for k, v in diff.get("markers", {}).items())

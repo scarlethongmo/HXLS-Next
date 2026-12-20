@@ -25,20 +25,22 @@ MANUAL = {
 
 def classify(paths, tier="auto", release=False):
     """Select the minimum machine chain independently of the size of the manual pass."""
-    product = [p for p in paths if not docs_only(p) and not p.startswith("tools/acceptance/")]
-    shared = any(p.startswith(("src/Core/", "content/", "examples/", "schemas/")) for p in product)
-    visible = any(p.startswith(("unity/Assets/", "content/", "examples/"))
+    product = [p for p in paths if not docs_only(p)
+               and (not p.startswith("tools/acceptance/") or p == "tools/acceptance/runtime.json")]
+    shared = any(p.startswith(("src/Core/", "src/Host/", "content/", "examples/", "schemas/")) for p in product)
+    visible = any(p.startswith(("unity/Assets/", "src/Host/", "content/", "examples/"))
                   and "/Tests/" not in p and "/Editor/" not in p for p in product)
     build = any(p.startswith(("unity/ProjectSettings/", "unity/Packages/", "unity/Assets/_Project/Editor/"))
-                or p in ("tools/unity.ps1", "tools/package.ps1") for p in product)
+                or p in ("tools/unity.ps1", "tools/package.ps1", "tools/acceptance/runtime.json") for p in product)
     editor = any(p.startswith("unity/") for p in product)
-    unknown = [p for p in product if not p.startswith(("unity/", "src/Core/", "content/", "examples/",
+    unknown = [p for p in product if not p.startswith(("unity/", "src/Core/", "src/Host/", "content/", "examples/",
                "schemas/", "tests/", "dotnet/", "tools/Sim/", "tools/Calibration/")) and p not in (
                    "tools/check.ps1", "tools/check-docs.ps1", "tools/package.ps1", "tools/unity.ps1",
-                   "HxlsNext.sln", "global.json", "NuGet.config")]
-    runtime = [p for p in product if p.startswith("unity/Assets/_Project/Runtime/") and p.endswith(".cs")]
-    crossover = any("/Studio/" in p for p in runtime) and any(
-        "/Studio/" not in p and not p.endswith("Smoke.cs") for p in runtime)
+                   "tools/acceptance/runtime.json", "HxlsNext.sln", "global.json", "NuGet.config")]
+    runtime = [p.removesuffix(".meta") for p in product if p.startswith("unity/Assets/_Project/Runtime/")]
+    crossover = any("/SharedUI/" in p for p in runtime) or (
+        any("/Studio/" in p for p in runtime) and any(
+            "/Studio/" not in p and not p.endswith("Smoke.cs") for p in runtime))
     simulation = any(p.startswith("src/Core/Simulation/") and p.endswith(".cs") for p in paths)
     required = "full" if release or crossover else "standard" if visible or build or simulation or unknown else "light"
     requested = required if tier == "auto" else tier
@@ -71,10 +73,12 @@ def classify(paths, tier="auto", release=False):
 def documentation(paths):
     """Only suggest destinations. K never modifies the controller's files."""
     targets = {"docs/roadmap.md": "核实已完成与仍未验证的范围"}
-    if any(p.startswith(("src/Core/", "unity/", "examples/", "content/")) for p in paths):
+    if any(p.startswith(("src/Core/", "src/Host/", "unity/", "examples/", "content/")) for p in paths):
         targets.update({"docs/architecture.md": "实现与兼容边界", "docs/knowledge/cards.md": "有跨阶段价值的判断"})
     if any(p.startswith(("schemas/", "src/Core/Content/", "examples/")) for p in paths):
         targets["docs/specs/content.md"] = "读写、版本、旧图与拒绝条件"
+    if any(p.startswith("src/Host/") for p in paths):
+        targets.update({"docs/specs/content.md": "草稿读写与保存冲突", "docs/specs/unit-packs.md": "提供者与启动快照"})
     if any(p.startswith(("src/Core/Simulation/", "unity/Assets/_Project/Runtime/")) for p in paths):
         targets["docs/specs/battle.md"] = "操作、时钟、实例与回放"
     if any(p.startswith(("unity/Assets/", "tools/package", "examples/")) for p in paths):
@@ -82,7 +86,7 @@ def documentation(paths):
                         "docs/play.txt": "随包操作和样例"})
     if any(p.startswith("tools/acceptance/") for p in paths):
         targets["docs/specs/acceptance.md"] = "分工、分级与工具命令"
-    if any(p.startswith(("tools/", "tests/", "unity/")) for p in paths):
+    if any(p.startswith(("tools/", "tests/", "unity/", "src/Host/")) for p in paths):
         targets.update({"docs/specs/verification.md": "验证层次和证据", "docs/pitfalls/README.md": "复现与回归入口"})
     return [{"path": p, "reason": why, "changed": p in paths} for p, why in targets.items()]
 
@@ -165,8 +169,9 @@ def inspect_worker(item, *, roots, base, approval):
     require(len(names) == item["count"] and item["suite"] and all(
         s.startswith(item["suite"]) for s in names), "定向套件或用例数量不匹配")
     attempts = past_attempts(item, tree)
-    guids = assets(tree) if any(s.endswith(".meta") or s.startswith(
-        ("unity/Assets/", "src/Core/", "content/base/", "examples/")) for s in paths) else {}
+    guids = assets(tree, paths) if any(s.endswith(".meta") or s.startswith(
+        ("unity/Assets/", "unity/Packages/", "src/Core/", "src/Host/", "content/base/", "examples/"))
+        for s in paths) else {}
     require(git("rev-parse", "HEAD", root=tree) == head
             and git("status", "--porcelain=v1", "-uall", root=tree).splitlines() == status,
             "核收过程中角色树发生变化")

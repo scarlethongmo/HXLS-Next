@@ -94,7 +94,7 @@ def docs_only(path):
 
 
 def unity_only(paths):
-    # These files are also compiled into .NET projects.
+    # Keep exclusions for both sides of historical moves. src/Host is always outside the Unity-only scope.
     return bool(paths) and all(
         (p.startswith("unity/Assets/_Project/") or p == "tools/unity.ps1" or docs_only(p))
         and not p.removesuffix(".meta").endswith(("/MoonhookTrace.cs", "/PackFiles.cs", "/InstalledPacks.cs", "/DraftText.cs",

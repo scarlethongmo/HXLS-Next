@@ -21,7 +21,8 @@ from results import case_delta, cli_delta, core_output, editmode, first_diff, in
 from review import compare_names
 from traces import markers, pack_inputs, same_rows
 from workflow import classify, in_scope, task_cards, workers
-from workspace import BUILD_FILES, check_build
+from workspace import (MANAGED, REQUIRED, RUNTIME, assemblies, assets, build_files, build_hashes,
+                       check_build, check_dependencies, fingerprints)
 
 TRX = """<TestRun xmlns="urn:tests"><Results>
 <UnitTestResult testId="a" executionId="x" outcome="Passed" testName="one"/>
@@ -44,6 +45,9 @@ HXLS_AUTHOR_EDIT Edit
 HXLS_AUTHORED demo Briefing Planning 0
 HXLS_AUTHORED demo Completed Victory 90
 HXLS_AUTHORED Passed victory=90
+"""
+RECEIPTS = """HXLS_TRIGGER run=1 matched rule=tide fact=3 fired=0 tick=0
+HXLS_TRIGGER run=1 confirm issue=None current=True rule=tide fact=3 fired=0 tick=0
 """
 
 
@@ -109,6 +113,8 @@ class InputTests(Scratch):
         notice = "HXLS_TRIGGER run=1 matched rule=tide fact=3 fired=0 tick=0"
         receipt = "HXLS_TRIGGER run=1 confirm issue=None current=True rule=tide fact=3 fired=0 tick=0"
         pack_inputs(["legacy"], ["old player"])
+        with self.assertRaises(Invalid):
+            pack_inputs(["missing"], ["absent"], required=True)
         pack_inputs([notice, receipt], ["HXLS_PACKS Passed", notice, receipt])
         for observed in ([], [notice], [notice, receipt, receipt], [notice, receipt.replace("tick=0", "tick=30")]):
             with self.assertRaises(Invalid):
@@ -162,6 +168,7 @@ class PlanningTests(unittest.TestCase):
                   ("src/Core/Content/X.cs", "Unity"),
                   ("unity/Assets/_Project/Tests/EditMode/X.cs", "Unity"),
                   ("src/Core/Simulation/Clock.cs", "Player"),
+                  ("src/Host/Storage/PackFiles.cs", "Studio"), ("tools/acceptance/runtime.json", "Player"),
                   ("tools/package.ps1", "Player"), ("unity/Assets/X.unity", "Studio"),
                   ("examples/new.json", "Studio"), ("unknown/file", "Studio")]
         for path, level in matrix:
@@ -173,6 +180,10 @@ class PlanningTests(unittest.TestCase):
         paths = ["unity/Assets/_Project/Runtime/Studio/Page.cs", "unity/Assets/_Project/Runtime/Hud.cs"]
         self.assertEqual(classify(paths[:1], "light")["tier"], "standard")
         self.assertEqual(classify(paths, "light")["tier"], "full")
+        for touched in (["unity/Assets/_Project/Runtime/SharedUI/PlayerText.cs"],
+                        ["unity/Assets/_Project/Runtime/Studio/Hxls.Studio.asmdef",
+                         "unity/Assets/_Project/Runtime/BattleView/Hxls.BattleView.asmdef"]):
+            self.assertEqual(classify(touched, "light")["tier"], "full")
         self.assertEqual(steps_for("Unity", False, False, False), ["Inspect", "Core", "Test"])
 
     def test_retry_rejects_unknown_and_shared_inputs(self):
@@ -181,7 +192,7 @@ class PlanningTests(unittest.TestCase):
         for value in ("tools/check.ps1", "unity/Packages/manifest.json", "tests/X.cs", "content/foo",
                       "unity/Assets/_Project/Runtime/MoonhookTrace.cs", "src/Core/X.cs", "global.json",
                       "unity/Assets/_Project/Runtime/PackFiles.cs", "unity/Assets/_Project/Runtime/InstalledPacks.cs.meta",
-                      "unity/Assets/_Project/Runtime/Studio/DraftText.cs",
+                      "unity/Assets/_Project/Runtime/Studio/DraftText.cs", "src/Host/Storage/DraftText.cs",
                       "unity/Assets/_Project/Foo.asmdef", "unity/Assets/_Project/Foo.asmdef.meta",
                       "tools/acceptance/capture.py"):
             with self.subTest(path=value):
@@ -239,6 +250,69 @@ class PlanningTests(unittest.TestCase):
                 task_cards(cfg)
 
 
+class RuntimeTests(Scratch):
+    def test_build_inventory_uses_tested_revision_and_cannot_drop_a_dll(self):
+        baseline = {RUNTIME[name] for name in REQUIRED}
+        partial = baseline | {RUNTIME["Hxls.Storage"], RUNTIME["Hxls.SharedUI"]}
+        trees = {"old": baseline, "partial": partial, "complete": set(RUNTIME.values())}
+
+        def listing(*args):
+            self.assertEqual(args[0], "ls-tree")
+            return "\0".join(trees[args[4]])
+
+        with patch("workspace.git", side_effect=listing):
+            for head, count in (("old", 6), ("partial", 8), ("complete", 10)):
+                self.assertEqual(len(build_files(head)), count)
+                for path in build_files(head):
+                    self.put("builds/Windows/" + path, "fixture")
+                hashes = build_hashes(self.folder, head)
+                self.assertEqual(fingerprints(dict(Head=head, BuildHashes=hashes)), hashes)
+                if head == "old":
+                    old = hashes
+            with self.assertRaises(Invalid):
+                fingerprints(dict(Head="complete", BuildHashes=old))
+            with self.assertRaises(Invalid):
+                build_hashes(self.folder, "old")
+            for name in RUNTIME:
+                file = f"{MANAGED}{name}.dll"
+                (self.folder / "builds/Windows" / file).unlink()
+                with self.subTest(dll=name), self.assertRaisesRegex(Invalid, name):
+                    build_hashes(self.folder, "complete")
+                self.put("builds/Windows/" + file, "fixture")
+            self.put("builds/Windows/" + MANAGED + "Hxls.Unreviewed.dll", "fixture")
+            with self.assertRaisesRegex(Invalid, "Unreviewed"):
+                build_hashes(self.folder, "complete")
+
+    def test_assembly_boundaries_reject_hidden_or_forbidden_references(self):
+        names = assemblies(RUNTIME.values())
+        with self.assertRaises(Invalid):
+            assemblies([*RUNTIME.values(), "src/Host/Unreviewed.asmdef"])
+        with patch("workspace.git", return_value="\0".join(RUNTIME[n] for n in REQUIRED)):
+            with self.assertRaisesRegex(Invalid, "移除"):
+                assets(self.folder, [RUNTIME["Hxls.Storage"]])
+
+        def define(name, refs=(), no_engine=True):
+            self.put(RUNTIME[name], json.dumps(dict(name=name, references=refs, noEngineReferences=no_engine)))
+
+        for name in names:
+            define(name)
+        define("Hxls.Studio", ["Hxls.Storage", "Unity.InputSystem"])
+        check_dependencies(self.folder, names)
+        for name in ("Hxls.Content", "Hxls.Simulation", "Hxls.Storage"):
+            define(name, no_engine=False)
+            with self.subTest(assembly=name), self.assertRaisesRegex(Invalid, "引擎"):
+                check_dependencies(self.folder, names)
+            define(name)
+        for name, illegal in (("Hxls.Content", "Hxls.Simulation"), ("Hxls.Studio", "Hxls.BattleView"),
+                              ("Hxls.Studio", "Hxls.Simulation"), ("Hxls.BattleView", "Hxls.Storage"),
+                              ("Hxls.Storage", "Hxls.SharedUI"), ("Hxls.SharedUI", "Hxls.Player"),
+                              ("Hxls.Studio", "GUID:abc")):
+            define(name, [illegal])
+            with self.subTest(assembly=name), self.assertRaisesRegex(Invalid, "引用方向"):
+                check_dependencies(self.folder, names)
+            define(name)
+
+
 def png(width, height):
     def chunk(name, value):
         return struct.pack(">I", len(value)) + name + value + struct.pack(">I", zlib.crc32(name + value))
@@ -266,7 +340,7 @@ class CaptureTests(Scratch):
             trace = self.put("live/moonhook-core.trace", "clock\n")
             packs = self.put("live/packs-core.trace", "sample pack\n")
             contact = self.put("live/contact-core.trace", "aim\nhit\n")
-            (folder / "Core.txt").write_text(OUTPUT + "Moonhook .NET trace SHA256 " + digest(trace) +
+            (folder / "Core.txt").write_text(OUTPUT + RECEIPTS + "Moonhook .NET trace SHA256 " + digest(trace) +
                                               "\nUnit packs .NET trace SHA256 " + digest(packs) +
                                               "\nContact .NET trace SHA256 " + digest(contact), encoding="utf-8")
         else:
@@ -276,7 +350,7 @@ class CaptureTests(Scratch):
                 self.put("live/EditMode.xml", XML)
             if name == "Build":
                 text += "HXLS_BUILT fixture\n"
-                for file in BUILD_FILES:
+                for file in build_files(self.head):
                     self.put("builds/Windows/" + file, "fixture")
             if name == "Smoke":
                 text += "HXLS_SMOKE Victory tick=42\n"
@@ -286,7 +360,7 @@ class CaptureTests(Scratch):
                 self.put("live/moonhook-unity.trace", "clock\n")
                 self.put("live/contact-unity.trace", "aim\nhit\n")
             if name == "Headless":
-                text += "HXLS_PACKS Passed fixture\n"
+                text += "HXLS_PACKS Passed fixture\n" + RECEIPTS
                 self.put("live/packs-unity.trace", "sample pack\n")
             if task in ("Studio", "Actions"):
                 text += EVENTS
@@ -440,9 +514,13 @@ class CaptureTests(Scratch):
         previous = deepcopy(current)
         old = self.put("original.trace", "aim\nmiss\n")
         previous["contactTrace"].update(path=rel(old), sha256=digest(old))
+        previous["packTrace"].update(path=rel(old), sha256=digest(old))
+        previous["packInputs"][1] = previous["packInputs"][1].replace("tick=0", "tick=8")
         review = []
         change = compare(previous, current, [], review)
         self.assertEqual(change["contactTrace"], dict(line=2, before="miss", after="hit"))
+        self.assertEqual(change["packTrace"]["line"], 1)
+        self.assertEqual(change["packInputs"]["line"], 2)
         self.assertTrue(any("接敌" in item for item in review))
 
     def test_schema_three_remains_readable_without_new_contact_artifacts(self):
@@ -475,6 +553,14 @@ class CaptureTests(Scratch):
         with patch("evidence.same_lineage", return_value=["tests/reverted.cs"]), self.assertRaises(Invalid):
             failed_source(failed, target, live=True)
 
+    def test_offline_review_cannot_accept_partial_build_fingerprints(self):
+        path = self.simulate("incomplete")
+        report = load(path)
+        del report["BuildHashes"][MANAGED + "Hxls.Player.dll"]
+        self.put("incomplete/report.json", json.dumps(report))
+        with self.assertRaisesRegex(Invalid, "构建指纹"):
+            read_run(dict(report=rel(path)))
+
     def test_fresh_complete_record_and_tampered_result(self):
         report = self.simulate("complete")
         self.assertEqual(load(report)["Result"], "PASS", load(report)["Error"])
@@ -487,7 +573,7 @@ class CaptureTests(Scratch):
         self.assertTrue(replay["plan"]["release"])
         self.assertEqual(replay["plan"]["tier"], "full")
         with patch("workspace.ROOT", self.folder):
-            self.assertEqual(len(check_build(load(report))), len(BUILD_FILES))
+            self.assertEqual(len(check_build(load(report))), len(build_files(self.head)))
             self.put("builds/Windows/HxlsNext.exe", "replaced")
             with self.assertRaises(Invalid):
                 check_build(load(report))
