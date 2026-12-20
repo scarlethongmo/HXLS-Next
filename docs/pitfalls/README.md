@@ -12,11 +12,13 @@
 | 打开 v2 不编辑就关闭，或连续覆盖两次。旧字节丢失 | 读取只做内存转换。首次覆盖保留 `.v2.bak`，后续不能用新内容覆盖备份。外部改写后拒绝旧修订覆盖 | 修改[草稿库](../../src/Host/Storage/DraftLibrary.cs)时跑[首次备份和陈旧写入](../../unity/Assets/_Project/Tests/EditMode/DraftLibraryTests.cs)，校对原始字节 |
 | 手动清空站位，保存重开又出现推荐 | 字段省略与显式空表有不同含义。检查序列化是否丢了空表，切换自动模式须有明确操作 | 修改[格式](../specs/content.md#formats)或推荐逻辑时复验[手动空表](../../tests/Core.Tests/SiteTests.cs)和库重开 |
 | 拖动整个目录或载入损坏索引后，地图被改写 | 目录索引与地图文件分开。拒绝循环、外部变更与损坏索引，保留原件。改层级前后比较文件内容 | 改[目录操作](../../src/Host/Storage/MapFolders.cs)时复验[拖动和损坏索引](../../unity/Assets/_Project/Tests/EditMode/MapFolderTests.cs) |
-| 3.1.5 的 Windows 关窗崩溃。打开有未保存改动的地图，点关闭、取消，再确认关闭 | 在 `wantsToQuit` 判断未保存状态，确认后排队，在更新循环只发起一次退出。避免重复进入原生退出过程 | 修改[退出状态](../../unity/Assets/_Project/Runtime/TidewayPlayer.cs)或升级 Unity 时，普通窗口验证取消后能继续编辑、确认后进程退出，检查退出日志 |
+| 3.1.5 的 Windows 关窗崩溃。打开有未保存改动的地图，点关闭、取消，再确认关闭 | 在 `wantsToQuit` 判断未保存状态，确认后排队，在更新循环只发起一次退出。避免重复进入原生退出过程 | 修改[退出状态](../../unity/Assets/_Project/Runtime/PlayerLifetime.cs)与[场景回调](../../unity/Assets/_Project/Runtime/TidewayPlayer.cs)或升级 Unity 时，普通窗口验证取消后能继续编辑、确认后进程退出，检查退出日志 |
 
 <a id="rebind"></a>
 ## 选中了错误对象，或提示把人送到死路
 
+- **4.9 切页与取消输入**。移动高台到合法位置，在抬起前发送 `PointerCancelEvent`。确认回到原修订且保留重做。拖动波次时间轴进入试玩，再松开旧指针，隐藏草稿应保持不变。[手势回归](../../unity/Assets/_Project/Tests/EditMode/Step45WorkshopTests.cs)用面板事件核对。切图后向复用的生命输入框发送上张图的旧值事件，确认[输入控件](../../unity/Assets/_Project/Runtime/Studio/NumberControl.cs)不会把事件值写回当前图，再验证正常输入仍可用。[延迟事件测试](../../unity/Assets/_Project/Tests/EditMode/Step49StudioInputTests.cs)
+- **4.9 教学试玩返回**。在目录进入教学后返回工坊，检查教学面板自身隐藏、任务文本清空，退出工坊时恢复原局的暂停状态和时间余量。仅隐藏 HUD 根节点会留下退役对局的面板绑定。复验[教学返回](../../unity/Assets/_Project/Tests/EditMode/Step44PlayerTests.cs)和[切局中的旧回调](../../unity/Assets/_Project/Tests/EditMode/Step49SessionTests.cs)。
 - **4.8 目录定位**。准备 32 张可读地图，滚动并选中第 30 张，刷新或直接试玩后返回。只核标题和选中样式会漏掉列表跳回顶部。`ScrollView.Add` 和直接往内容区补行的逻辑父级不同。等卡片布局完成后核实当前选择与实际显示层级，再滚动。改[目录](../../unity/Assets/_Project/Runtime/Studio/MapCatalog.cs)时跑独立窗口 [CheckCatalogReturn](../../unity/Assets/_Project/Runtime/StudioSmoke.cs)，检查选中行中心落在可视区域。
 - **3.4 空白图**。连续点缺入口、缺核心两项。两项都可能没有路点 ID，只比较 ID 会跳回第一项。保留当前快照的具体诊断，工具、页面或草稿变化后重新定位。改侧栏时验 [BlankMapKeepsTheSelectedIssueEvenWithoutAPoint](../../unity/Assets/_Project/Tests/EditMode/StudioInspectionTests.cs) 及同文件混合问题用例。
 - **4.1 导入规则**。分别制造重复 `initialBalance` 和越界余额。两种错误可能返回同一字段。双语提示应同时说明唯一性和合法取值，保留可安全显示的定位信息。新增格式时检查[提示分派](../../unity/Assets/_Project/Runtime/Studio/StudioDiagnostics.cs)与[损坏文件测试](../../unity/Assets/_Project/Tests/EditMode/Step41StudioTests.cs)。
