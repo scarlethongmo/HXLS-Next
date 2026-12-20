@@ -20,14 +20,21 @@ namespace Hxls.Content
         public int SpawnInterval => snapshot.SpawnInterval;
         public int TravelTicks => snapshot.TravelTicks;
         public StageRules Rules => snapshot.Rules;
+        public TutorialPlan Tutorial => snapshot.Tutorial;
         public int Health => snapshot.Health;
 
         public Stage(StageDraft draft)
         {
             if (draft == null) throw new ArgumentNullException(nameof(draft));
-            if (!draft.IsPlayable)
+            if (!draft.LayoutReady)
                 throw new InvalidDataException(draft.Network != null ? "A network needs at least one deployment site" :
                     draft.Sketch == null ? "route needs two or more cells" : $"Road sketch is incomplete: {draft.Sketch.Issue}");
+            if (draft.Tutorial != null)
+            {
+                var problems = DraftDiagnostics.Inspect(draft);
+                if (problems.Count != 0)
+                    throw problems[0].Error($"{problems[0].Code} at {problems[0].FieldPath}");
+            }
             snapshot = draft;
         }
 

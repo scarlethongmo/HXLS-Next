@@ -55,6 +55,32 @@ namespace Hxls.Content
             return StageRuleIssue.None;
         }
 
+        public TutorialEditIssue SetTutorial(string entryId, string coreId,
+            string platformSiteId, string groundSiteId, string briefing, string beacon,
+            string guard, string block, string summary, out string invalidField)
+        {
+            invalidField = null;
+            if (Current.IsGrid) return TutorialEditIssue.Unavailable;
+            var issue = TutorialPlan.TryCreate(entryId, coreId, platformSiteId, groundSiteId,
+                briefing, beacon, guard, block, summary, out var plan, out invalidField);
+            if (issue != TutorialEditIssue.None || plan.SameAs(Current.Tutorial)) return issue;
+            return ApplyTutorial(plan);
+        }
+
+        public TutorialEditIssue ClearTutorial()
+        {
+            if (Current.IsGrid) return TutorialEditIssue.Unavailable;
+            return Current.Tutorial == null ? TutorialEditIssue.None : ApplyTutorial(null);
+        }
+
+        private TutorialEditIssue ApplyTutorial(TutorialPlan plan)
+        {
+            EndStroke();
+            Record(Current);
+            Current = Current.WithTutorial(plan);
+            return TutorialEditIssue.None;
+        }
+
         public void ClearRoute()
         {
             EndStroke();

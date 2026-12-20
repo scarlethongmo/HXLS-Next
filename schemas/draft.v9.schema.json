@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HXLS Next · editable roads with a defense tutorial",
+  "description": "Sketches may omit both routes and waves for automatic planning. Omitted sketch sites enable independent automatic placement. Fixed networks without entrances retain the original inferred routes' entry points.",
+  "type": "object",
+  "unevaluatedProperties": false,
+  "required": ["formatVersion", "id", "title", "width", "height", "health", "travelTicks", "core", "points", "roads", "rules", "tutorial"],
+  "properties": {
+    "formatVersion": { "const": 9 },
+    "id": { "$ref": "stage.v3.schema.json#/properties/id" },
+    "title": { "$ref": "stage.v3.schema.json#/properties/title" },
+    "width": { "$ref": "stage.v3.schema.json#/properties/width" },
+    "height": { "$ref": "stage.v3.schema.json#/properties/height" },
+    "health": { "$ref": "stage.v3.schema.json#/properties/health" },
+    "travelTicks": { "$ref": "stage.v3.schema.json#/properties/travelTicks" },
+    "sites": { "$ref": "draft.v4.schema.json#/properties/sites" },
+    "rules": { "$ref": "draft.v8.schema.json#/properties/rules" },
+    "tutorial": {
+      "type": "object", "additionalProperties": false,
+      "required": ["entry", "core", "platform", "ground", "briefing", "beacon", "guard", "block", "summary"],
+      "properties": {
+        "entry": { "$ref": "#/$defs/anchor" },
+        "core": { "$ref": "#/$defs/anchor" },
+        "platform": { "$ref": "#/$defs/anchor" },
+        "ground": { "$ref": "#/$defs/anchor" },
+        "briefing": { "$ref": "#/$defs/note" },
+        "beacon": { "$ref": "#/$defs/note" },
+        "guard": { "$ref": "#/$defs/note" },
+        "block": { "$ref": "#/$defs/note" },
+        "summary": { "$ref": "#/$defs/note" }
+      }
+    }
+  },
+  "$defs": {
+    "anchor": {
+      "type": ["string", "null"],
+      "pattern": "^[a-z][a-z0-9_-]{0,31}(?![\\s\\S])"
+    },
+    "note": {
+      "description": "Literal text up to 32 Unicode scalars. No controls, line separators, isolated surrogates or U+FFFD.",
+      "type": "string", "maxLength": 32,
+      "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\ufffd]|[\\ud800-\\udbff](?![\\udc00-\\udfff])|(?:^|[^\\ud800-\\udbff])[\\udc00-\\udfff]" }
+    }
+  },
+  "oneOf": [
+    { "$ref": "draft.v8.schema.json#/oneOf/0" },
+    { "$ref": "draft.v8.schema.json#/oneOf/1" },
+    { "$ref": "draft.v8.schema.json#/oneOf/2" }
+  ]
+}

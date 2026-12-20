@@ -354,7 +354,7 @@ namespace Hxls.Tests
             Reject(doc.ToString(), DraftProblemCode.UnknownReference, "waves[0].groups[1].route", 0, 1);
         }
 
-        [TestCase("formatVersion", 9, DraftProblemCode.UnsupportedVersion)]
+        [TestCase("formatVersion", 10, DraftProblemCode.UnsupportedVersion)]
         [TestCase("formatVersion", -1, DraftProblemCode.UnsupportedVersion)]
         [TestCase("formatVersion", "7", DraftProblemCode.InvalidData)]
         [TestCase("points[1].x", 0, DraftProblemCode.InvalidData)]

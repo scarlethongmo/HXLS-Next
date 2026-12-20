@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace Hxls.Content
 {
@@ -8,7 +9,9 @@ namespace Hxls.Content
     {
         GridTooShort, MissingEntrance, MissingCore, DeadEnd, Unreachable, Cycle,
         TooManyRoutes, NoSite, UnknownReference, UnknownEnemy, EnemyRouteMismatch,
-        InvalidPattern, InvalidGroup, InvalidJson, UnsupportedVersion, InvalidData, UnknownDefender
+        InvalidPattern, InvalidGroup, InvalidJson, UnsupportedVersion, InvalidData, UnknownDefender,
+        TutorialEntry, TutorialCore, TutorialPlatform, TutorialGround, TutorialEntryUnused, TutorialGroundUnused,
+        TutorialBeaconUnavailable, TutorialGuardUnavailable, TutorialBalance
     }
 
     // Object ids refer to the inspected snapshot. An unresolved id is only a ReferenceId.
@@ -16,6 +19,7 @@ namespace Hxls.Content
     {
         public DraftProblemCode Code { get; }
         public string PointId { get; }
+        public string SiteId { get; }
         public string RoadId { get; }
         public string RouteId { get; }
         public string FieldPath { get; }
@@ -25,10 +29,11 @@ namespace Hxls.Content
 
         internal DraftProblem(DraftProblemCode code, string pointId = null, string roadId = null,
             string routeId = null, string fieldPath = null, string referenceId = null,
-            int waveIndex = -1, int groupIndex = -1)
+            int waveIndex = -1, int groupIndex = -1, string siteId = null)
         {
             Code = code;
             PointId = pointId;
+            SiteId = siteId;
             RoadId = roadId;
             RouteId = routeId;
             FieldPath = fieldPath;
@@ -64,11 +69,68 @@ namespace Hxls.Content
         public static IReadOnlyList<DraftProblem> Inspect(StageDraft draft)
         {
             if (draft == null) throw new ArgumentNullException(nameof(draft));
-            if (draft.IsPlayable) return Array.Empty<DraftProblem>();
+            var layout = LayoutProblems(draft);
+            if (draft.Tutorial == null) return layout;
+
+            var problems = new List<DraftProblem>(layout);
+            InspectTutorial(draft, problems);
+            return problems.AsReadOnly();
+        }
+
+        private static IReadOnlyList<DraftProblem> LayoutProblems(StageDraft draft)
+        {
+            if (draft.LayoutReady) return Array.Empty<DraftProblem>();
             if (draft.Sketch != null) return draft.Sketch.Problems;
             return Array.AsReadOnly(new[] { draft.IsGrid
                 ? new DraftProblem(DraftProblemCode.GridTooShort, fieldPath: "route")
                 : new DraftProblem(DraftProblemCode.NoSite, fieldPath: "sites") });
+        }
+
+        private static void InspectTutorial(StageDraft draft, List<DraftProblem> problems)
+        {
+            var plan = draft.Tutorial;
+            var network = draft.Network ?? draft.Sketch?.Preview;
+            // Bind against authored objects only. Usage needs a compiled network.
+            bool Point(string id, PointKind role, DraftProblemCode code, string path)
+            {
+                var actual = draft.PointRole(id);
+                if (actual == role) return true;
+                problems.Add(new DraftProblem(code, fieldPath: path,
+                    pointId: actual.HasValue ? id : null, referenceId: actual.HasValue ? null : id));
+                return false;
+            }
+            bool Site(string id, SiteKind role, DraftProblemCode code, string path)
+            {
+                var actual = draft.SiteRole(id);
+                if (actual == role) return true;
+                problems.Add(new DraftProblem(code, fieldPath: path,
+                    siteId: actual.HasValue ? id : null, referenceId: actual.HasValue ? null : id));
+                return false;
+            }
+
+            if (Point(plan.EntryId, PointKind.Entrance, DraftProblemCode.TutorialEntry, "tutorial.entry") &&
+                network != null && !network.Waves[0].Groups.Any(g =>
+                    network.Points[network.Routes[g.Route].Nodes[0]].Id == plan.EntryId))
+                problems.Add(new DraftProblem(DraftProblemCode.TutorialEntryUnused,
+                    pointId: plan.EntryId, fieldPath: "tutorial.entry"));
+
+            Point(plan.CoreId, PointKind.Core, DraftProblemCode.TutorialCore, "tutorial.core");
+            Site(plan.PlatformSiteId, SiteKind.Platform, DraftProblemCode.TutorialPlatform, "tutorial.platform");
+            if (Site(plan.GroundSiteId, SiteKind.Ground, DraftProblemCode.TutorialGround, "tutorial.ground") &&
+                network != null && !network.Waves.SelectMany(w => w.Groups).Select(g => g.Route).Distinct()
+                    .Any(r => !network.Routes[r].IsAir &&
+                        network.StopsOn(r).Any(stop => network.Sites[stop.Site].Id == plan.GroundSiteId)))
+                problems.Add(new DraftProblem(DraftProblemCode.TutorialGroundUnused,
+                    siteId: plan.GroundSiteId, fieldPath: "tutorial.ground"));
+
+            if (!draft.Rules.Allows("base:beacon"))
+                problems.Add(new DraftProblem(DraftProblemCode.TutorialBeaconUnavailable,
+                    fieldPath: "rules.defenders", referenceId: "base:beacon"));
+            if (!draft.Rules.Allows("base:guard"))
+                problems.Add(new DraftProblem(DraftProblemCode.TutorialGuardUnavailable,
+                    fieldPath: "rules.defenders", referenceId: "base:guard"));
+            if (draft.Rules.InitialBalance < TutorialPlan.MinimumOpeningBalance)
+                problems.Add(new DraftProblem(DraftProblemCode.TutorialBalance, fieldPath: "rules.initialBalance"));
         }
 
         public static IReadOnlyList<RouteUse> RouteUses(StageDraft draft, string routeId)

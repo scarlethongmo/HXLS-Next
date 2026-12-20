@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -26,11 +27,13 @@ namespace Hxls.Content
         public int TravelTicks { get; }
         public int Health { get; }
         public StageRules Rules { get; }
+        public TutorialPlan Tutorial { get; }
         public RoadNetwork Network { get; }
         public RoadSketch Sketch { get; }
         public RoadPlan Plan => Network?.Plan ?? Sketch?.Plan;
         public bool IsGrid => Network == null && Sketch == null;
-        public bool IsPlayable => Network != null ? Network.Sites.Count > 0 : Sketch?.Preview != null || Route.Count >= 2;
+        public bool IsPlayable => LayoutReady && (Tutorial == null || DraftDiagnostics.Inspect(this).Count == 0);
+        internal bool LayoutReady => Network != null ? Network.Sites.Count > 0 : Sketch?.Preview != null || Route.Count >= 2;
         // Only authored sites belong to an edit. Suggested sites live in the compiled preview.
         public IReadOnlyList<DeploymentSite> Sites => Network?.Sites ?? Sketch?.Sites ?? Array.Empty<DeploymentSite>();
         public MapPosition SitePosition(int index) => Sites[index].Position(
@@ -60,7 +63,8 @@ namespace Hxls.Content
         }
 
         private StageDraft(string id, string title, int width, int height, int travelTicks, int health,
-            RoadNetwork network, RoadSketch sketch = null, StageRules rules = null)
+            RoadNetwork network, RoadSketch sketch = null, StageRules rules = null,
+            TutorialPlan tutorial = null, StageDraft previous = null)
         {
             if (id == null || id.Length > 96 || !Regex.IsMatch(id, @"\A[a-z][a-z0-9_.-]*:[a-z][a-z0-9_.-]*\z"))
                 throw DraftProblem.Invalid("id", "id must be a namespace:slug (max 96 characters)");
@@ -75,6 +79,7 @@ namespace Hxls.Content
             Rules = rules ?? StageRules.Default;
             Network = network;
             Sketch = sketch;
+            Tutorial = previous?.Tutorial?.AfterEdit(previous, this) ?? tutorial;
             Route = Array.Empty<int>();
         }
 
@@ -107,19 +112,43 @@ namespace Hxls.Content
             !IsGrid ? throw new InvalidOperationException("Use road settings for road maps") :
             new StageDraft(Id, title, Width, Height, Route, waveSize, spawnInterval, travelTicks, health);
 
+        internal PointKind? PointRole(string id)
+        {
+            if (id == null) return null;
+            var points = Network?.Points ?? Sketch.Points;
+            for (int i = 0; i < points.Count; i++)
+            {
+                if (points[i].Id != id) continue;
+                if (i == (Network?.Core ?? Sketch.Core)) return PointKind.Core;
+                return (Network?.Entrances ?? Sketch.Entrances).Contains(i) ? PointKind.Entrance : PointKind.Waypoint;
+            }
+            return null;
+        }
+
+        internal SiteKind? SiteRole(string id)
+        {
+            if (id != null)
+                for (int i = 0; i < Sites.Count; i++)
+                    if (Sites[i].Id == id) return Sites[i].Kind;
+            return null;
+        }
+
+        internal StageDraft WithTutorial(TutorialPlan tutorial) =>
+            new StageDraft(Id, Title, Width, Height, TravelTicks, Health, Network, Sketch, Rules, tutorial);
+
         internal StageDraft WithNetwork(RoadNetwork network, string title, int travelTicks, int health) =>
-            new StageDraft(Id, title, Width, Height, travelTicks, health, network, rules: Rules);
+            new StageDraft(Id, title, Width, Height, travelTicks, health, network, rules: Rules, previous: this);
 
         internal StageDraft WithSketch(RoadSketch sketch, string title, int travelTicks, int health) =>
-            new StageDraft(Id, title, Width, Height, travelTicks, health, null, sketch, Rules);
+            new StageDraft(Id, title, Width, Height, travelTicks, health, null, sketch, Rules, previous: this);
 
         internal StageDraft WithRules(StageRules rules) =>
-            new StageDraft(Id, Title, Width, Height, TravelTicks, Health, Network, Sketch, rules);
+            new StageDraft(Id, Title, Width, Height, TravelTicks, Health, Network, Sketch, rules, Tutorial);
 
         public StageDraft CopyAs(string id) => CopyAs(id, Title);
 
         public StageDraft CopyAs(string id, string title) =>
-            !IsGrid ? new StageDraft(id, title, Width, Height, TravelTicks, Health, Network, Sketch, Rules) :
+            !IsGrid ? new StageDraft(id, title, Width, Height, TravelTicks, Health, Network, Sketch, Rules, Tutorial) :
             new StageDraft(id, title, Width, Height, Route, WaveSize, SpawnInterval, TravelTicks, Health);
 
         public string ToJson() => !IsGrid ? RoadJson.Write(this).ToString(Formatting.Indented) : new JObject
@@ -169,8 +198,8 @@ namespace Hxls.Content
         // Count only successfully read keys. JObject still rejects duplicates elsewhere.
         private sealed class StageReader : JsonTextReader
         {
-            private HashSet<string> ruleFields;
-            private bool inRules;
+            private readonly HashSet<string> sections = new HashSet<string>(StringComparer.Ordinal);
+            private HashSet<string> fields;
 
             public StageReader(string json) : base(new StringReader(json))
             {
@@ -185,12 +214,12 @@ namespace Hxls.Content
                 string key = (string)Value;
                 if (Depth == 1)
                 {
-                    inRules = key == "rules";
-                    if (!inRules) return true;
-                    if (ruleFields != null) throw DraftProblem.Invalid(Path, $"Duplicate field at {Path}");
-                    ruleFields = new HashSet<string>(StringComparer.Ordinal);
+                    fields = null;
+                    if (key != "rules" && key != "tutorial") return true;
+                    if (!sections.Add(key)) throw DraftProblem.Invalid(Path, $"Duplicate field at {Path}");
+                    fields = new HashSet<string>(StringComparer.Ordinal);
                 }
-                else if (Depth == 2 && inRules && !ruleFields.Add(key))
+                else if (Depth == 2 && fields != null && !fields.Add(key))
                     throw DraftProblem.Invalid(Path, $"Duplicate field at {Path}");
                 return true;
             }
@@ -215,16 +244,19 @@ namespace Hxls.Content
             sourceVersion = version;
             if (version >= 1 && version <= 7 && obj.ContainsKey("rules"))
                 throw DraftProblem.Invalid("rules", "Stage rules require formatVersion 8");
-            if (version >= 2 && version <= 8)
+            if (version >= 1 && version <= 8 && obj.ContainsKey("tutorial"))
+                throw DraftProblem.Invalid("tutorial", "Tutorial requires formatVersion 9");
+            if (version >= 2 && version <= 9)
             {
                 int width = InRange(Number("width"), "width", MaxSize, MinSize);
                 int height = InRange(Number("height"), "height", MaxSize, MinSize);
-                var rules = version == 8 ? RoadJson.ReadRules(obj) : StageRules.Default;
+                var rules = version >= 8 ? RoadJson.ReadRules(obj) : StageRules.Default;
+                var tutorial = version == 9 ? RoadJson.ReadTutorial(obj) : null;
                 if (Text("draftType") == "sketch")
                     return new StageDraft(Text("id"), Text("title"), width, height, Number("travelTicks"),
-                        Number("health"), null, RoadJson.ReadSketch(obj, width, height), rules);
+                        Number("health"), null, RoadJson.ReadSketch(obj, width, height), rules, tutorial);
                 return new StageDraft(Text("id"), Text("title"), width, height, Number("travelTicks"),
-                    Number("health"), RoadJson.Read(obj, width, height), rules: rules);
+                    Number("health"), RoadJson.Read(obj, width, height), rules: rules, tutorial: tutorial);
             }
             if (version != 1)
                 throw new DraftProblem(DraftProblemCode.UnsupportedVersion, fieldPath: "formatVersion")
