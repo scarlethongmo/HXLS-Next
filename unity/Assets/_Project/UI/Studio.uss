@@ -541,3 +541,51 @@
 .tw46-root .tw46-hint.tw46-error { color: #ffbda1; }
 .tw46-root .tw46-button.tw46-error, .tw46-root .tw46-toggle.tw46-error,
 .tw46-root .tw46-error .unity-base-text-field__input { border-width: 2px; border-color: #ffbda1; }
+
+/* Keep roster headings, balance, errors and actions outside the scrolling columns. */
+.studio #rule-options.pack-roster {
+    height: 236px;
+    min-height: 120px;
+    flex-shrink: 1;
+    align-items: stretch;
+}
+.studio #rule-options.pack-roster .terrain { min-width: 0; }
+.studio #rule-options.pack-roster ScrollView { min-height: 0; flex-basis: 0; flex-grow: 1; }
+.studio #rule-options.pack-roster Toggle { flex-shrink: 0; padding: 7px 10px; }
+.studio #rule-options.pack-roster Toggle .unity-toggle__text {
+    white-space: normal;
+    font-size: 15px;
+    min-width: 0;
+    flex-shrink: 1;
+    margin-bottom: 0;
+}
+.studio #rule-options.pack-roster Toggle:focus { border-width: 1px; border-color: #c2f9ff; }
+
+/* External enemies can have long, unbroken IDs. Leave the two built-in rows compact. */
+.studio #enemy-picker #pack-enemies { margin-top: 5px; max-height: 170px; flex-shrink: 0; }
+.studio #inspector #pack-enemies Scroller { margin-right: 0; }
+.studio #plan-panel #enemy-picker Button.pack-enemy {
+    height: auto;
+    flex-basis: auto;
+    flex-grow: 0;
+    flex-direction: column;
+    align-items: stretch;
+    margin: 2px 0;
+    padding: 5px 8px;
+}
+.studio #enemy-picker Button.pack-enemy Label,
+.studio #enemy-picker.pack-current #enemy-current,
+.studio #enemy-picker.pack-current #enemy-stats Label {
+    white-space: normal;
+    height: auto;
+    flex-shrink: 0;
+}
+.studio #enemy-picker Button.pack-enemy Label.pack-detail { font-size: 13px; -unity-font-style: normal; }
+.studio #enemy-picker.pack-current > .section-head { flex-wrap: wrap; }
+.studio #enemy-picker.pack-current #enemy-current { width: 100%; }
+.studio #plan-timeline #spawn-lanes Label.time-name {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    -unity-text-overflow-position: middle;
+}
