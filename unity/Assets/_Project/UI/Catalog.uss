@@ -151,6 +151,12 @@
 .ul46-icon { width: 40px; height: 40px; margin-right: 14px; flex-shrink: 0; }
 .ul46-caption { flex-grow: 1; flex-basis: 0; min-width: 0; }
 .ul46-panel .ul46-name { font-size: 17px; -unity-font-style: bold; margin-bottom: 4px; }
+.ul46-panel .ul46-key, .ul46-panel .ul46-group {
+    font-size: 13px;
+    color: #a4c3d6;
+    margin-top: 2px;
+    -unity-font-style: normal;
+}
 .ul46-muted, .ul46-note { font-size: 14px; color: #aec6d6; }
 .ul46-card { flex-basis: 0; margin: 18px 22px; }
 .ul46-header { padding: 0 4px 14px; }
@@ -171,3 +177,15 @@
 .ul46-panel .ul46-targets { flex-basis: 0; flex-grow: 1; margin-left: 18px; color: #7cefd3; -unity-font-style: bold; }
 .ul46-hostile .ul46-targets { color: #ffad90; }
 .ul46-panel .ul46-note { margin: 4px 6px; }
+
+/* Pack names and qualified IDs may occupy several lines in the narrow dock. */
+#loadout .unit-card { height: auto; min-height: 78px; padding: 5px 9px; }
+#loadout .unit-card .unit-name, #loadout .unit-card .unit-id, #loadout #selected-slot {
+    white-space: normal;
+    min-width: 0;
+    flex-shrink: 0;
+    -unity-text-align: middle-left;
+}
+#loadout .unit-card .unit-name { flex-grow: 1; flex-basis: 0; }
+#loadout .unit-card .unit-state { flex-shrink: 0; margin-left: 5px; }
+#loadout .unit-card .unit-id { font-size: 12px; color: #a4c3d6; -unity-font-style: normal; }
