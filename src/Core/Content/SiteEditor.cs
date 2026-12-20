@@ -16,7 +16,15 @@ namespace Hxls.Content
             {
                 if (graph.Preview == null) return RouteIssue.NoSpace;
                 edit.Points.AddRange(graph.Preview.Points.Skip(graph.Points.Count));
-                edit.Sites.AddRange(graph.Preview.Sites);
+                foreach (var site in graph.Preview.Sites)
+                {
+                    if (!Current.Triggers.Any(t => t.SiteId == site.Id)) edit.Sites.Add(site);
+                    else
+                    {
+                        var fresh = NewSite(edit, site.Kind, site.Point);
+                        edit.Sites.Add(site.OnRoad ? fresh.On(site.Road, site.Along) : fresh);
+                    }
+                }
             }
             return Commit(edit);
         }
@@ -43,11 +51,13 @@ namespace Hxls.Content
             return RouteIssue.None;
         }
 
-        private static DeploymentSite NewSite(RoadEdit edit, SiteKind kind, int point)
+        private DeploymentSite NewSite(RoadEdit edit, SiteKind kind, int point)
         {
             bool ground = kind == SiteKind.Ground;
             edit.Sites ??= new List<DeploymentSite>();
-            string id = RoadNetwork.FreshId(ground ? "ground" : "platform", edit.Sites.Select(s => s.Id));
+            // Deleting a target must not broaden its filter or silently bind a replacement.
+            var reserved = edit.Sites.Select(s => s.Id).Concat(Current.Triggers.Select(t => t.SiteId));
+            string id = RoadNetwork.FreshId(ground ? "ground" : "platform", reserved);
             return new DeploymentSite(id, point, kind);
         }
 

@@ -11,7 +11,7 @@ namespace Hxls.Content
         TooManyRoutes, NoSite, UnknownReference, UnknownEnemy, EnemyRouteMismatch,
         InvalidPattern, InvalidGroup, InvalidJson, UnsupportedVersion, InvalidData, UnknownDefender,
         TutorialEntry, TutorialCore, TutorialPlatform, TutorialGround, TutorialEntryUnused, TutorialGroundUnused,
-        TutorialBeaconUnavailable, TutorialGuardUnavailable, TutorialBalance
+        TutorialBeaconUnavailable, TutorialGuardUnavailable, TutorialBalance, TriggerSite
     }
 
     // Object ids refer to the inspected snapshot. An unresolved id is only a ReferenceId.
@@ -70,10 +70,19 @@ namespace Hxls.Content
         {
             if (draft == null) throw new ArgumentNullException(nameof(draft));
             var layout = LayoutProblems(draft);
-            if (draft.Tutorial == null) return layout;
+            if (draft.Tutorial == null && draft.Triggers.Count == 0) return layout;
 
             var problems = new List<DraftProblem>(layout);
-            InspectTutorial(draft, problems);
+            if (draft.Tutorial != null) InspectTutorial(draft, problems);
+            for (int i = 0; i < draft.Triggers.Count; i++)
+            {
+                var rule = draft.Triggers[i];
+                if (rule.SiteId == null) continue;
+                var role = draft.SiteRole(rule.SiteId);
+                if (role.HasValue && (rule.Event != TriggerEvent.Blocked || role == SiteKind.Ground)) continue;
+                problems.Add(new DraftProblem(DraftProblemCode.TriggerSite, fieldPath: $"triggers[{i}].site",
+                    siteId: role.HasValue ? rule.SiteId : null, referenceId: role.HasValue ? null : rule.SiteId));
+            }
             return problems.AsReadOnly();
         }
 

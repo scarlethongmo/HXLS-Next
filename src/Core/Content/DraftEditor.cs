@@ -55,6 +55,20 @@ namespace Hxls.Content
             return StageRuleIssue.None;
         }
 
+        public bool SetTriggers(IEnumerable<TriggerRule> rules, out string invalidField)
+        {
+            invalidField = "triggers";
+            if (Current.IsGrid || !TriggerRule.TrySnapshot(rules, out var next, out invalidField)) return false;
+            var old = Current.Triggers;
+            if (old.Count == next.Count && old.Zip(next, (a, b) => a.SameAs(b)).All(equal => equal))
+                return true;
+
+            EndStroke();
+            Record(Current);
+            Current = Current.WithTriggers(next);
+            return true;
+        }
+
         public TutorialEditIssue SetTutorial(string entryId, string coreId,
             string platformSiteId, string groundSiteId, string briefing, string beacon,
             string guard, string block, string summary, out string invalidField)
