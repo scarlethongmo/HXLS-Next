@@ -118,15 +118,68 @@ namespace Hxls.Content
             return roads;
         }
 
-        public static StageRules ReadRules(JObject obj)
+        // Check the whole declaration before resolving any unit, so a missing pack
+        // is not reported as the first unknown defender or enemy it would supply.
+        public static IReadOnlyList<PackReference> ReadRequirements(JObject obj, UnitCatalog catalog)
+        {
+            var rows = Items(obj, "requires", 16);
+            var declared = new List<PackReference>();
+            foreach (var token in rows)
+            {
+                var row = Fields(token, "id", "version", "sha256");
+                string id = Text(row, "id");
+                if (!PackDefinition.ValidPackageId(id) ||
+                    declared.Count > 0 && string.CompareOrdinal(declared[declared.Count - 1].Id, id) >= 0)
+                    throw DraftProblem.Invalid(row["id"].Path, "Expected unique package ids in ordinal order");
+                int version = Bounded(row, "version", int.MaxValue);
+                string digest = Text(row, "sha256");
+                if (!PackDefinition.ValidDigest(digest))
+                    throw DraftProblem.Invalid(row["sha256"].Path, "Expected a lowercase SHA-256 digest");
+                declared.Add(new PackReference(id, version, digest));
+            }
+
+            for (int i = 0; i < declared.Count; i++)
+            {
+                var expected = declared[i];
+                var installed = catalog.Packages.FirstOrDefault(p => p.Id == expected.Id);
+                InvalidDataException Reject(DraftProblemCode code) =>
+                    new DraftProblem(code, fieldPath: rows[i].Path, referenceId: expected.Id,
+                        expectedPackVersion: expected.Version)
+                        .Error($"{code} at {rows[i].Path}: expected {expected.Id} version {expected.Version}");
+                if (installed == null) throw Reject(DraftProblemCode.MissingPack);
+                if (installed.Version != expected.Version) throw Reject(DraftProblemCode.PackVersionMismatch);
+                if (installed.Sha256 != expected.Sha256) throw Reject(DraftProblemCode.PackDigestMismatch);
+            }
+            return declared;
+        }
+
+        public static void CheckRequirements(JObject obj, StageDraft draft, IReadOnlyList<PackReference> declared)
+        {
+            var used = draft.RequiredPackages;
+            foreach (var pack in used)
+            {
+                if (declared.Any(p => p.Id == pack.Id)) continue;
+                // Locate even an omitted transitive dependency at the original unit reference.
+                var reference = obj["rules"]["defenders"].Concat(obj.SelectTokens("waves[*].groups[*].enemy"))
+                    .First(t => draft.Catalog.Requirements(new[] { (string)t }).Any(p => p.Id == pack.Id));
+                throw Error(reference, DraftProblemCode.UnknownReference,
+                    $"Undeclared package {pack.Id} required by {reference.Path}", pack.Id);
+            }
+            for (int i = 0; i < declared.Count; i++)
+                if (!used.Any(p => p.Id == declared[i].Id))
+                    throw Error(obj["requires"][i], DraftProblemCode.InvalidData,
+                        $"Unused package {declared[i].Id} at requires[{i}]", declared[i].Id);
+        }
+
+        public static StageRules ReadRules(JObject obj, UnitCatalog catalog)
         {
             if (!obj.ContainsKey("rules")) throw DraftProblem.Invalid("rules", "Missing stage rules");
             var row = Fields(obj["rules"], "initialBalance", "defenders");
             int balance = Bounded(row, "initialBalance", StageRules.MaxInitialBalance, 0);
-            var ids = Items(row, "defenders", StageRules.Default.DefenderIds.Count);
+            var ids = Items(row, "defenders", catalog.Defenders.Count);
             string Id(JToken token) => token.Type == JTokenType.String ? (string)token :
                 throw DraftProblem.Invalid(token.Path, "Expected defender id string");
-            var issue = StageRules.TryCreate(balance, ids.Select(Id), out var rules, out int index);
+            var issue = StageRules.TryCreate(balance, ids.Select(Id), out var rules, out int index, catalog);
             if (issue == StageRuleIssue.UnknownDefender)
                 throw Error(ids[index], DraftProblemCode.UnknownDefender,
                     $"Unknown defender at {ids[index].Path}", (string)ids[index]);
@@ -183,12 +236,13 @@ namespace Hxls.Content
         private static string[] MapFields(JObject obj, int version, string[] keys)
         {
             if (version >= 8) keys = keys.Append("rules").ToArray();
-            if (version == 9 || version == 10 && obj.ContainsKey("tutorial")) keys = keys.Append("tutorial").ToArray();
-            if (version == 10) keys = keys.Append("triggers").ToArray();
+            if (version == 9 || version >= 10 && obj.ContainsKey("tutorial")) keys = keys.Append("tutorial").ToArray();
+            if (version >= 10) keys = keys.Append("triggers").ToArray();
+            if (version == 11) keys = keys.Append("requires").ToArray();
             return keys;
         }
 
-        public static RoadSketch ReadSketch(JObject obj, int width, int height)
+        public static RoadSketch ReadSketch(JObject obj, int width, int height, UnitCatalog catalog)
         {
             var keys = new[] { "formatVersion", "draftType", "id", "title", "width", "height", "travelTicks",
                 "health", "points", "roads", "entrances", "core" };
@@ -206,7 +260,7 @@ namespace Hxls.Content
             int core = obj["core"].Type == JTokenType.Null ? -1 : ids.Resolve(obj["core"]);
             var issue = RoadSketch.Create(points, roads, entrances, core, width, height, out var sketch,
                 manual ? Sites(obj, ids, roadIds) : null,
-                custom ? ReadPlan(obj, points, roads, ids, roadIds, core, entrances, width, height) : null);
+                custom ? ReadPlan(obj, points, roads, ids, roadIds, core, entrances, width, height, catalog) : null);
             if (issue != RouteIssue.None) throw new InvalidDataException($"Invalid road sketch: {issue}");
             return sketch;
         }
@@ -245,7 +299,7 @@ namespace Hxls.Content
             return sites;
         }
 
-        public static RoadNetwork Read(JObject obj, int width, int height)
+        public static RoadNetwork Read(JObject obj, int width, int height, UnitCatalog catalog)
         {
             var keys = new[] { "formatVersion", "id", "title", "width", "height", "travelTicks", "health",
                 "points", "roads", "routes", "core", "sites", "waves" };
@@ -259,7 +313,7 @@ namespace Hxls.Content
             int core = pointIds.Resolve(obj["core"]);
             var roads = Roads(obj, pointIds, roadIds, custom && version >= 6 ? 0 : 1);
             var entrances = custom ? Items(obj, "entrances", RoadNetwork.MaxRoutes).Select(pointIds.Resolve).ToList() : null;
-            var plan = ReadPlan(obj, points, roads, pointIds, roadIds, core, entrances, width, height);
+            var plan = ReadPlan(obj, points, roads, pointIds, roadIds, core, entrances, width, height, catalog);
             entrances ??= plan.Routes.Select(r => r.Nodes[0]).Distinct().ToList();
 
             var sites = Sites(obj, pointIds, roadIds);
@@ -318,7 +372,7 @@ namespace Hxls.Content
         }
 
         private static RoadPlan ReadPlan(JObject obj, List<Waypoint> points, List<Road> roads,
-            Ids pointIds, Ids roadIds, int core, List<int> entrances, int width, int height)
+            Ids pointIds, Ids roadIds, int core, List<int> entrances, int width, int height, UnitCatalog catalog)
         {
             bool custom = entrances != null;
             // A fixed network with inferred entrances keeps the v3 plan even with newer map fields.
@@ -386,7 +440,7 @@ namespace Hxls.Content
                 var o = Fields(token, "delay", "groups");
                 var groups = new List<SpawnGroup>();
                 foreach (var entry in Items(o, "groups", RoadNetwork.MaxGroups))
-                    groups.Add(ReadGroup(entry, routeIds, routes, version));
+                    groups.Add(ReadGroup(entry, routeIds, routes, version, catalog));
                 int delay = Int(o, "delay");
                 try
                 {
@@ -401,7 +455,8 @@ namespace Hxls.Content
             return new RoadPlan(routes.AsReadOnly(), waves.AsReadOnly(), custom);
         }
 
-        private static SpawnGroup ReadGroup(JToken token, Ids routeIds, IReadOnlyList<RoadRoute> routes, int version)
+        private static SpawnGroup ReadGroup(JToken token, Ids routeIds, IReadOnlyList<RoadRoute> routes, int version,
+            UnitCatalog catalog)
         {
             var pattern = SpawnPattern.Single;
             int seed = 0;
@@ -429,7 +484,7 @@ namespace Hxls.Content
             var path = routes[route];
             EnemyDefinition enemy;
             if (version < 7) enemy = EnemyCatalog.DefaultFor(path.IsAir);
-            else if (!EnemyCatalog.TryGet(Text(g, "enemy"), out enemy))
+            else if (!catalog.TryGetEnemy(Text(g, "enemy"), out enemy))
                 throw Error(g["enemy"], DraftProblemCode.UnknownEnemy, $"Unknown enemy id at {g.Path}.enemy",
                     (string)g["enemy"], path.Id);
             if (enemy.Stats.IsAir != path.IsAir)
@@ -450,8 +505,7 @@ namespace Hxls.Content
 
         public static JObject Write(StageDraft draft)
         {
-            if (draft.RequiredPackages.Count != 0)
-                throw new InvalidOperationException("External unit references require map formatVersion 11.");
+            var required = draft.RequiredPackages;
             var n = draft.Network;
             var sketch = draft.Sketch;
             var plan = draft.Plan;
@@ -459,7 +513,7 @@ namespace Hxls.Content
             // Older versions imply raider on roads and glider on flights. If any group
             // needs v7, write an explicit id on every group, including those defaults.
             var tutorial = draft.Tutorial;
-            bool writeTriggers = draft.Triggers.Count != 0;
+            bool writeTriggers = required.Count != 0 || draft.Triggers.Count != 0;
             bool writeRules = writeTriggers || tutorial != null || !draft.Rules.IsDefault;
             int planVersion = !custom ? 3 : writeRules || plan.UsesNonDefaultEnemies ? 7 :
                 plan.HasAir ? 6 : plan.UsesFormations ? 5 : 4;
@@ -483,7 +537,7 @@ namespace Hxls.Content
             int core = n?.Core ?? sketch.Core;
             var doc = new JObject
             {
-                ["formatVersion"] = writeTriggers ? 10 : tutorial != null ? 9 : writeRules ? 8 : planVersion,
+                ["formatVersion"] = required.Count != 0 ? 11 : writeTriggers ? 10 : tutorial != null ? 9 : writeRules ? 8 : planVersion,
                 ["id"] = draft.Id, ["title"] = draft.Title,
                 ["width"] = draft.Width, ["height"] = draft.Height, ["health"] = draft.Health,
                 ["travelTicks"] = draft.TravelTicks, ["core"] = core < 0 ? null : Point(core),
@@ -492,6 +546,13 @@ namespace Hxls.Content
                 ["roads"] = new JArray(roads.Select(r => new JObject
                     { ["id"] = r.Id, ["from"] = Point(r.From), ["to"] = Point(r.To) }))
             };
+            if (required.Count != 0)
+            {
+                doc["requires"] = new JArray(required.Select(p => new JObject
+                {
+                    ["id"] = p.Id, ["version"] = p.Version, ["sha256"] = p.Sha256
+                }));
+            }
             if (writeRules)
             {
                 doc["rules"] = new JObject

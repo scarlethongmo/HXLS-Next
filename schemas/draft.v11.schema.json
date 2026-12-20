@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HXLS Next · editable roads with unit packages",
+  "description": "The catalog checks the exact transitive closure of roster and spawn definitions in ordinal package id order. Automatic sketches and fixed networks with inferred entrances keep their v10 plans.",
+  "type": "object",
+  "unevaluatedProperties": false,
+  "required": ["formatVersion", "id", "title", "width", "height", "health", "travelTicks", "core", "points", "roads", "rules", "triggers", "requires"],
+  "properties": {
+    "formatVersion": { "const": 11 },
+    "id": { "$ref": "stage.v3.schema.json#/properties/id" },
+    "title": { "$ref": "stage.v3.schema.json#/properties/title" },
+    "width": { "$ref": "stage.v3.schema.json#/properties/width" },
+    "height": { "$ref": "stage.v3.schema.json#/properties/height" },
+    "health": { "$ref": "stage.v3.schema.json#/properties/health" },
+    "travelTicks": { "$ref": "stage.v3.schema.json#/properties/travelTicks" },
+    "sites": { "$ref": "draft.v4.schema.json#/properties/sites" },
+    "tutorial": { "$ref": "draft.v9.schema.json#/properties/tutorial" },
+    "triggers": { "$ref": "draft.v10.schema.json#/properties/triggers" },
+    "requires": {
+      "type": "array", "minItems": 1, "maxItems": 16, "uniqueItems": true,
+      "items": { "$ref": "pack.v1.schema.json#/properties/dependencies/items" }
+    },
+    "rules": {
+      "type": "object", "additionalProperties": false,
+      "required": ["initialBalance", "defenders"],
+      "properties": {
+        "initialBalance": { "$ref": "draft.v8.schema.json#/properties/rules/properties/initialBalance" },
+        "defenders": {
+          "description": "Up to four built-ins and eight definitions from each of sixteen packages.",
+          "type": "array", "minItems": 1, "maxItems": 132, "uniqueItems": true,
+          "items": {
+            "oneOf": [
+              { "$ref": "draft.v8.schema.json#/properties/rules/properties/defenders/items" },
+              { "$ref": "#/$defs/external" }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "oneOf": [
+    { "$ref": "draft.v8.schema.json#/oneOf/0" },
+    {
+      "required": ["entrances", "routes", "waves"],
+      "anyOf": [{ "required": ["draftType"] }, { "required": ["sites"] }],
+      "properties": {
+        "draftType": { "const": "sketch" },
+        "core": { "$ref": "stage.v3.schema.json#/properties/core" },
+        "points": { "$ref": "stage.v3.schema.json#/properties/points" },
+        "roads": { "$ref": "draft.v7.schema.json#/properties/roads" },
+        "entrances": { "$ref": "draft.v4.schema.json#/properties/entrances" },
+        "routes": { "$ref": "draft.v7.schema.json#/properties/routes" },
+        "waves": {
+          "type": "array", "minItems": 1, "maxItems": 8,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["delay", "groups"],
+            "properties": {
+              "delay": { "$ref": "stage.v3.schema.json#/$defs/wave/properties/delay" },
+              "groups": {
+                "type": "array", "minItems": 1, "maxItems": 4,
+                "items": { "$ref": "#/$defs/group" }
+              }
+            }
+          }
+        }
+      }
+    },
+    { "$ref": "draft.v8.schema.json#/oneOf/2" }
+  ],
+  "anyOf": [
+    { "properties": { "rules": { "properties": { "defenders": { "contains": { "$ref": "#/$defs/external" } } } } } },
+    {
+      "required": ["waves"],
+      "properties": {
+        "waves": {
+          "contains": {
+            "properties": {
+              "groups": {
+                "contains": { "required": ["enemy"], "properties": { "enemy": { "$ref": "#/$defs/external" } } }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "external": {
+      "$ref": "pack.v1.schema.json#/$defs/qualified",
+      "not": { "pattern": "^(base|local|examples):" }
+    },
+    "group": {
+      "type": "object", "additionalProperties": false,
+      "required": ["route", "enemy", "count", "interval", "delay", "pattern"],
+      "properties": {
+        "route": { "$ref": "stage.v3.schema.json#/$defs/key" },
+        "enemy": {
+          "oneOf": [
+            { "$ref": "draft.v7.schema.json#/$defs/group/properties/enemy" },
+            { "$ref": "#/$defs/external" }
+          ]
+        },
+        "count": { "$ref": "stage.v3.schema.json#/$defs/group/properties/count" },
+        "interval": { "$ref": "stage.v3.schema.json#/$defs/group/properties/interval" },
+        "delay": { "$ref": "stage.v3.schema.json#/$defs/group/properties/delay" },
+        "pattern": { "$ref": "draft.v7.schema.json#/$defs/group/properties/pattern" },
+        "seed": { "$ref": "draft.v7.schema.json#/$defs/group/properties/seed" }
+      },
+      "allOf": [
+        { "$ref": "draft.v7.schema.json#/$defs/group/allOf/0" },
+        { "$ref": "draft.v7.schema.json#/$defs/group/allOf/1" },
+        { "$ref": "draft.v7.schema.json#/$defs/group/allOf/2" }
+      ]
+    }
+  }
+}
