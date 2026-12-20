@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Hxls.Content;
 
 namespace Hxls.Simulation
@@ -19,6 +20,19 @@ namespace Hxls.Simulation
         public int Range => Stats.AttackRange;
         public int Interval => Stats.AttackIntervalTicks;
         public int HoldTicks { get; }
+        internal DefenderDefinition Definition { get; }
+
+        internal Defender(DefenderDefinition definition)
+            : this(definition.Id, definition.Kind switch
+            {
+                DefenderKind.Tower => DefenderRole.Tower,
+                DefenderKind.Duelist => DefenderRole.Duelist,
+                DefenderKind.Trap => DefenderRole.Trap,
+                _ => throw new ArgumentOutOfRangeException(nameof(definition))
+            }, definition.Stats, definition.HoldTicks)
+        {
+            Definition = definition;
+        }
 
         private Defender(string id, DefenderRole role, UnitStats stats, int duration = 0)
         {
@@ -43,13 +57,17 @@ namespace Hxls.Simulation
 
     public static class Roster
     {
-        public static readonly Defender Snare = Defender.Trap("base:snare", 60);
-        public static readonly Defender Guard = Defender.Duelist("base:guard", 24, 5);
-        public static readonly Defender Beacon = Defender.Tower("base:beacon", 205, Battle.Cooldown, 2);
-        public static readonly Defender Watch = Defender.Tower("base:watch", 360, 30, 4, 10);
+        private static IReadOnlyList<Defender> BuiltIns(SiteKind terrain) =>
+            UnitCatalog.BuiltIn.Defenders.Where(d => d.Terrain == terrain)
+                .Select(d => new Defender(d)).ToList().AsReadOnly();
 
-        private static readonly IReadOnlyList<Defender> Ground = Array.AsReadOnly(new[] { Snare, Guard });
-        private static readonly IReadOnlyList<Defender> Platforms = Array.AsReadOnly(new[] { Beacon, Watch });
+        private static readonly IReadOnlyList<Defender> Ground = BuiltIns(SiteKind.Ground);
+        private static readonly IReadOnlyList<Defender> Platforms = BuiltIns(SiteKind.Platform);
+
+        public static readonly Defender Snare = Ground.Single(d => d.Id == "base:snare");
+        public static readonly Defender Guard = Ground.Single(d => d.Id == "base:guard");
+        public static readonly Defender Beacon = Platforms.Single(d => d.Id == "base:beacon");
+        public static readonly Defender Watch = Platforms.Single(d => d.Id == "base:watch");
 
         public static IReadOnlyList<Defender> For(SiteKind terrain) =>
             terrain == SiteKind.Ground ? Ground : Platforms;
